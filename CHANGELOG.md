@@ -2,6 +2,10 @@
 
 Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/project/nookku/#history), [verbatim-relay](https://pypi.org/project/verbatim-relay/#history)). 0.2.0 has no upload, so its date is the day of [its tag](https://github.com/mohanraj00/nookku/commit/v0.2.0).
 
+## Unreleased
+
+- **Compatibility statement.** A new page gives the record versions that each release writes and reads, the incompatible releases 0.2.0, 0.3.0, 0.5.8 and 0.7.0, the rule for a change, and the upgrade path of an older record. `verdict.json` version 1 is frozen: a later version only adds optional fields. A test fails if a version changes and the matrix does not, and a case pins the fields of `verdict.json` version 1 ([compatibility.md](docs/reference/compatibility.md), [data](conformance/compat/matrix.json), [method](scripts/compat_matrix.py), [#579](https://github.com/mohanraj00/nookku/issues/579)).
+
 ## 0.7.0
 
 Released 2026-11-28.
