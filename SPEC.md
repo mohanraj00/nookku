@@ -19,6 +19,8 @@ Two processes write two records. The relay writes the **relay record**: what the
 
 Each record is a UTF-8 JSONL file. Each line is one JSON object. Each object has a version `v` and a `type`. A writer writes `"v": "0.2"`, except for the row of a failed stream (section 2.1), which has `"v": "0.3"`. A reader accepts `"0.1"`, `"0.2"`, `"0.3"` and `"0.5"`. The tap record also uses `"0.4"` for SSE parts and WebSocket frames. A row with attachments has `"v": "0.5"` (section 2.4). A type or a field that this section marks as 0.2 is not valid in a `"0.1"` row. A `"0.3"` row can have each type and field of a `"0.2"` row. Each text field has a `<field>_sha256` field: the SHA-256 of the UTF-8 bytes of the text, in lower-case hex. If the text is `null`, its hash is `null`. `ts` is a Unix time in seconds.
 
+**Compatibility.** Each release reads each row version of each older release. A change that an older reader can read with a wrong result gives the changed rows a new version. [docs/reference/compatibility.md](docs/reference/compatibility.md) gives the row versions that each release writes and reads, and the rule for a change.
+
 **Version 0.3.** The row of a failed stream has a 2xx status and `reply: null`. A reader of verbatim-relay 0.2.0 refuses this row as `record_invalid`, because it does not know the rule of a failed stream. Thus this row has version 0.3, and a 0.2.0 reader gives an error that names the version. The other exchange rows keep version 0.2. A row of a failed stream with version `"0.1"` or `"0.2"` is not valid.
 
 Each string in a row, as a field name or as a value, holds only Unicode scalar values. JSON can escape a lone UTF-16 surrogate, for example `"\ud83d"`, but UTF-8 cannot encode it. A row with a lone surrogate is not valid.
@@ -1157,6 +1159,8 @@ The toy shop allows 0 `agent_error` and at most 1 `repeated_reply` ([APP_SPEC.md
 | `problems` | list of strings | Each problem, in this order: the manifest, the limits, `findings.json`, the answer key, the adjudications and the issue rows. |
 | `adjudications` | object | Only for a test folder with `adjudications.jsonl` (section 7.17). `mismatches`: the `count` of `answer_key_mismatch`. `open`: the mismatches with no adjudication. `agent_wrong`, `key_wrong` and `both_acceptable`: the mismatches with that current outcome. `counted`: `open` plus `agent_wrong`, the count after the adjudications. `mismatches`, `open` and `counted` are `null` if `findings.json` has no valid count for the class. With a problem of the adjudications, each mismatch is open. |
 | `issues` | list | Only if a limit names an issue class. One object for each issue class with a limit, in the order of section 9.3: `class`, `model` and `human` (the count of the rows of each author type in `evaluation.json`), `count` (`model` plus `human`), `most` and `verdict`. `model`, `human` and `count` are `null` if `evaluation.json` has a problem. `verdict` is `pass` if `count` is not `null` and is `most` or less. |
+
+Version 1 is frozen. A later version only adds optional fields, and keeps each field of version 1 with its type and its meaning. [`conformance/compat/verdict_v1.json`](conformance/compat/verdict_v1.json) pins the fields ([compatibility.md](docs/reference/compatibility.md#verdictjson-version-1-is-frozen)).
 
 In `classes`:
 

@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "file": "verdict.json",
+ "fields": {
+  "v": {"type": "integer", "required": true, "values": [1]},
+  "test": {"type": "string", "required": true},
+  "verdict": {"type": "string", "required": true, "values": ["pass", "fail"]},
+  "limits": {"type": "object", "required": true, "items": "integer"},
+  "classes": {"type": "list", "required": true, "items": "object"},
+  "problems": {"type": "list", "required": true, "items": "string"},
+  "adjudications": {"type": "object", "required": false},
+  "issues": {"type": "list", "required": false, "items": "object"}
+ },
+ "objects": {
+  "classes": {
+   "check": "string",
+   "count": "integer or null",
+   "most": "integer or null",
+   "verdict": "string"
+  },
+  "adjudications": {
+   "mismatches": "integer or null",
+   "open": "integer or null",
+   "agent_wrong": "integer",
+   "key_wrong": "integer",
+   "both_acceptable": "integer",
+   "counted": "integer or null"
+  },
+  "issues": {
+   "class": "string",
+   "model": "integer or null",
+   "human": "integer or null",
+   "count": "integer or null",
+   "most": "integer",
+   "verdict": "string"
+  }
+ }
+}
