@@ -2,7 +2,7 @@
 
 I ran the proofs of the 0.7.0 release candidate on 2026-11-28, on macOS, in the worktree of the branch `claude/release-0.7.0` ([#732](https://github.com/mohanraj00/nookku/issues/732)). The base is `main` at 087cc34e. The first commit of the branch sets the version to 0.7.0.
 
-This page gives the runs with no model, with and without the network, the runs with the model and the runs with kind. Each other proof carries its record. [The carried records](#the-carried-records) give each record and the reason.
+This page gives the runs with no model, with and without the network, the runs with the model, with kind and with Codex. Each other proof carries its record. [The carried records](#the-carried-records) give each record and the reason.
 
 ## Runs with no model
 
@@ -74,6 +74,22 @@ The owner gave kind slot 1, with up to 5 GB in the Docker VM. These runs use no 
 
 Each form of the cluster tap proof passed: same pod, Service and default deny. Each pod had nookku 0.7.0. The TestKey proof used the Koodam tag `v0.5.0` at `a08e48c`, the chart SHA-256 and the 2 image digests of the CI job. Its 2 tests had distinct key aliases. After each run, `kind get clusters` gave no cluster, because each script deleted its own cluster.
 
+## Runs with Codex
+
+The owner gave a Codex slot, and did the person steps of [run-the-proofs.md](../../docs/contributing/run-the-proofs.md#trust-the-codex-hooks-once): the trust of the plugin hooks, the login of the project hooks setup and the trust of the project hooks. The runs used codex-cli 0.169.0, one at a time. Part A ran at 18:52 UTC, before the trust. The other runs started at 19:38 UTC. The weekly usage of the Claude account was 32% before each model run. No run had HTTP 429.
+
+| Proof | Setup | Command | Result | Data |
+|---|---|---|---|---|
+| Hook gate, part A |  | `uv run python scripts/proof_codex_gate.py` | 8 of 8 checks pass, run 1 | [results](../codex-gate/gate.json) |
+| Hook gate, part B |  | `uv run python scripts/proof_codex_gate.py --trusted`, after the owner trusted the 2 hooks | 5 of 5 checks pass, run 1 | [results](../codex-gate/gate.json) |
+| P1 to P4 | plugin-codex | `uv run python scripts/proofs_relay.py plugin-codex` | pass, run 1 | [results](../plugin-codex/results.json) |
+| Keys of a hook in `hooks/list`, no model |  | `uv run python scripts/proof_codex_hook_keys.py` | pass, run 1 | [results](../codex-gate/hook-keys.json) |
+| P1 to P4 | hooks-codex | `uv run python scripts/proofs_relay.py hooks-codex`, in a separate clone | pass, run 1 | [results](../hooks-codex/results.json) |
+
+In part A, `nookku start` refused the 2 untrusted hooks and wrote a sealed refusal record, which is new in 0.7.0. In each relay proof, P1 and P2 passed in 10 of 10 turns, the model used 0 output tokens in each relay turn, and P4 found 5 of 5 planted faults with 0 breaks.
+
+I ran `hooks-codex` in a separate clone of the branch at 42897651, from the start. In run 1 of 0.6.2, the run in a git worktree did not start a test, because Codex maps the project trust of a git worktree to the main checkout ([run notes of 0.6.2](claude-code-0.6.2.md#runs-with-codex)). I copied the 3 record files of the clone into this branch.
+
 ## The seeded faults
 
 `uv run nookku faults --json > proofs/release/faults-0.7.0.json` ran with no model, at run 1. It found 108 of 108 faults in 52 cases, and each of the 33 checks has a fault ([data](faults-0.7.0.json)). 0.6.2 had 97 faults in 49 cases ([data](faults-0.6.2.json)). The conformance suite of 0.7.0 has 3 more cases and 11 more faults.
@@ -96,5 +112,4 @@ These proofs did not run with no model, and each keeps its last record:
 | Proof | Why it did not run | Last record |
 |---|---|---|
 | Each other proof with the model | It was not in the model slot of 0.7.0. | [Claude Code run notes of 0.6.2](claude-code-0.6.2.md#runs-with-the-model), [carried records of 0.6.2](claude-code-0.6.2.md#the-carried-records) |
-| Each proof with Codex | It needs Codex and a trust step of the owner. | [Codex runs of 0.6.2](claude-code-0.6.2.md#runs-with-codex) |
 | `proof_cluster.py` | It was not in the kind slot of 0.7.0. | [results.md](../../docs/results.md#claude-code-in-a-koodam-workspace) |
