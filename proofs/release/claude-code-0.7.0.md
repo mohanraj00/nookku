@@ -2,7 +2,7 @@
 
 I ran the proofs of the 0.7.0 release candidate on 2026-11-28, on macOS, in the worktree of the branch `claude/release-0.7.0` ([#732](https://github.com/mohanraj00/nookku/issues/732)). The base is `main` at 087cc34e. The first commit of the branch sets the version to 0.7.0.
 
-This page gives the runs with no model, with and without the network, and the runs with the model. Each other proof carries its record. [The carried records](#the-carried-records) give each record and the reason.
+This page gives the runs with no model, with and without the network, the runs with the model and the runs with kind. Each other proof carries its record. [The carried records](#the-carried-records) give each record and the reason.
 
 ## Runs with no model
 
@@ -58,6 +58,22 @@ The owner gave a model slot for Claude Code. Before each run, I read the weekly 
 
 Each run used Claude Code 2.1.319 (the key `version` or `versions` of each results file). In each relay proof, P1 and P2 passed in 10 of 10 turns, the model used 0 output tokens in each relay turn, P3b blocked the call to the tap, and P4 found 5 of 5 planted faults with 0 breaks. The report of the evaluation has the 2 rows of the 0.6.0 run of this setup: `business_rule` in turn 2 and `unsupported_reply` in turn 3.
 
+## Runs with kind
+
+The owner gave kind slot 1, with up to 5 GB in the Docker VM. These runs use no model. They ran one at a time. Before each run and each 30 seconds during it, I read the free space of the Docker VM with the `df` command of the proof, and I set a stop at 3072 MB.
+
+| Proof | Command | Result | Data |
+|---|---|---|---|
+| HTTP tap at a cluster Service URL | `uv run python scripts/proof_cluster_tap.py` | pass, run 1 | [results](../cluster-tap/results.json) |
+| Koodam TestKey on kind | `uv run python scripts/kind_testkey.py --out proofs/testkey/kind.json` | pass, run 1 | [results](../testkey/kind.json) |
+
+| Proof | Start (UTC) | 1-minute load | VM free before | Lowest VM free | VM free after |
+|---|---|---|---|---|---|
+| Cluster tap | 18:22 | 2.44 | 10943 MB | 9553 MB | 10911 MB |
+| TestKey | 18:26 | 2.33 | 10911 MB | 7651 MB | 10911 MB |
+
+Each form of the cluster tap proof passed: same pod, Service and default deny. Each pod had nookku 0.7.0. The TestKey proof used the Koodam tag `v0.5.0` at `a08e48c`, the chart SHA-256 and the 2 image digests of the CI job. Its 2 tests had distinct key aliases. After each run, `kind get clusters` gave no cluster, because each script deleted its own cluster.
+
 ## The seeded faults
 
 `uv run nookku faults --json > proofs/release/faults-0.7.0.json` ran with no model, at run 1. It found 108 of 108 faults in 52 cases, and each of the 33 checks has a fault ([data](faults-0.7.0.json)). 0.6.2 had 97 faults in 49 cases ([data](faults-0.6.2.json)). The conformance suite of 0.7.0 has 3 more cases and 11 more faults.
@@ -81,4 +97,4 @@ These proofs did not run with no model, and each keeps its last record:
 |---|---|---|
 | Each other proof with the model | It was not in the model slot of 0.7.0. | [Claude Code run notes of 0.6.2](claude-code-0.6.2.md#runs-with-the-model), [carried records of 0.6.2](claude-code-0.6.2.md#the-carried-records) |
 | Each proof with Codex | It needs Codex and a trust step of the owner. | [Codex runs of 0.6.2](claude-code-0.6.2.md#runs-with-codex) |
-| `proof_cluster_tap.py`, `kind_testkey.py` and `proof_cluster.py` | It needs a kind cluster. | [kind runs of 0.6.2](claude-code-0.6.2.md#runs-with-kind) |
+| `proof_cluster.py` | It was not in the kind slot of 0.7.0. | [results.md](../../docs/results.md#claude-code-in-a-koodam-workspace) |
