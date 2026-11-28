@@ -2,7 +2,7 @@
 
 I ran the proofs of the 0.7.0 release candidate on 2026-11-28, on macOS, in the worktree of the branch `claude/release-0.7.0` ([#732](https://github.com/mohanraj00/nookku/issues/732)). The base is `main` at 087cc34e. The first commit of the branch sets the version to 0.7.0.
 
-This page gives the runs with no model, with and without the network. Each other proof carries its record. [The carried records](#the-carried-records) give each record and the reason.
+This page gives the runs with no model, with and without the network, and the runs with the model. Each other proof carries its record. [The carried records](#the-carried-records) give each record and the reason.
 
 ## Runs with no model
 
@@ -43,6 +43,21 @@ These runs use no model. They install packages, download the Koodam samples or s
 
 `proof_sdk_bundles.py` found the same 6 rows as in 0.6.2. Only the date changed. I gave it the same 6 releases as in 0.6.2, so that the 2 records compare. PyPI has later releases, up to 0.2.189 on 2026-11-28. `release_samples.py` read the samples of the Koodam tag `v0.5.0`, the pin of the CI job.
 
+## Runs with the model
+
+The owner gave a model slot for Claude Code. Before each run, I read the weekly usage of the Claude account: it was 31% for all models at each read. The runs started at 2026-11-28 17:54 UTC, at 711ef12a, one at a time. A run that fails with HTTP 429 or a quota error counts as inconclusive. No run got one.
+
+| Proof | Setup | Command | Result | Data |
+|---|---|---|---|---|
+| P1 to P4 | plugin-claude-code | `uv run python scripts/proofs_relay.py plugin-claude-code` | pass, run 1 | [results](../plugin-claude-code/results.json) |
+| P1 to P4 | hooks-claude-code | `uv run python scripts/proofs_relay.py hooks-claude-code` | pass, run 1 | [results](../hooks-claude-code/results.json) |
+| Key guard | plugin-claude-code | `uv run python scripts/proof_key_guard.py plugin-claude-code` | K1 to K5 pass, run 1 | [results](../key-guard/plugin-claude-code.json) |
+| Key guard | hooks-claude-code | `uv run python scripts/proof_key_guard.py hooks-claude-code` | K1 to K5 pass, run 1 | [results](../key-guard/hooks-claude-code.json) |
+| Simulated user, runner `claude-code` |  | `uv run python scripts/proof_simulated_user.py` | U1 to U4 pass, run 1 | [results](../simulated-user/results.json) |
+| P5 to P8, evaluation | plugin-claude-code | `uv run python scripts/proof_report.py plugin-claude-code` | pass, run 1 | [results](../report/plugin-claude-code.json) |
+
+Each run used Claude Code 2.1.319 (the key `version` or `versions` of each results file). In each relay proof, P1 and P2 passed in 10 of 10 turns, the model used 0 output tokens in each relay turn, P3b blocked the call to the tap, and P4 found 5 of 5 planted faults with 0 breaks. The report of the evaluation has the 2 rows of the 0.6.0 run of this setup: `business_rule` in turn 2 and `unsupported_reply` in turn 3.
+
 ## The seeded faults
 
 `uv run nookku faults --json > proofs/release/faults-0.7.0.json` ran with no model, at run 1. It found 108 of 108 faults in 52 cases, and each of the 33 checks has a fault ([data](faults-0.7.0.json)). 0.6.2 had 97 faults in 49 cases ([data](faults-0.6.2.json)). The conformance suite of 0.7.0 has 3 more cases and 11 more faults.
@@ -64,6 +79,6 @@ These proofs did not run with no model, and each keeps its last record:
 
 | Proof | Why it did not run | Last record |
 |---|---|---|
-| Each proof with the model | It needs the model. | [Claude Code run notes of 0.6.2](claude-code-0.6.2.md#runs-with-the-model), [carried records of 0.6.2](claude-code-0.6.2.md#the-carried-records) |
+| Each other proof with the model | It was not in the model slot of 0.7.0. | [Claude Code run notes of 0.6.2](claude-code-0.6.2.md#runs-with-the-model), [carried records of 0.6.2](claude-code-0.6.2.md#the-carried-records) |
 | Each proof with Codex | It needs Codex and a trust step of the owner. | [Codex runs of 0.6.2](claude-code-0.6.2.md#runs-with-codex) |
 | `proof_cluster_tap.py`, `kind_testkey.py` and `proof_cluster.py` | It needs a kind cluster. | [kind runs of 0.6.2](claude-code-0.6.2.md#runs-with-kind) |
