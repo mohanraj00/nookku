@@ -6,7 +6,8 @@ I fix security problems only in the latest release.
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x | Yes |
+| 1.0.x | Yes |
+| 0.4.x to 0.7.x | No |
 | 0.3.x and earlier (the `verbatim-relay` package) | No |
 
 ## Report a problem

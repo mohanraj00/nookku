@@ -41,7 +41,7 @@ Promote the new version only if each of these is true. Else stop the rollout.
 
 Step 2 shows only that `result.json` did not change after the seal. It does not check the [test folders](../reference/glossary.md#test-folder). For the full check, run `nookku gate verify <gate id>` where the gate folder, the tests folder and the copies of the seals are. It exits with 0 if the result can be used and its verdict is `pass`, with 1 for `fail`, with 3 for `inconclusive`, and with 2 if the result cannot be used. Only the exit code 0 is a pass. A controller that can run a command uses this exit code in place of steps 1, 2 and 4, and still does step 3. With `nookku gate verify --root <dir> --json` and no gate id, the command reads the newest gate folder and prints one JSON object: `{"gate", "result"}` if the result can be used, else an object with `error`. [The contract](../reference/gate-result.md#the-json-output-of-nookku-gate-verify) gives the 2 forms.
 
-The copy of the seal proves the result only if the tested code cannot write its place. Keep the copies of the seals in a place that the tested app and the model cannot write. In CI, set `NOOKKU_HOME` to such a folder.
+The gate trusts the tested code ([the trust model](../reference/gate-result.md#the-trust-model)). The seal and its copy show a change to the gate folder after the seal. They do not show a change by the tested code before the seal. The copy shows a later change only if the tested code and the later steps cannot write the place of the copy. In CI, the later steps of the job can write `$NOOKKU_HOME`. Thus upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then let a later job that only verifies read the artifact.
 
 ## The example
 
