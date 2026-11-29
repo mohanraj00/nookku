@@ -6,7 +6,7 @@ Nookku code, because the result is plain JSON.
 
 The controller promotes the new version only if each of these is true:
 
-1. `result.json` of the gate folder is a JSON object.
+1. `result.json` of the gate folder is a JSON object, and its `v` is the integer 1.
 2. The SHA-256 of `result.json` is the value in the copy of the seal. The copy is outside the
    gate folder, so a change of the gate folder does not change it.
 3. `subject` of the result is the digest of the new version.
@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 RESULT = "result.json"
+# The format version of the result that this controller reads (docs/reference/gate-result.md).
+VERSION = 1
 
 
 def _stop(reason: str, **more: Any) -> dict[str, Any]:
@@ -55,6 +57,8 @@ def decide(gate: Path, seal: Path, subject: str) -> dict[str, Any]:
     result = _object(data)
     if result is None:
         return _stop(f"{RESULT} is not a JSON object")
+    if type(result.get("v")) is not int or result["v"] != VERSION:
+        return _stop(f"{RESULT} does not have the format version {VERSION}")
     files = copy.get("files") if copy is not None else None
     sealed = files.get(RESULT) if isinstance(files, dict) else None
     if sealed != hashlib.sha256(data).hexdigest():

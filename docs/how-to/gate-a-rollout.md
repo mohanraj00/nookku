@@ -2,9 +2,9 @@
 
 Release: nookku 0.7.0.
 
-A rollout controller moves traffic to a new version of an app only if a check passes. A [gate run](gate-a-release.md) gives this check: one sealed result with an aggregate verdict and the subject digest of the version. This page names the files and the fields that a controller reads. [SPEC.md section 7.15](../../SPEC.md#715-gate-run) has the rules.
+A rollout controller moves traffic to a new version of an app only if a check passes. A [gate run](gate-a-release.md) gives this check: one sealed result with an aggregate verdict and the subject digest of the version. This page names the files and the fields that a controller reads. [The gate result contract](../reference/gate-result.md) is the reference: it gives version 1 of the result, the exit codes and the rule for a change. [SPEC.md section 7.15](../../SPEC.md#715-gate-run) has the rules of a gate run.
 
-Nookku owns the format of the result. The controller only reads files, so this page does not depend on one platform. An analysis step of a rollout tool, a CI job and a script use the same steps.
+Nookku owns the format of the result. The format has a version, the field `v`, and version 1 is frozen: a Nookku 1.x release can add an optional field, but it does not remove or rename a field, and it adds no verdict value. Thus ignore a field that you do not know. The controller only reads files, so this page does not depend on one platform. An analysis step of a rollout tool, a CI job and a script use the same steps.
 
 ## The files that a controller reads
 
@@ -17,30 +17,31 @@ The controller reads these fields of `result.json`:
 
 | Field | Type | Use |
 |---|---|---|
+| `v` | integer | The format version of the result, `1`. |
 | `verdict` | string | `pass`, `fail` or `inconclusive`. Promote only for `pass`. An `inconclusive` result has a test with a call that failed for a cause outside the app, for example a provider limit. Run the gate again. |
-| `subject` | string | The digest that the caller gave to `nookku gate run --subject`. Compare it with the digest of the new version. |
+| `subject` | string or null | The digest that the caller gave to `nookku gate run --subject`. Compare it with the digest of the new version. It is `null` only if the ledger of the run has no valid subject, and then the verdict is `fail`. |
 | `gate` | string | The gate id. It names the gate folder and the copy of the seal. |
-| `reasons` | list | For a `fail`: one object `{"test", "check"}` for each check of a test that fails, and one object `{"proof", "check"}` for each failure of a proof file. Show them to the person who owns the rollout. |
+| `reasons` | list of objects | For a `fail`: one object `{"test", "check"}` for each check of a test that fails, and one object `{"proof", "check"}` for each failure of a proof file. Show them to the person who owns the rollout. |
 | `problems` | list of strings | For a `fail`: each problem of the ledger of the run. |
 
 The controller reads this field of the copy of the seal:
 
 | Field | Type | Use |
 |---|---|---|
-| `files["result.json"]` | string | The SHA-256 of `result.json` at the time of the seal. |
+| `files["result.json"]` | string | The SHA-256 of the bytes of `result.json` at the time of the seal, as 64 lowercase hexadecimal characters. |
 
 ## The rule of the controller
 
 Promote the new version only if each of these is true. Else stop the rollout.
 
-1. `result.json` is a JSON object.
-2. The SHA-256 of `result.json` is `files["result.json"]` of the copy of the seal.
-3. `subject` is the digest of the new version. The subject is only the text that the caller gave, so the controller must compute the digest of the new version itself.
+1. `result.json` is a JSON object, and `v` is the integer 1. A later format version can change the meaning of a field.
+2. The SHA-256 of the bytes of `result.json` is `files["result.json"]` of the copy of the seal.
+3. `subject` is the digest of the new version. The controller computes this digest itself. The subject is only the text that the caller gave.
 4. `verdict` is the string `pass`.
 
-Step 2 shows only that `result.json` did not change after the seal. It does not check the [test folders](../reference/glossary.md#test-folder). For the full check, run `nookku gate verify <gate id>` where the gate folder, the tests folder and the copies of the seals are. It exits with 0 if the result can be used and its verdict is `pass`, with 1 for `fail`, and with 2 if the result cannot be used. A controller that can run a command uses this exit code in place of steps 1, 2 and 4, and still does step 3.
+Step 2 shows only that `result.json` did not change after the seal. It does not check the [test folders](../reference/glossary.md#test-folder). For the full check, run `nookku gate verify <gate id>` where the gate folder, the tests folder and the copies of the seals are. It exits with 0 if the result can be used and its verdict is `pass`, with 1 for `fail`, with 3 for `inconclusive`, and with 2 if the result cannot be used. Only the exit code 0 is a pass. A controller that can run a command uses this exit code in place of steps 1, 2 and 4, and still does step 3. With `nookku gate verify --root <dir> --json` and no gate id, the command reads the newest gate folder and prints one JSON object: `{"gate", "result"}` if the result can be used, else an object with `error`. [The contract](../reference/gate-result.md#the-json-output-of-nookku-gate-verify) gives the 2 forms.
 
-Keep the copies of the seals in a place that the tested app and the model cannot write. In CI, set `NOOKKU_HOME` to such a folder.
+The copy of the seal proves the result only if the tested code cannot write its place. Keep the copies of the seals in a place that the tested app and the model cannot write. In CI, set `NOOKKU_HOME` to such a folder.
 
 ## The example
 

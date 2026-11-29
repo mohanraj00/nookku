@@ -74,6 +74,7 @@ Look up a fact.
 - [App spec](reference/app-spec.md): the parts of the spec that the evaluation reads, with the toy shop as the example.
 - [Records and files](reference/records.md): each file of a test, with links to its format in SPEC.md.
 - [Attachments and images](reference/attachments.md): the form of an attachment in the records, the audit classes, and the [harness](reference/glossary.md#harness) surfaces that can carry one.
+- [The gate result contract](reference/gate-result.md): version 1 of the result of a gate run for a rollout controller, with the fields, the exit codes, the JSON Schema and the rule for a change.
 - [Compatibility](reference/compatibility.md): the record versions that each release writes and reads, the rule for a change, the freeze of `verdict.json` version 1, and the upgrade path of an older record.
 - [Glossary](reference/glossary.md): each term of the docs, with a link to its section in SPEC.md.
 - [SPEC.md](../SPEC.md): the specification of the records, the audit, the tap, the relays, the [agent contract](reference/glossary.md#agent-contract), the tests, the [trace](reference/glossary.md#trace) and the evaluation.

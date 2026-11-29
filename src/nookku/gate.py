@@ -48,6 +48,9 @@ EVIDENCE = (verdict.MANIFEST, verdict.FINDINGS, verdict.FILE, AUDIT, RELAY)
 PASS, FAIL, INCONCLUSIVE = verdict.PASS, verdict.FAIL, outside_failures.INCONCLUSIVE
 # The exit code of `nookku gate` for an inconclusive result (SPEC.md section 7.15).
 INCONCLUSIVE_EXIT = 3
+# The format version of result.json. It is not the gate file version: a change of the gate file
+# does not change the contract of the result (docs/reference/gate-result.md, #713).
+RESULT_VERSION = 1
 
 
 def read_proof(path: Path) -> tuple[bytes | None, int | None, str | None]:
@@ -657,7 +660,7 @@ def compute(
     passed = not problems and not reasons
     waiting = outside_failures.waiting(tests)
     result = {
-        "v": VERSION,
+        "v": RESULT_VERSION,
         "gate": gate,
         "subject": subject if isinstance(subject, str) else None,
         "gate_sha256": seal.sha256_of(data),

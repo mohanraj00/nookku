@@ -1,0 +1,24 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/mohanraj00/nookku/blob/main/src/nookku/gate_seal_copy.schema.json",
+ "title": "Nookku copy of the seal of a gate run, the fields that a rollout controller reads",
+ "description": "The fields of the copy of the seal of a gate folder that a rollout controller reads (SPEC.md section 7.4, docs/reference/gate-result.md). A reader ignores a field that this schema does not name. The schema does not compare the SHA-256 with the bytes of result.json. A reader must do this.",
+ "type": "object",
+ "required": [
+  "files"
+ ],
+ "properties": {
+  "files": {
+   "type": "object",
+   "required": [
+    "result.json"
+   ],
+   "properties": {
+    "result.json": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  }
+ }
+}

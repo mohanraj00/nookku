@@ -1,0 +1,118 @@
+# The gate result contract
+
+Release: nookku 0.7.0.
+
+A rollout controller reads the result of a gate run to decide if it promotes a new version of an app. This page is the contract of that result, version 1: the fields, their types, the rule of the controller, the exit codes, the JSON output of `nookku gate verify` and the rule for a change ([#713](https://github.com/mohanraj00/nookku/issues/713)). [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives each rule of a gate run. [Gate a rollout on a gate result](../how-to/gate-a-rollout.md) shows the steps with an example.
+
+A controller reads 2 files. It needs no Nookku code.
+
+- `result.json` in the gate folder, `.nookku/gates/<gate id>/`. It is one JSON object, in UTF-8.
+- The copy of the [seal](glossary.md#seal), `$NOOKKU_HOME/seals/<gate id>.json`. It is outside the gate folder.
+
+## The fields of `result.json`
+
+A controller reads these 6 fields. Each of them is always in the result.
+
+| Field | Type | Value |
+|---|---|---|
+| `v` | integer | The format version of the result: `1`. |
+| `verdict` | string | `pass`, `fail` or `inconclusive`. No other value. |
+| `subject` | string or null | The digest that the caller gave to `nookku gate run --subject`: 1 to 512 characters. `null` only if the ledger has no valid subject. Then the verdict is `fail`. |
+| `gate` | string | The gate id. It is the name of the gate folder and of the copy of the seal. |
+| `reasons` | list of objects | Empty if the verdict is not `fail`. Each object is `{"test": string, "check": string}` for a check of a test that fails, or `{"proof": string, "check": string}` for a failure of a proof file. |
+| `problems` | list of strings | Empty if the verdict is not `fail`. Each string is a problem of the ledger of the run. |
+
+The result has 4 more fields. The contract fixes their names and their types. Their items can get new optional fields, and SPEC.md section 7.15 gives the items.
+
+| Field | Type | In the result |
+|---|---|---|
+| `gate_sha256` | string | Always. The SHA-256 of the gate file. |
+| `tests` | list of objects | Always. One object for each declared test. |
+| `proofs` | list of objects | Only if the gate file has the key `proofs`. |
+| `inconclusive` | list of objects | Only if a test is inconclusive. |
+
+## The field of the copy of the seal
+
+The copy is a JSON object. A controller reads 1 field of it.
+
+| Field | Type | Value |
+|---|---|---|
+| `files["result.json"]` | string | The SHA-256 of the bytes of `result.json` at the time of the seal, as 64 lowercase hexadecimal characters. `files` is an object. |
+
+The copy of the seal proves the result only if the tested code cannot write its place. Thus keep `$NOOKKU_HOME` in a place that the tested app and the model cannot write.
+
+## The rule of the controller
+
+Promote the new version only if each of these is true. Else stop the rollout.
+
+1. `result.json` is a JSON object, and `v` is the integer 1.
+2. The SHA-256 of the bytes of `result.json` is `files["result.json"]` of the copy of the seal.
+3. `subject` is the digest of the new version. The controller computes this digest itself.
+4. `verdict` is the string `pass`.
+
+A controller that can run a command can use the exit code 0 of `nookku gate verify <gate id>` in place of steps 1, 2 and 4. It still does step 3.
+
+## The exit codes
+
+| Code | `nookku gate run` | `nookku gate verify` |
+|---|---|---|
+| 0 | The verified verdict is `pass`. | The result can be used, and its verdict is `pass`. |
+| 1 | The verdict is `fail`, or the result cannot be verified. | The result can be used, and its verdict is `fail`. |
+| 2 | An input is not valid. No test ran. | No gate folder is found, or the result cannot be used. |
+| 3 | The verdict is `inconclusive`. Run the gate again. | The result can be used, and its verdict is `inconclusive`. |
+
+Only the exit code 0 is a pass. [The page of `nookku gate`](commands/gate.md) gives each flag and the output.
+
+## The JSON output of `nookku gate verify`
+
+A controller that can run a command uses this form. It has no gate id, so it reads the newest gate folder of the project `<dir>`:
+
+```bash
+nookku gate verify --root <dir> --json
+```
+
+The command prints one JSON object on one line of stdout. The object has one of 2 forms:
+
+| Form | Key | Type | Value | Exit code |
+|---|---|---|---|---|
+| The result can be used. | `gate` | string | The path of the gate folder. | 0, 1 or 3, from the verdict |
+| | `result` | object | The object of `result.json`. | |
+| The result cannot be used. | `error` | string | The reason. | 2 |
+| | `gate` | string | The path of the gate folder. The key is not in the object if no gate folder is found or the tests folder is not valid. | |
+
+An object never has `result` and `error` together. With a gate id or the path of a gate folder after `verify`, the command reads that gate folder, and the output has the same forms.
+
+## The change rule
+
+Version 1 is frozen with Nookku 1.0.0. Each Nookku 1.x release writes `v` 1 and keeps this contract. The rule follows the rule of [`verdict.json` version 1](compatibility.md#verdictjson-version-1-is-frozen) in the [compatibility statement](compatibility.md).
+
+These changes are not breaking. A 1.x release can make them, and `v` stays 1:
+
+- a new optional field in `result.json`, in an object of a list, or in the copy of the seal;
+- a new optional key in the JSON output of `nookku gate verify`;
+- a new value of `check` in `reasons`, and a new text in `problems`;
+- a new file in the gate folder, and a new key in `files`.
+
+Thus a reader must ignore a field that it does not know, and must not compare `check` with a closed list.
+
+These changes are breaking. They need a new major version of Nookku and a new value of `v`:
+
+- a field of this contract that Nookku removes or renames, or a new type for it;
+- a key of the JSON output of `nookku gate verify` that Nookku removes or renames, or a new type for it;
+- a new value of `verdict`, or a new meaning of a value;
+- a new exit code, or a new meaning of an exit code;
+- a change of the rule of the controller that makes a version 1 controller promote a version that the new rule stops.
+
+A version 1 controller stops the rollout if `v` is not 1.
+
+## The schema and the checks
+
+- [gate_result.schema.json](../../src/nookku/gate_result.schema.json) is the JSON Schema of `result.json` version 1. [gate_seal_copy.schema.json](../../src/nookku/gate_seal_copy.schema.json) is the JSON Schema of the field of the copy of the seal. [gate_verify_output.schema.json](../../src/nookku/gate_verify_output.schema.json) is the JSON Schema of the JSON output of `nookku gate verify`. Each schema accepts a field that it does not name.
+- [gate_result_v1.json](../../conformance/compat/gate_result_v1.json) pins each field, its type, the 2 forms of an object in `reasons`, the 4 steps of the rule, the 2 forms of the JSON output and the exit codes.
+- [tests/test_gate_contract.py](../../tests/test_gate_contract.py) fails if the code, the pin, the 3 schemas, the tables of this page or the field table of SPEC.md section 7.15 do not agree. It checks each expected `result.json` of the [gate cases](../../conformance/gate/) against the pin and the schema.
+
+## Limits
+
+- The 3 schemas check the form only. They do not check a rule that compares 2 fields, and they do not check the seal.
+- Step 2 of the rule shows only that `result.json` did not change after the seal. It does not check the [test folders](glossary.md#test-folder). Only `nookku gate verify` does the full check.
+- `nookku gate verify` computes the result again and compares it with `result.json`. An older Nookku version does not compute a field that a later version added, so it can refuse a result of the later version. Thus run `nookku gate verify` with the Nookku version that made the gate run.

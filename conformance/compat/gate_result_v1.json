@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "file": "result.json",
+ "fields": {
+  "v": {"type": "integer", "required": true, "values": [1]},
+  "gate": {"type": "string", "required": true},
+  "subject": {"type": "string or null", "required": true},
+  "gate_sha256": {"type": "string", "required": true},
+  "verdict": {"type": "string", "required": true, "values": ["pass", "fail", "inconclusive"]},
+  "problems": {"type": "list", "required": true, "items": "string"},
+  "reasons": {"type": "list", "required": true, "items": "object"},
+  "tests": {"type": "list", "required": true, "items": "object"},
+  "proofs": {"type": "list", "required": false, "items": "object"},
+  "inconclusive": {"type": "list", "required": false, "items": "object"}
+ },
+ "controller": ["v", "verdict", "subject", "gate", "reasons", "problems"],
+ "reasons": [
+  {"test": "string", "check": "string"},
+  {"proof": "string", "check": "string"}
+ ],
+ "seal_copy": {
+  "files": {"type": "object", "required": true},
+  "files[\"result.json\"]": {"type": "string", "required": true}
+ },
+ "rule": [
+  "`result.json` is a JSON object, and `v` is the integer 1.",
+  "The SHA-256 of the bytes of `result.json` is `files[\"result.json\"]` of the copy of the seal.",
+  "`subject` is the digest of the new version. The controller computes this digest itself.",
+  "`verdict` is the string `pass`."
+ ],
+ "verify_json": {
+  "command": "nookku gate verify --root <dir> --json",
+  "result": {"keys": {"gate": "string", "result": "object"}, "exit_codes": [0, 1, 3]},
+  "error": {"keys": {"error": "string"}, "optional": {"gate": "string"}, "exit_codes": [2]}
+ },
+ "exit_codes": {
+  "run": {"pass": 0, "fail": 1, "not verified": 1, "not valid": 2, "inconclusive": 3},
+  "verify": {"pass": 0, "fail": 1, "not usable": 2, "no gate folder": 2, "inconclusive": 3}
+ }
+}

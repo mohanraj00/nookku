@@ -62,6 +62,16 @@ def test_a_fail_stops_and_gives_the_reasons(controller: Any, tmp_path: Path) -> 
     assert controller.main(["--gate", str(gate), "--seal", str(seal), "--subject", SUBJECT]) == 1
 
 
+@pytest.mark.parametrize("v", [None, 2, 0, "1", 1.0, True])
+def test_only_the_format_version_1_promotes(controller: Any, tmp_path: Path, v: Any) -> None:
+    result = dict(PASS, v=v) if v is not None else {k: x for k, x in PASS.items() if k != "v"}
+    gate, seal = _gate(tmp_path, result)
+    assert controller.decide(gate, seal, SUBJECT) == {
+        "action": "stop",
+        "reason": "result.json does not have the format version 1",
+    }
+
+
 @pytest.mark.parametrize("verdict", [None, "PASS", "passed", True, 1])
 def test_only_the_word_pass_promotes(controller: Any, tmp_path: Path, verdict: Any) -> None:
     gate, seal = _gate(tmp_path, dict(PASS, verdict=verdict))
