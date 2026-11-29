@@ -80,7 +80,7 @@ The command prints one JSON object on one line of stdout. The object has one of 
 | The result cannot be used. | `error` | string | The reason. | 2 |
 | | `gate` | string | The path of the gate folder. The key is not in the object if no gate folder is found or the tests folder is not valid. | |
 
-An object never has `result` and `error` together. With a gate id or the path of a gate folder after `verify`, the command reads that gate folder, and the output has the same forms.
+An object never has `result` and `error` together, and the schema refuses such an object. With a gate id or the path of a gate folder after `verify`, the command reads that gate folder, and the output has the same forms.
 
 ## The change rule
 
