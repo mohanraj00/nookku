@@ -39,7 +39,19 @@ The copy is a JSON object. A controller reads 1 field of it.
 |---|---|---|
 | `files["result.json"]` | string | The SHA-256 of the bytes of `result.json` at the time of the seal, as 64 lowercase hexadecimal characters. `files` is an object. |
 
-The copy of the seal proves the result only if the tested code cannot write its place. Thus keep `$NOOKKU_HOME` in a place that the tested app and the model cannot write.
+[The trust model](#the-trust-model) gives what the copy shows and what it does not show.
+
+## The trust model
+
+The gate trusts the tested code ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Known limit: the gate trusts the tested code"). A tested [entry](glossary.md#entry) runs with the permissions of the account that runs the gate. The gate does not pin the bytes of the program that an entry starts. Thus the tested code can change a record, the code of a later test or the gate folder before the seal.
+
+A pass shows that the sealed records of the declared tests meet the checks of the gate file. It does not show that the tested code did not change these records. Nookku is not a security boundary ([limits.md](../limits.md)).
+
+The seal and its copy show a change to the gate folder after the seal. They do not show a change by the tested code before the seal. The copy shows a later change only if the tested code and the later steps cannot write the place of the copy.
+
+In a CI job, the tested entry and the later steps of the job run with an account that can write `$NOOKKU_HOME`. Thus keep the copy where the later steps cannot change it. For example, upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then run `nookku gate verify` in a later job that only verifies. Nookku does not protect the copy from the account that runs the gate.
+
+Run a gate only on code that you trust, for example in a new CI checkout of the subject, and put the digest of that code in `--subject`.
 
 ## The rule of the controller
 

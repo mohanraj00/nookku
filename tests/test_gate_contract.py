@@ -282,8 +282,14 @@ def test_the_pages_give_the_pinned_rule_of_the_controller() -> None:
     assert all(step.startswith(pinned) for step, pinned in zip(how_to, rule, strict=True)), FIX
     assert "`v` is the integer 1" in rule[0]
     assert "A version 1 controller stops the rollout if `v` is not 1." in PAGE, FIX
-    place = "The copy of the seal proves the result only if the tested code cannot write its place."
+    place = (
+        "The seal and its copy show a change to the gate folder after the seal. "
+        "They do not show a change by the tested code before the seal. "
+        "The copy shows a later change only if the tested code and the later steps cannot write "
+        "the place of the copy."
+    )
     assert place in PAGE and place in HOW_TO, FIX
+    assert "The gate trusts the tested code" in PAGE and "## The trust model" in PAGE, FIX
 
 
 def _is_form(found: dict[str, Any], form: dict[str, Any]) -> bool:
