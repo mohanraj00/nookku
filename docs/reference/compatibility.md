@@ -1,6 +1,6 @@
 # Compatibility
 
-Release: nookku 0.7.0.
+Release: nookku 1.0.0.
 
 This page tells which Nookku versions read which records. It also gives the rule for a change of the format, the freeze of `verdict.json` version 1, and the upgrade path of an older record ([#579](https://github.com/mohanraj00/nookku/issues/579)).
 
@@ -8,8 +8,8 @@ This page tells which Nookku versions read which records. It also gives the rule
 
 Nookku has 5 version numbers:
 
-- **The package version**, for example `0.7.0`. Until 0.3.1, the package name was `verbatim-relay`.
-- **The spec version**, on the first line of [SPEC.md](../../SPEC.md). It is the version of the spec text.
+- **The package version**, for example `1.0.0`. Until 0.3.1, the package name was `verbatim-relay`.
+- **The spec version**, on the first line of [SPEC.md](../../SPEC.md). It names the record format: the row versions that a reader of the spec reads ([the rule](#the-spec-version-and-the-row-versions)).
 - **The row version**, the field `v` of each row of the [tap record](glossary.md#tap-record) and the [relay record](glossary.md#relay-record) ([SPEC.md section 2](../../SPEC.md#2-record-format)). Each row has its own version, so one record can have rows of 2 or more versions.
 - **The `verdict.json` version**, the field `v` of `verdict.json` ([SPEC.md section 7.14](../../SPEC.md#714-verdict)).
 - **The gate result version**, the field `v` of `result.json` of a gate run ([SPEC.md section 7.15](../../SPEC.md#715-gate-run)). It is `1`. The matrix does not show it, because it has only one value.
@@ -28,7 +28,8 @@ Each row of the table gives the releases with the same values. The data is [matr
 | 0.5.7 | `nookku` | `0.3` | `0.2`, `0.3` | `0.1`, `0.2`, `0.3` | `1` |
 | 0.5.8 to 0.5.9 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1` |
 | 0.6.0 to 0.6.2 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1`, with the optional `adjudications` and `issues` |
-| 0.7.0 and later | `nookku` | `0.3` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
+| 0.7.0 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
+| 1.0.0 and later | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
 
 Each row version after `0.2` is for some rows only:
 
@@ -36,7 +37,18 @@ Each row version after `0.2` is for some rows only:
 - `0.4` is a `stream_part` row or a `websocket_frame` row of the tap record.
 - `0.5` is an `exchange` row or a `turn` row with `attachments`.
 
-Each other row has the version `0.2`. The spec version did not change with the row versions `0.4` and `0.5`. Thus use the row versions, not the spec version, to find the releases that read a record.
+Each other row has the version `0.2`.
+
+## The spec version and the row versions
+
+Spec version 1.0 includes the row versions `0.1` to `0.5`: a reader of this spec reads each of them. 1.0.0 is the first release with this spec version ([#735](https://github.com/mohanraj00/nookku/issues/735)).
+
+The rule, from spec version 1.0:
+
+- A new row version needs a new spec version. The new spec version includes the new row version and each older row version.
+- A change of the spec text with no new row version can keep the spec version.
+
+Before 1.0, the spec version stayed `0.3` when 0.5.8 added the row version `0.4` and 0.7.0 added `0.5`. Thus for a release before 1.0.0, use the row versions of the matrix, not the spec version, to find the releases that read a record. [tests/test_compat.py](../../tests/test_compat.py) checks the first line of SPEC.md against the matrix, and fails if a row version changes and the spec version does not.
 
 ## The incompatible releases
 
