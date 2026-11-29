@@ -97,6 +97,7 @@ Understand why it works as it does.
 - [Logo](assets/logo/README.md): the logo files, the colours, and what the two eyes mean.
 - [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md): how we treat each other.
 - [SECURITY.md](../SECURITY.md): how to report a security problem.
+- [Security review for 1.0](security/review-1.0.md): the scope, the trust model and the findings of the 1.0 review.
 - [CHANGELOG.md](../CHANGELOG.md): the changes in each release.
 
 ## Contribute to Nookku
