@@ -1,7 +1,7 @@
 {
  "proof": "rollout-gate",
- "date": "2026-11-28",
- "nookku": "0.7.0",
+ "date": "2026-11-29",
+ "nookku": "1.0.0",
  "python": "3.13.12",
  "example": "examples/rollout-gate",
  "stages": [
