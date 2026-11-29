@@ -336,8 +336,11 @@ def test_the_schema_of_the_json_output_accepts_only_the_2_forms() -> None:
             assert not _valid(sample | {key: 1}, OUTPUT_SCHEMA), FIX
     assert _valid(samples["error"] | {"gate": SHA}, OUTPUT_SCHEMA)
     assert not _valid(samples["error"] | {"gate": 1}, OUTPUT_SCHEMA)
-    # An object never has `result` and `error` together.
-    assert not _valid(samples["result"] | samples["error"], OUTPUT_SCHEMA)
+    # An object never has `result` and `error` together, with `gate` and with no `gate` (#738).
+    both = samples["result"] | samples["error"]
+    assert not _valid(both, OUTPUT_SCHEMA), FIX
+    assert not _valid({k: v for k, v in both.items() if k != "gate"}, OUTPUT_SCHEMA), FIX
+    assert not _valid(both | {"extra": 1}, OUTPUT_SCHEMA), FIX
     table = _table(PAGE, "| Form | Key | Type | Value | Exit code |")
     assert [row[1:3] for row in table] == [
         [f"`{key}`", kind]

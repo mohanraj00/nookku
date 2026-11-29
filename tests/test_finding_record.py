@@ -398,7 +398,7 @@ def _valid(value: Any, schema: dict[str, Any]) -> bool:
     """A check of a value with the keywords of JSON Schema that the schema of a record uses."""
     known = {"$schema", "$id", "title", "description", "type", "const", "enum", "required"}
     known |= {"properties", "additionalProperties", "items", "minItems", "pattern", "anyOf"}
-    known |= {"oneOf", "minimum", "maximum", "minLength", "maxLength"}
+    known |= {"oneOf", "not", "minimum", "maximum", "minLength", "maxLength"}
     assert set(schema) <= known, set(schema) - known
     if "type" in schema:
         names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
@@ -431,5 +431,7 @@ def _valid(value: Any, schema: dict[str, Any]) -> bool:
         if not all(_valid(v, other) for k, v in value.items() if k not in named):
             return False
     if "anyOf" in schema and not any(_valid(value, s) for s in schema["anyOf"]):
+        return False
+    if "not" in schema and _valid(value, schema["not"]):
         return False
     return "oneOf" not in schema or sum(_valid(value, s) for s in schema["oneOf"]) == 1

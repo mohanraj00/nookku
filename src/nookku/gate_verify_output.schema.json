@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/mohanraj00/nookku/blob/main/src/nookku/gate_verify_output.schema.json",
  "title": "Nookku gate verify, the JSON output, version 1",
- "description": "The form of the one JSON object that `nookku gate verify --json` prints on stdout (docs/reference/gate-result.md). The object has `result` if the result can be used, else it has `error`. A reader ignores a key that this schema does not name. `result` is the object of result.json, and gate_result.schema.json gives its form.",
+ "description": "The form of the one JSON object that `nookku gate verify --json` prints on stdout (docs/reference/gate-result.md). The object has `result` if the result can be used, else it has `error`. An object with `result` and `error` together is not valid. A reader ignores a key that this schema does not name. `result` is the object of result.json, and gate_result.schema.json gives its form.",
  "type": "object",
  "oneOf": [
   {
@@ -18,6 +18,11 @@
     "result": {
      "type": "object"
     }
+   },
+   "not": {
+    "required": [
+     "error"
+    ]
    }
   },
   {
@@ -32,6 +37,11 @@
     "gate": {
      "type": "string"
     }
+   },
+   "not": {
+    "required": [
+     "result"
+    ]
    }
   }
  ]
