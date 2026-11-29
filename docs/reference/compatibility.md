@@ -6,12 +6,13 @@ This page tells which Nookku versions read which records. It also gives the rule
 
 ## The version numbers
 
-Nookku has 4 version numbers:
+Nookku has 5 version numbers:
 
 - **The package version**, for example `0.7.0`. Until 0.3.1, the package name was `verbatim-relay`.
 - **The spec version**, on the first line of [SPEC.md](../../SPEC.md). It is the version of the spec text.
 - **The row version**, the field `v` of each row of the [tap record](glossary.md#tap-record) and the [relay record](glossary.md#relay-record) ([SPEC.md section 2](../../SPEC.md#2-record-format)). Each row has its own version, so one record can have rows of 2 or more versions.
 - **The `verdict.json` version**, the field `v` of `verdict.json` ([SPEC.md section 7.14](../../SPEC.md#714-verdict)).
+- **The gate result version**, the field `v` of `result.json` of a gate run ([SPEC.md section 7.15](../../SPEC.md#715-gate-run)). It is `1`. The matrix does not show it, because it has only one value.
 
 ## The matrix
 
@@ -79,6 +80,10 @@ The rule for a later version:
 - Version 1 does not change. Do not add, remove or change a field of version 1.
 - A later version only adds optional fields. It keeps each field of version 1, with its type and its meaning, and it gets a new pin file.
 - A program that reads version 1 can read a later version if it ignores each field that it does not know.
+
+## The gate result version 1 is frozen
+
+A rollout controller reads `result.json` of a gate run and the copy of its [seal](glossary.md#seal). [The gate result contract](gate-result.md) gives the fields of version 1, the exit codes of `nookku gate run` and `nookku gate verify`, and the rule for a change ([#713](https://github.com/mohanraj00/nookku/issues/713)). The rule is the rule of `verdict.json`: a later release of the same major version only adds optional fields. A field that a release removes or renames, a new type, a new verdict value and a new exit code need a new major version of Nookku and a new value of `v`. [gate_result_v1.json](../../conformance/compat/gate_result_v1.json) pins the fields, and [tests/test_gate_contract.py](../../tests/test_gate_contract.py) checks them.
 
 ## The upgrade path of an older record
 

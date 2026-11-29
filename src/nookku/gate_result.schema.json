@@ -1,0 +1,107 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/mohanraj00/nookku/blob/main/src/nookku/gate_result.schema.json",
+ "title": "Nookku gate result, version 1",
+ "description": "The form of result.json of a gate run (SPEC.md section 7.15, docs/reference/gate-result.md). A reader ignores a field that this schema does not name. The schema does not check the rules that compare 2 fields, for example that reasons is empty if the verdict is not fail. It does not check the seal.",
+ "type": "object",
+ "required": [
+  "v",
+  "gate",
+  "subject",
+  "gate_sha256",
+  "verdict",
+  "problems",
+  "reasons",
+  "tests"
+ ],
+ "properties": {
+  "v": {
+   "const": 1
+  },
+  "gate": {
+   "type": "string"
+  },
+  "subject": {
+   "anyOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "string"
+    }
+   ]
+  },
+  "gate_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "verdict": {
+   "enum": [
+    "pass",
+    "fail",
+    "inconclusive"
+   ]
+  },
+  "problems": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "reasons": {
+   "type": "array",
+   "items": {
+    "anyOf": [
+     {
+      "type": "object",
+      "required": [
+       "test",
+       "check"
+      ],
+      "properties": {
+       "test": {
+        "type": "string"
+       },
+       "check": {
+        "type": "string"
+       }
+      }
+     },
+     {
+      "type": "object",
+      "required": [
+       "proof",
+       "check"
+      ],
+      "properties": {
+       "proof": {
+        "type": "string"
+       },
+       "check": {
+        "type": "string"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "tests": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "proofs": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "inconclusive": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  }
+ }
+}

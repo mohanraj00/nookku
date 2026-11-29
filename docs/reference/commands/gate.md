@@ -22,7 +22,7 @@ The flags of `run` and `verify`:
 - `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder.
 - `--root PATH`: the project. The default is the current folder.
 - `--tests-dir PATH`: the [tests folder](../cli.md#the-tests-folder). The default is `$NOOKKU_TESTS_DIR`, else `.nookku/tests`.
-- `--json`: print `{"gate": ..., "result": ...}`, or `{"gate": ..., "error": ...}`.
+- `--json`: print one JSON object on one line: `{"gate": ..., "result": ...}`, or `{"gate": ..., "error": ...}`. `gate` is the path of the gate folder, `result` is the object of `result.json`, and `error` is the reason. An object with `error` has no `gate` if the command stops before it has a gate folder: no gate folder is found, the tests folder is not valid, or `run` refuses its input.
 
 | Command | Exit code | Meaning |
 |---|---|---|
@@ -34,6 +34,8 @@ The flags of `run` and `verify`:
 | | 1 | The result can be used, and its verdict is `fail`. |
 | | 3 | The result can be used, and its verdict is `inconclusive`. The output gives the count of the inconclusive tests. |
 | | 2 | No gate folder is found, or the result cannot be used. The output gives the reason. |
+
+The exit codes and the JSON output of `nookku gate verify --json` are a part of [the gate result contract](../gate-result.md). A new exit code, a new meaning of an exit code, and a removed or renamed key of the JSON output need a new major version of Nookku. [tests/test_gate_contract.py](../../../tests/test_gate_contract.py) pins each code.
 
 ## Example
 
