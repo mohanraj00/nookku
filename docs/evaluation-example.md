@@ -1,6 +1,6 @@
 # Worked evaluations
 
-Release: nookku 0.7.0.
+Release: nookku 1.0.0.
 
 ## A test with an automatic report
 

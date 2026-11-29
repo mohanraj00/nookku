@@ -1,6 +1,6 @@
 # `nookku replay`
 
-Release: nookku 0.7.0. New in 0.7.0: the config key `replay_ignore`.
+Release: nookku 1.0.0. New in 0.7.0: the config key `replay_ignore`.
 
 ```text
 nookku replay SCRIPT [--base TEST] [--recorded] [--verdict] [--entry NAME] [--root PATH] [--tests-dir PATH] [--json] [--evaluate | --no-evaluate]

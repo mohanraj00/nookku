@@ -1,6 +1,6 @@
 # `nookku init`
 
-Release: nookku 0.7.0.
+Release: nookku 1.0.0.
 
 ```text
 nookku init HARNESS [--root PATH] [--entry COMMAND] [--models LIST] [options]

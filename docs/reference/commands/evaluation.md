@@ -1,6 +1,6 @@
 # `nookku evaluation`
 
-Release: nookku 0.7.0.
+Release: nookku 1.0.0.
 
 ```text
 nookku evaluation import TEST [--root PATH] [--tests-dir PATH]

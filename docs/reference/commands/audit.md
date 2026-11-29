@@ -1,6 +1,6 @@
 # `nookku audit`
 
-Release: nookku 0.7.0.
+Release: nookku 1.0.0.
 
 Compare the [relay record](../glossary.md#relay-record) with the [tap record](../glossary.md#tap-record) ([SPEC.md section 3](../../../SPEC.md#3-audit)).
 
