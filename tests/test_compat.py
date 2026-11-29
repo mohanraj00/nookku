@@ -74,7 +74,8 @@ def spec_rule_problems(rows: list[dict[str, Any]]) -> list[str]:
             continue
         same_rows = (before["writes"], before["reads"]) == (after["writes"], after["reads"])
         if not same_rows and before["spec"] == after["spec"]:
-            out.append(f"{after['from']}: the row versions change, and the spec stays {after['spec']}")
+            spec = after["spec"]
+            out.append(f"{after['from']}: the row versions change, and the spec stays {spec}")
     return out
 
 
