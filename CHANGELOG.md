@@ -2,6 +2,10 @@
 
 Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/project/nookku/#history), [verbatim-relay](https://pypi.org/project/verbatim-relay/#history)). 0.2.0 has no upload, so its date is the day of [its tag](https://github.com/mohanraj00/nookku/commit/v0.2.0).
 
+## Unreleased
+
+- **Koodam v0.7.0 in the seam tests.** The CI jobs `kind-testkey` and `release-samples` pin the Koodam tag `v0.7.0` (commit `bd258d0`). `kind-testkey` also pins the SHA-256 of the chart file and the digests of the 2 Koodam images, and it makes the Profile, the Workspace and the TestKeys with the Koodam API `v1beta1`. In `v1beta1`, the field `testID` of a TestKey is `testRunID`. The readers read the v0.7.0 samples with no change, and the counts of the samples are the same as in v0.5.0 ([getting-started-cluster.md](docs/getting-started-cluster.md#the-koodam-tag-of-the-ci-job), [data](proofs/release-samples/results.json), [method](scripts/release_samples.py), [#760](https://github.com/mohanraj00/nookku/issues/760)).
+
 ## 1.0.0
 
 Released 2026-11-30.

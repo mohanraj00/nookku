@@ -52,18 +52,19 @@ from proof_cluster_tap import Cluster, run, tool
 
 ROOT = Path(__file__).resolve().parent.parent
 # The pinned Koodam tag (docs/getting-started-cluster.md#the-koodam-tag-of-the-ci-job). The git
-# tag is v0.5.0. The chart and the images have no "v".
-KOODAM_TAG = "v0.5.0"
-KOODAM_COMMIT = "a08e48c52915b01609d5e50ae660495232328432"
+# tag is v0.7.0. The chart and the images have no "v".
+KOODAM_TAG = "v0.7.0"
+KOODAM_COMMIT = "bd258d0eb004c90ec263eef3fe9b620c8dab1f0e"
 KOODAM = KOODAM_TAG.removeprefix("v")
 CHART = "oci://ghcr.io/mohanraj00/charts/koodam"
 # The SHA-256 of the chart file of the pinned version. It is the digest of the chart layer of the
 # OCI manifest in the registry. The script installs only a chart file with this SHA-256.
-CHART_SHA256 = "173f6f6db313ebc5eb0d8daecedd852785d1070b92fd71374d6df06ec3432b57"
-# The digests of the image indexes ghcr.io/mohanraj00/koodam:0.5.0 and
-# ghcr.io/mohanraj00/koodam-workspace:0.5.0 in the registry. The chart values pin them.
-IMAGE_DIGEST = "sha256:293cd93fddfde61b9724c2a66f4e5e80ad7da63ffa122e1281b2d508ca6041ee"
-WORKSPACE_DIGEST = "sha256:b4f428400d0bda4e8698b92bcc12111e1f25213ea6ce4c6a804c787ec566180a"
+CHART_SHA256 = "cf30273a369e9595c4dd4c716d79975d5f487190f0ff14255d641fc3750e6a67"
+# The digests of the image indexes ghcr.io/mohanraj00/koodam:0.7.0 and
+# ghcr.io/mohanraj00/koodam-workspace:0.7.0 in the registry. The chart values pin them. The
+# conversion webhook and the egress proxy of the chart use the controller image.
+IMAGE_DIGEST = "sha256:cf39736e6dd87f5f9e973534d5f7251ef9ff6b8f350a7546dcfd5e62f769fac2"
+WORKSPACE_DIGEST = "sha256:64136a9760525231593492ad96ac7396a2b33bcdab39b2fc8f739d53e78ad985"
 MODEL = "mock-1"
 MOCK_ANSWER = "mock answer"
 NS, WORKSPACE, PROFILE = "dev-shop", "shop", "nookku-testkey"
@@ -101,15 +102,17 @@ gateway:
       persistence:
         enabled: false
 """
+# The objects use the API v1beta1 of Koodam v0.7.0. In v1beta1, the field testID of a TestKey
+# is testRunID.
 OBJECTS = f"""
-apiVersion: core.koodam.dev/v1alpha1
+apiVersion: core.koodam.dev/v1beta1
 kind: Profile
 metadata:
   name: {PROFILE}
 spec:
   namespaces: [{NS}]
 ---
-apiVersion: core.koodam.dev/v1alpha1
+apiVersion: core.koodam.dev/v1beta1
 kind: Workspace
 metadata:
   name: {WORKSPACE}
@@ -127,7 +130,7 @@ spec:
 
 def testkey(name: str, test_id: str, uid: str) -> str:
     return f"""
-apiVersion: core.koodam.dev/v1alpha1
+apiVersion: core.koodam.dev/v1beta1
 kind: TestKey
 metadata:
   name: {name}
@@ -136,7 +139,7 @@ spec:
   workspaceRef:
     name: {WORKSPACE}
     uid: {uid}
-  testID: {test_id}
+  testRunID: {test_id}
   budget: "0.5"
   ttl: 20m
 """
