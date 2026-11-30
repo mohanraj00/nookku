@@ -8,12 +8,12 @@ This page lists the code from other projects that a part of this repo uses, and 
 |---|---|
 | Used by | [examples/evaluation-dashboard/](../examples/evaluation-dashboard/), at build time only |
 | Repository | https://github.com/mohanraj00/mugham |
-| Tag | `v0.7.0` |
-| Commit | `4f399d191a052cdc782dff619b10a427e61d267b` |
+| Tag | `v1.0.0` |
+| Commit | `3d4f18f2ea0612deeb93479b6d3fbfe3871fbd38` |
 | Paths | `src`, `catalog`, `LICENSE` |
 | License | Apache-2.0 ([licenses/THIRD_PARTY.md](../licenses/THIRD_PARTY.md)) |
 | Pin | [mugham.json](../examples/evaluation-dashboard/mugham.json) |
-| Checksums | [checksums.json](../examples/evaluation-dashboard/checksums.json), the SHA-256 of each of the 144 copied files |
+| Checksums | [checksums.json](../examples/evaluation-dashboard/checksums.json), the SHA-256 of each of the 147 copied files |
 
 The repo does not hold a copy of the kit. [build.py](../examples/evaluation-dashboard/build.py) clones the tag, checks that the tag and the checkout are at the pinned commit, and checks each file against the checksums. Then it copies the files into the output folder, under `mugham/`. The output folder holds the `LICENSE` file of the kit.
 
