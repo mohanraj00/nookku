@@ -49,13 +49,13 @@ On 2026-11-30, from 15:24 to 15:28 UTC, I read the Claude Code version of each A
 
 `UV_NO_CACHE=1 UV_HTTP_TIMEOUT=300 .venv/bin/python scripts/proof_sdk_bundles.py 0.2.169 0.2.170 0.2.171 0.2.172 0.2.173 0.2.174 0.2.175 0.2.176 0.2.177 0.2.178 0.2.179 0.2.180 0.2.181 0.2.182 0.2.183 0.2.184 0.2.185 0.2.186 0.2.187 0.2.188 0.2.189`
 
-With `UV_NO_CACHE=1`, each `uv run` of the script uses a temporary cache, and uv deletes it at the end of the call. Thus the disk holds only one release at a time. The uv cache was 908904 KB before and after the run. `UV_HTTP_TIMEOUT=300` gives each download 300 seconds. A 30-second download test before the run got 10.6 MB/s.
+With `UV_NO_CACHE=1`, each `uv run` of the script uses a temporary cache, and uv deletes it at the end of the call. Thus the disk holds only one release at a time. The uv cache was 908904 KB before and after the run. `UV_HTTP_TIMEOUT=300` gives each download 300 seconds. A 30-second download test before the run got 10.6 MB/s. The [measurements](measurements-1.0.0.json) give these values and the command of each (the keys `sdk_refresh` and `download_speed_bytes_per_second`).
 
 The 21 releases bundle Claude Code 2.1.305 to 2.1.332 ([results](../trace/sdk-bundles.json)). The trace has tests for Claude Code versions up to 2.1.301 only (`TESTED` of [trace.py](../../src/nookku/trace.py)). Thus the session file of an app with one of these releases gives a `version_untested` finding.
 
 ## Runs with the model
 
-The owner gave a model slot for Claude Code. The weekly usage of the Claude account was 54% for all models before the runs, and 55% after them. The runs started at 2026-11-30 14:20 UTC, at 13a7c39b, one at a time, and ended at 14:27 UTC. A run that fails with HTTP 429 or a quota error counts as inconclusive. No run got one.
+The owner gave a model slot for Claude Code. Before and after the runs, I read the weekly usage of the Claude account, and it stayed below each stop limit of the slot. The runs started at 2026-11-30 14:20 UTC, at 13a7c39b, one at a time, and ended at 14:27 UTC. A run that fails with HTTP 429 or a quota error counts as inconclusive. No run got one.
 
 | Proof | Setup | Command | Result | Data |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ Each run used Claude Code 2.1.319 (the key `version` or `versions` of each resul
 
 ## Runs with kind
 
-The owner gave kind slot 1. These runs use no model. They ran one at a time. Before each run and each 30 seconds during it, I read the free space of the Docker VM (`df -m /var/lib/docker` in the VM) and of this computer. I set a stop at 3072 MB for the VM and at 20 GB for this computer. No stop occurred.
+The owner gave kind slot 1. These runs use no model. They ran one at a time. Before each run and each 30 seconds during it, I read the free space of the Docker VM (`df -m /var/lib/docker` in the VM) and of this computer. I set a stop at 3072 MB for the VM and at 20 GB for this computer. No stop occurred. The values of the second table are in the [measurements](measurements-1.0.0.json) (the key `kind_runs`), with the command of each.
 
 | Proof | Command | Result | Data |
 |---|---|---|---|
@@ -88,13 +88,13 @@ Each form of the cluster tap proof passed: same pod, Service and default deny. E
 
 The TestKey record is from the CI job `kind-testkey` of the PR, and not from this computer: [run 46261736604](https://github.com/mohanraj00/nookku/actions/runs/46261736604), job 141342786959, at the head 13a7c39b, on 2026-11-29. The job runs the same command on a Linux runner. I downloaded its artifact `kind-testkey` and put it at `proofs/testkey/kind.json`, with no change. The record has the same keys as the 0.7.0 record. It used the Koodam tag `v0.5.0` at `a08e48c`, the chart SHA-256 and the 2 image digests of the CI job. Its 2 tests passed K1 to K4 and had distinct key aliases.
 
-Run 3 on this computer ran after the VPN of this computer was off. It used `--cluster nk-l6-diag --keep` and an output file outside the repo, so it did not change the record. A 30-second download test before it got 66.9 MB/s. Its 2 tests passed K1 to K4, with distinct key aliases. In the kind node, the pull of the LiteLLM image `ghcr.io/berriai/litellm-database:v1.104.2` took 54 seconds, and the pull of each other Koodam image took 8 seconds or less (the events of the cluster). After the run, I saved the pods and the events, and each pod was ready. Then I deleted the cluster.
+Run 3 on this computer ran after the VPN of this computer was off. It used `--cluster nk-l6-diag --keep` and an output file outside the repo, so it did not change the record. A 30-second download test before it got 66.9 MB/s ([measurements](measurements-1.0.0.json)). Its 2 tests passed K1 to K4, with distinct key aliases. In the kind node, the pull of the LiteLLM image `ghcr.io/berriai/litellm-database:v1.104.2` took 54 seconds, and the pull of each other Koodam image took 8 seconds or less (the events of the cluster, in the key `testkey_run_3_image_pulls` of the [measurements](measurements-1.0.0.json)). After the run, I saved the pods and the events, and each pod was ready. Then I deleted the cluster.
 
 After each run, `kind get clusters` gave no cluster. The scripts deleted the clusters of the cluster tap and of TestKey runs 1 and 2, and I deleted the cluster of run 3. The runs added 1 image to Docker, `nookku-cluster-tap:1.0.0`, which the cluster tap proof builds. I removed only that image after the runs.
 
 ## Runs with Codex
 
-The owner gave a Codex slot, and did the person steps of [run-the-proofs.md](../../docs/contributing/run-the-proofs.md#trust-the-codex-hooks-once): the trust of the plugin hooks, the login of the project hooks setup and the trust of the project hooks. The runs used codex-cli 0.169.0, one at a time. Part A and the hook keys proof ran at 15:08 UTC, before the trust. The other runs ran from 15:13 to 15:18 UTC. The weekly usage of the Claude account was 55% before and after the Codex runs. No run had HTTP 429.
+The owner gave a Codex slot, and did the person steps of [run-the-proofs.md](../../docs/contributing/run-the-proofs.md#trust-the-codex-hooks-once): the trust of the plugin hooks, the login of the project hooks setup and the trust of the project hooks. The runs used codex-cli 0.169.0, one at a time. Part A and the hook keys proof ran at 15:08 UTC, before the trust. The other runs ran from 15:13 to 15:18 UTC. Before and after the Codex runs, the weekly usage of the Claude account stayed below each stop limit of the slot. No run had HTTP 429.
 
 | Proof | Setup | Command | Result | Data |
 |---|---|---|---|---|
@@ -115,9 +115,9 @@ I ran `hooks-codex` in a separate clone of the branch at 13a7c39b, from the star
 ## The failed runs
 
 - Runs 1 and 2 of `kind_testkey.py` on this computer failed, at 14:32 and 14:43 UTC. In each run, `helm install --wait --timeout 10m` stopped before the Deployment `koodam-litellm` was ready. In run 2, the Deployment `koodam-controller-manager` was also not ready. The script deleted its cluster at the end of each run.
-- A check of `UV_NO_CACHE=1 .venv/bin/python scripts/proof_sdk_bundles.py 0.2.169 0.2.170` gave no Claude Code version for the 2 releases. uv stopped the download of each 110 MB wheel at its network timeout of 30 seconds. I put the record of 2026-11-29 back.
+- A check of `UV_NO_CACHE=1 .venv/bin/python scripts/proof_sdk_bundles.py 0.2.169 0.2.170` gave no Claude Code version for the 2 releases. uv stopped the download of each 110 MB wheel at its network timeout of 30 seconds (the key `sdk_check_of_2_releases` of the [measurements](measurements-1.0.0.json)). I put the record of 2026-11-29 back.
 
-Run 3 supports a slow image pull as the cause of the TestKey fails. In run 3, the LiteLLM image took 54 seconds to pull at 66.9 MB/s. Its arm64 image has 389 MB of compressed layers (`docker manifest inspect -v`). At the 0.5 MB/s of the PyPI download after run 2, that pull takes about 13 minutes, which is more than the 10 minutes of the helm wait. In runs 1 and 2, the Docker VM used about 1.5 GB, and the 0.7.0 run used about 3.3 GB ([run notes of 0.7.0](claude-code-0.7.0.md#runs-with-kind)). The 1-minute load of this computer was from 6 to 7.5. A download from PyPI at the same time got about 0.5 MB/s. In run 2, a second script had to save the pods and the events of the cluster each minute. It kept its kubectl command in a zsh variable, and zsh did not split the variable into words. Thus each read failed, and I have no data from the cluster of the 2 runs.
+Run 3 supports a slow image pull as the cause of the TestKey fails. The [measurements](measurements-1.0.0.json) give each value of this paragraph and its command. In run 3, the LiteLLM image took 54 seconds to pull, after a download test at 66.9 MB/s. Its arm64 image has 389 MB of compressed layers. A download from PyPI after run 2 got 0.5 MB/s. At that speed, the pull of the LiteLLM image takes about 13 minutes, which is more than the 10 minutes of the helm wait. In runs 1 and 2, the Docker VM used 1.5 to 1.6 GB, and the 0.7.0 run used about 3.3 GB ([run notes of 0.7.0](claude-code-0.7.0.md#runs-with-kind)). At the start of runs 1 and 2, the 1-minute load of this computer was 7.5 and 6.1. In run 2, a second script had to save the pods and the events of the cluster each minute. It kept its kubectl command in a zsh variable, and zsh did not split the variable into words. Thus each read failed, and I have no data from the cluster of the 2 runs.
 
 No other run failed.
 

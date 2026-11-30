@@ -1,0 +1,127 @@
+{
+ "date": "2026-11-30",
+ "head": "13a7c39bb9e8bbb1d39f04c86d6e80185736ea62",
+ "about": "Measurements of the host during the live runs of 1.0.0. The run notes in claude-code-1.0.0.md cite these values.",
+ "method": {
+  "download_speed": "curl -s -o /dev/null --max-time <seconds> -w '%{speed_download}' <URL of the macOS arm64 wheel of claude-agent-sdk 0.2.169 on PyPI>",
+  "uv_cache_kb": "du -sk \"$(uv cache dir)\"",
+  "mac_free_gb": "df -g /",
+  "vm_free_mb": "colima ssh -- df -m /var/lib/docker (the Docker VM), before each kind run, each 30 seconds during it, and after it",
+  "load_1min": "sysctl -n vm.loadavg (the first value), at the start of each kind run",
+  "image_pulls": "kubectl --context kind-nk-l6-diag get events -A --sort-by=.lastTimestamp, after TestKey run 3: the 'Successfully pulled image' events",
+  "compressed_image_size": "docker manifest inspect -v ghcr.io/berriai/litellm-database:v1.104.2: the sum of the layer sizes of the linux/arm64 manifest"
+ },
+ "download_speed_bytes_per_second": [
+  {
+   "when": "after TestKey run 2 and the 2-release check of proof_sdk_bundles.py",
+   "max_time_seconds": 120,
+   "bytes": 37748736,
+   "bytes_per_second": 528133,
+   "curl_exit": 18,
+   "note": "the connection stopped after 71.5 seconds"
+  },
+  {
+   "when": "before the Codex group",
+   "max_time_seconds": 30,
+   "bytes_per_second": 803869
+  },
+  {
+   "when": "before the refresh of the Agent SDK record",
+   "max_time_seconds": 30,
+   "bytes_per_second": 10576394
+  },
+  {
+   "when": "before TestKey run 3",
+   "max_time_seconds": 30,
+   "bytes_per_second": 66893106
+  }
+ ],
+ "sdk_check_of_2_releases": {
+  "command": "UV_NO_CACHE=1 .venv/bin/python scripts/proof_sdk_bundles.py 0.2.169 0.2.170",
+  "result": {
+   "0.2.169": null,
+   "0.2.170": null
+  },
+  "seconds": 330,
+  "wheel_size_mib": 109.8,
+  "uv_error": "Failed to download distribution due to network timeout. Try increasing UV_HTTP_TIMEOUT (current value: 30s).",
+  "uv_cache_kb_before": 818752,
+  "uv_cache_kb_after": 818752
+ },
+ "sdk_refresh": {
+  "start_utc": "15:24:26",
+  "end_utc": "15:28:26",
+  "uv_cache_kb_before": 908904,
+  "uv_cache_kb_after": 908904,
+  "mac_free_gb_before": 21,
+  "mac_free_gb_lowest": 21
+ },
+ "kind_runs": [
+  {
+   "run": "cluster tap, run 1",
+   "start_utc": "14:27:36",
+   "end_utc": "14:32:10",
+   "load_1min": 4.79,
+   "vm_free_mb_before": 16269,
+   "vm_free_mb_lowest": 14879,
+   "vm_free_mb_after": 16237,
+   "mac_free_gb_before": 23,
+   "exit": 0
+  },
+  {
+   "run": "TestKey, run 1",
+   "start_utc": "14:32:10",
+   "end_utc": "14:43:19",
+   "load_1min": 7.52,
+   "vm_free_mb_before": 16237,
+   "vm_free_mb_lowest": 14637,
+   "vm_free_mb_after": 16237,
+   "mac_free_gb_before": 22,
+   "exit": 1
+  },
+  {
+   "run": "TestKey, run 2",
+   "start_utc": "14:43:47",
+   "end_utc": "14:54:55",
+   "load_1min": 6.11,
+   "vm_free_mb_before": 16237,
+   "vm_free_mb_lowest": 14746,
+   "vm_free_mb_after": 16237,
+   "mac_free_gb_before": 23,
+   "exit": 1
+  },
+  {
+   "run": "TestKey, run 3",
+   "start_utc": "15:28:38",
+   "end_utc": "15:35:46",
+   "load_1min": 8.01,
+   "vm_free_mb_before": 16251,
+   "vm_free_mb_lowest": 12990,
+   "vm_free_mb_after": 16251,
+   "mac_free_gb_before": 41,
+   "exit": 0
+  }
+ ],
+ "testkey_run_3_image_pulls": [
+  {
+   "image": "ghcr.io/mohanraj00/koodam:0.5.0",
+   "pull_seconds": 7.524
+  },
+  {
+   "image": "docker.io/library/postgres:16-alpine",
+   "pull_seconds": 7.619
+  },
+  {
+   "image": "ghcr.io/berriai/litellm-database:v1.104.2",
+   "pull_seconds": 54.377
+  },
+  {
+   "image": "ghcr.io/mohanraj00/koodam-workspace",
+   "pull_seconds": 4.95
+  }
+ ],
+ "litellm_image_compressed_mb": {
+  "linux/arm64": 389,
+  "linux/amd64": 382
+ }
+}
