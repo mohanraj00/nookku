@@ -1,5 +1,5 @@
 {
- "date": "2026-11-28",
+ "date": "2026-11-29",
  "versions": {
   "koodam_tag": "v0.5.0",
   "koodam_commit": "a08e48c52915b01609d5e50ae660495232328432",
@@ -8,19 +8,19 @@
    "sha256:293cd93fddfde61b9724c2a66f4e5e80ad7da63ffa122e1281b2d508ca6041ee",
    "sha256:b4f428400d0bda4e8698b92bcc12111e1f25213ea6ce4c6a804c787ec566180a"
   ],
-  "nookku": "nookku 0.7.0",
+  "nookku": "nookku 1.0.0",
   "kind": "v0.33.0",
-  "kubectl": "v1.36.2",
-  "helm": "v4.2.3+g43e8b7f",
-  "host": "Darwin arm64"
+  "kubectl": "v1.37.2",
+  "helm": "v3.22.1+gd6c1a0e",
+  "host": "Linux x86_64"
  },
  "tests": [
   {
-   "test": "20261128-182948-aaf0",
-   "alias": "tk-shop-test-1-04d1f6da",
+   "test": "20261129-122329-87e0",
+   "alias": "tk-shop-test-1-9386f242",
    "test_id": "shop-test-1",
    "manifest_test_key": {
-    "alias": "tk-shop-test-1-04d1f6da",
+    "alias": "tk-shop-test-1-9386f242",
     "base_url": "http://koodam-litellm.koodam-system.svc:4000",
     "model": "mock-1"
    },
@@ -40,11 +40,11 @@
    }
   },
   {
-   "test": "20261128-183218-a64f",
-   "alias": "tk-shop-test-2-9143a4dd",
+   "test": "20261129-122559-5056",
+   "alias": "tk-shop-test-2-16706723",
    "test_id": "shop-test-2",
    "manifest_test_key": {
-    "alias": "tk-shop-test-2-9143a4dd",
+    "alias": "tk-shop-test-2-16706723",
     "base_url": "http://koodam-litellm.koodam-system.svc:4000",
     "model": "mock-1"
    },

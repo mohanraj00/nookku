@@ -1,7 +1,7 @@
 {
- "date": "2026-11-28",
+ "date": "2026-11-30",
  "versions": {
-  "nookku": "0.7.0",
+  "nookku": "1.0.0",
   "claude-code": "2.1.319"
  },
  "runner": "claude-code",
@@ -19,7 +19,7 @@
  },
  "turns": [
   [
-   "Hi, I just got my order from you and the toy teapot inside was broken. It's cracked right down the side and the spout snapped off. What kind of refund do you give when something arrives damaged?",
+   "Hi, I just got my order today and the toy teapot inside was broken. The spout snapped off and there's a crack down the side. What kind of refund do you give for damaged items?",
    "Our refund policy:\n\n1. Damaged items: full refund.\n2. Change of mind: 30 days.\n"
   ]
  ],
