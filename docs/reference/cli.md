@@ -69,6 +69,10 @@ Run a saved script again after a fix, and see which replies changed ([SPEC.md se
 
 `nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../SPEC.md#715-gate-run)). Page: [`nookku gate`](commands/gate.md).
 
+### `nookku differential`
+
+`nookku differential run` sends one case set to 2 subjects, compares the replies, and writes one sealed result ([SPEC.md section 7.19](../../SPEC.md#719-differential-run)). Page: [`nookku differential`](commands/differential.md).
+
 ### `nookku adjudicate`
 
 Record your decision about one mismatch of the [answer key](app-spec.md#answer-key) ([SPEC.md section 7.17](../../SPEC.md#717-answer-key)). Page: [`nookku adjudicate`](commands/adjudicate.md).

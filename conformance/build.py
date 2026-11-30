@@ -9159,6 +9159,14 @@ GUARD_CASES: dict[str, dict] = {
         "event": bash("nookku gate run gate.json --subject sha256:ab12"),
         "answer": drives("nookku gate"),
     },
+    "shell_runs_a_differential": {
+        "policy_text": '{"scripts": "model"}\n',
+        "event": bash(
+            "nookku differential run --script cases.jsonl --entry-a hosted --subject-a sha256:aa"
+            " --entry-b offline --subject-b sha256:bb --match exact"
+        ),
+        "answer": drives("nookku differential"),
+    },
     "shell_adjudicates_a_mismatch": {
         "policy_text": '{"scripts": "model"}\n',
         "event": bash(
@@ -9449,6 +9457,18 @@ GUARD_CASES: dict[str, dict] = {
     "shell_verifies_a_gate": {
         "event": bash("nookku gate verify --json"),
         "answer": None,
+    },
+    "shell_verifies_a_differential": {
+        "event": bash("nookku differential verify --json"),
+        "answer": None,
+    },
+    "other_tool_writes_a_differential_result": {
+        "event": pevent(
+            "mcp__files__write",
+            path=f"{STATE}/differentials/differential-1/result.json",
+            content="{}",
+        ),
+        "answer": records(f"{STATE}/differentials/differential-1/result.json"),
     },
     "other_tool_writes_a_gate_result": {
         "event": pevent(

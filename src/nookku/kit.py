@@ -70,13 +70,14 @@ DENY_REASON = "nookku: only the tester talks to the agent."
 # is the folder of the seal copies in the nookku home. `runs` holds the pid data of each entry
 # (SPEC.md section 7.2). `scripts` holds the saved scripts (SPEC.md section 7.10): a model write
 # would change the messages of the next scripted test. `gates` holds the gate results (SPEC.md
-# section 7.15).
+# section 7.15), and `differentials` the differential results (section 7.19).
 SCRIPTS = "scripts"
 RECORDS = {
     "tests",
     "runs",
     SCRIPTS,
     "gates",
+    "differentials",
     "current.json",
     "mode",
     "relay.jsonl",

@@ -38,6 +38,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 - [Test an agent in Codex](how-to/codex.md): the plugin, the project hooks and the trust step.
 - [Gate a CI job on a verdict](how-to/gate-a-ci-job.md): a GitHub Actions job that runs a [scripted test](reference/glossary.md#scripted-test) with no model and fails on a `fail` verdict, with an example agent that cites its source.
 - [Gate a release with a set of tests](how-to/gate-a-release.md): run a declared set of scripted tests, and read one sealed result with the subject digest in CI.
+- [Compare 2 builds of an agent on one case set](how-to/compare-two-subjects.md): run one case set on 2 subjects, and see each reply that does not match.
 - [Gate a rollout on a gate result](how-to/gate-a-rollout.md): the files and the fields that a rollout controller reads, with an example that stops a rollout.
 
 ### Read the results
@@ -65,7 +66,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 Look up a fact.
 
 - [CLI](reference/cli.md): the list of each command. Each command has a page with its flags, its exit codes and an example.
-  - Commands of a test: [`start`](reference/commands/start.md), [`register`](reference/commands/register.md), [`end`](reference/commands/end.md), [`status`](reference/commands/status.md), [`check`](reference/commands/check.md), [`run`](reference/commands/run.md), [`script`](reference/commands/script.md), [`replay`](reference/commands/replay.md), [`gate`](reference/commands/gate.md), [`adjudicate`](reference/commands/adjudicate.md), [`evaluation`](reference/commands/evaluation.md), [`mode`](reference/commands/mode.md), [`chat`](reference/commands/chat.md).
+  - Commands of a test: [`start`](reference/commands/start.md), [`register`](reference/commands/register.md), [`end`](reference/commands/end.md), [`status`](reference/commands/status.md), [`check`](reference/commands/check.md), [`run`](reference/commands/run.md), [`script`](reference/commands/script.md), [`replay`](reference/commands/replay.md), [`gate`](reference/commands/gate.md), [`differential`](reference/commands/differential.md), [`adjudicate`](reference/commands/adjudicate.md), [`evaluation`](reference/commands/evaluation.md), [`mode`](reference/commands/mode.md), [`chat`](reference/commands/chat.md).
   - Commands that read a test: [`dashboard`](reference/commands/dashboard.md), [`view`](reference/commands/view.md), [`transcript`](reference/commands/transcript.md), [`audit`](reference/commands/audit.md), [`trace`](reference/commands/trace.md), [`faults`](reference/commands/faults.md), [`verifier`](reference/commands/verifier.md), [`export`](reference/commands/export.md), [`finding`](reference/commands/finding.md), [`verify`](reference/commands/verify.md).
   - Commands that install or connect: [`init`](reference/commands/init.md), [`policy`](reference/commands/policy.md), [`setup`](reference/commands/setup.md), [`tap`](reference/commands/tap.md).
   - Internal commands: [`hook`](reference/commands/hook.md), [`mcp`](reference/commands/mcp.md), [`mcp-stdio`](reference/commands/mcp-stdio.md), [`bridge`](reference/commands/bridge.md).
