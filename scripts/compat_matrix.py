@@ -7,7 +7,8 @@ For each tag `v<version>`, the script reads 3 files at that tag:
 - `record.py` of the package: the row versions that a writer writes and that a reader reads.
 
 It puts the releases with the same values into one row. If the working tree has other values
-than the last tag, a last row `unreleased` gives the values of the working tree.
+than the last tag, a last row gives the values of the working tree. Its name is the package
+version if that version is after the last tag (the prep of a release), else `unreleased`.
 tests/test_compat.py fails if the working tree differs from the last row, or if the table of
 docs/reference/compatibility.md differs from the file. After a change to a version, run this
 script in a clone with the tags, and commit the file and the table that it prints.
@@ -122,7 +123,15 @@ def matrix() -> list[dict[str, Any]]:
     rows[-1]["to"] = None
     now = cells(tree)
     if {k: rows[-1][k] for k in now} != now:
-        rows.append({"from": UNRELEASED, "to": None, **now})
+        # The prep of a release sets the package version before the tag. Then the row of the
+        # working tree gets that version, as the script gives it after the tag.
+        version = re.search(r'^__version__ = "([^"]+)"', tree("src/nookku/__init__.py") or "", re.M)
+        last = tags[-1][1:]
+        if version and _key(version.group(1)) > _key(last):
+            rows[-1]["to"] = last
+            rows.append({"from": version.group(1), "to": None, **now})
+        else:
+            rows.append({"from": UNRELEASED, "to": None, **now})
     return rows
 
 

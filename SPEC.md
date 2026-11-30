@@ -1,6 +1,6 @@
-# Nookku specification, v0.3 (draft)
+# Nookku specification, v1.0
 
-The version of this spec is the version of the record format (section 2), not the version of the package.
+The version of this spec is the version of the record format (section 2), not the version of the package. Spec version 1.0 includes the row versions `0.1` to `0.5`: a reader of this spec reads each of them. A new row version needs a new spec version ([docs/reference/compatibility.md](docs/reference/compatibility.md#the-spec-version-and-the-row-versions)).
 
 This file defines the two records and the audit. The conformance cases in `conformance/` are the executable form of this file. If the code and this file disagree, the code is wrong.
 

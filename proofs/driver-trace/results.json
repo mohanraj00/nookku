@@ -1,7 +1,7 @@
 {
- "date": "2026-11-28",
+ "date": "2026-11-29",
  "versions": {
-  "nookku": "0.7.0",
+  "nookku": "1.0.0",
   "python": "3.13.12",
   "os": "Darwin",
   "app_packages": [

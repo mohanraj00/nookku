@@ -1,6 +1,6 @@
 # `nookku verify`
 
-Release: nookku 0.7.0. New in 0.7.0: the check of a sealed refusal record.
+Release: nookku 1.0.0. New in 0.7.0: the check of a sealed refusal record.
 
 ```text
 nookku verify [TEST] [--root PATH] [--tests-dir PATH] [--json]

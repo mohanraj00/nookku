@@ -1,7 +1,7 @@
 {
- "date": "2026-11-28",
+ "date": "2026-11-29",
  "versions": {
-  "nookku": "0.7.0",
+  "nookku": "1.0.0",
   "python": "3.13.12",
   "os": "Darwin",
   "phoenix": "arize-phoenix==21.0.0",
@@ -25,8 +25,8 @@
    "name": "read stock",
    "span_kind": "CHAIN",
    "attributes": {
-    "url.full": "http://127.0.0.1:63214/stock",
-    "http.request.method": "GET"
+    "http.request.method": "GET",
+    "url.full": "http://127.0.0.1:62230/stock"
    }
   }
  ],

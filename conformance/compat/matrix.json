@@ -166,9 +166,43 @@
   },
   {
    "from": "0.7.0",
-   "to": null,
+   "to": "0.7.0",
    "package": "nookku",
    "spec": "0.3",
+   "writes": [
+    "0.2",
+    "0.3",
+    "0.4",
+    "0.5"
+   ],
+   "reads": [
+    "0.1",
+    "0.2",
+    "0.3",
+    "0.4",
+    "0.5"
+   ],
+   "verdict": {
+    "v": 1,
+    "fields": [
+     "v",
+     "test",
+     "verdict",
+     "limits",
+     "classes",
+     "problems"
+    ],
+    "optional": [
+     "adjudications",
+     "issues"
+    ]
+   }
+  },
+  {
+   "from": "1.0.0",
+   "to": null,
+   "package": "nookku",
+   "spec": "1.0",
    "writes": [
     "0.2",
     "0.3",

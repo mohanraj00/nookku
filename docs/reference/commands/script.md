@@ -1,6 +1,6 @@
 # `nookku script`
 
-Release: nookku 0.7.0.
+Release: nookku 1.0.0.
 
 ```text
 nookku script save [TEST] [--root PATH] [--tests-dir PATH]

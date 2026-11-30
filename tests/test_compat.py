@@ -7,6 +7,7 @@ version of the record, the spec or verdict.json changes and the matrix does not,
 from __future__ import annotations
 
 import json
+import re
 import sys
 from itertools import pairwise
 from pathlib import Path
@@ -59,6 +60,50 @@ def test_each_reader_reads_each_older_row() -> None:
     for before, after in pairwise(ROWS):
         assert set(before["reads"]) <= set(after["reads"])
         assert set(before["writes"]) <= set(after["reads"])
+
+
+# The sentence of SPEC.md and of the page that gives the row versions of a spec version (#735).
+INCLUDES = re.compile(r"Spec version (\d+\.\d+) includes the row versions `([\d.]+)` to `([\d.]+)`")
+
+
+def spec_rule_problems(rows: list[dict[str, Any]]) -> list[str]:
+    """Each row from spec version 1.0 whose row versions change while its spec version does not."""
+    out = []
+    for before, after in pairwise(rows):
+        if compat_matrix._key(after["spec"]) < (1, 0):
+            continue
+        same_rows = (before["writes"], before["reads"]) == (after["writes"], after["reads"])
+        if not same_rows and before["spec"] == after["spec"]:
+            spec = after["spec"]
+            out.append(f"{after['from']}: the row versions change, and the spec stays {spec}")
+    return out
+
+
+def test_the_first_line_of_the_spec_gives_the_spec_of_the_last_row() -> None:
+    first = (ROOT / "SPEC.md").read_text("utf-8").split("\n", 1)[0]
+    assert first == f"# Nookku specification, v{ROWS[-1]['spec']}", FIX
+
+
+@pytest.mark.parametrize("path", [ROOT / "SPEC.md", PAGE], ids=["SPEC.md", "compatibility.md"])
+def test_the_spec_version_names_the_row_versions_that_it_reads(path: Path) -> None:
+    found = INCLUDES.search(path.read_text("utf-8"))
+    assert found, FIX
+    reads = ROWS[-1]["reads"]
+    assert found.groups() == (ROWS[-1]["spec"], reads[0], reads[-1]), FIX
+
+
+def test_a_new_row_version_needs_a_new_spec_version() -> None:
+    assert spec_rule_problems(ROWS) == [], FIX
+
+
+def test_the_rule_finds_a_new_row_version_with_the_same_spec_version() -> None:
+    last = ROWS[-1]
+    later = {**last, "from": "9.0.0", "writes": [*last["writes"], "9.9"]}
+    later["reads"] = [*last["reads"], "9.9"]
+    assert spec_rule_problems([last, later]) == [
+        f"9.0.0: the row versions change, and the spec stays {last['spec']}"
+    ]
+    assert spec_rule_problems([last, {**later, "spec": "9.0"}]) == []
 
 
 def test_the_page_shows_the_matrix() -> None:
