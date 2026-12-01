@@ -318,6 +318,12 @@ def test_an_input_that_is_not_valid_exits_with_2_and_writes_no_record(
         # A group makes the check read the text. A release file can start with verify.
         ("(nookku gate release verify.json --gate gate-1)", True),
         ("nookku gate release verify-1.json --gate gate-1", True),
+        # Bash keeps other white space in the word.
+        ("(nookku gate release verify\r.json --gate gate-1)", True),
+        ("(nookku gate release verify\x0b.json --gate gate-1)", True),
+        ("(nookku gate release verify\x0c.json --gate gate-1)", True),
+        ("(nookku gate release verify\u00a0.json --gate gate-1)", True),
+        ("(nookku gate release verify\tr.json)", False),
         ("(nookku gate release verify)", False),
         ("(nookku gate release verify release-1; true)", False),
         ("nookku gate release verify", False),
