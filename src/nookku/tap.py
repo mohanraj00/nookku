@@ -43,6 +43,8 @@ NOT_RETURNED = HOP_BY_HOP | {"content-length"}
 # Each stream budget is a chosen value, not a measurement.
 PART_COUNT = 65536
 PART_BYTES = 64 * 1024 * 1024
+# The most body bytes in a regular HTTP response.
+RESPONSE_BYTES = 64 * 1024 * 1024
 # The bounds on discarding a body after the tap sends status 413 (SPEC.md section 4.1).
 REFUSAL_DRAIN_TIMES = 4
 REFUSAL_DRAIN_SECONDS = 1.0
@@ -87,6 +89,27 @@ def _expire(conn: http.client.HTTPConnection, expired: threading.Event) -> None:
     if conn.sock is not None:
         with contextlib.suppress(OSError):
             conn.sock.shutdown(socket.SHUT_RDWR)
+
+
+class _ResponseTooLarge(http.client.HTTPException):
+    def __init__(self) -> None:
+        super().__init__(f"the agent response body exceeds {RESPONSE_BYTES} bytes")
+
+
+def _read_response(resp: http.client.HTTPResponse) -> bytes:
+    """Read a response that is not an event stream."""
+    if resp.length is not None and resp.length > RESPONSE_BYTES:
+        raise _ResponseTooLarge
+    out = bytearray()
+    # One more byte shows that a body with no known length is over the limit.
+    while part := resp.read1(min(65536, RESPONSE_BYTES + 1 - len(out))):
+        if len(out) + len(part) > RESPONSE_BYTES:
+            raise _ResponseTooLarge
+        out += part
+    if resp.length:
+        # A read of bounded size gives an empty part at an early end.
+        raise http.client.IncompleteRead(bytes(out), resp.length)
+    return bytes(out)
 
 
 class _Parts:
@@ -390,13 +413,20 @@ class _Handler(BaseHTTPRequestHandler):
             resp = conn.getresponse()
             status, out_headers = resp.status, resp.getheaders()
             streamed = is_stream(resp.getheader("Content-Type")) and method != "HEAD"
-            out = b"" if streamed else resp.read()
-            if expired.is_set() and not streamed:
-                raise TimeoutError
+            if not streamed:
+                with resp:
+                    out = _read_response(resp)
+                if expired.is_set():
+                    raise TimeoutError
         except (OSError, http.client.HTTPException) as e:
             # After the agent timeout, the tap answers 504 before the relay timeout (SPEC.md 4.3).
             late = isinstance(e, TimeoutError) or expired.is_set()
-            why = f"the agent sent no response in {tap.timeout:g} s" if late else None
+            over_limit = isinstance(e, _ResponseTooLarge)
+            why = None
+            if late:
+                why = f"the agent sent no response in {tap.timeout:g} s"
+            elif over_limit:
+                why = str(e)
             row: dict[str, object] | None = None
             if message is not None:
                 row = {
@@ -407,23 +437,25 @@ class _Handler(BaseHTTPRequestHandler):
                     "error": why or f"agent unreachable: {e}",
                 }
             elif recorded:
+                note = parse_error or "unknown"
+                if over_limit and not late:
+                    note = f"{note}. {e}"
                 row = {
                     "type": "unparsed",
                     "method": method,
                     "path": path,
-                    "error": parse_error or "unknown",
+                    "error": note,
                 }
             if row is not None and not self._write(row):
                 return
-            if why:
-                self._error(504, f"nookku tap: {why}")
-            else:
-                self._error(502, f"nookku tap: the agent is unreachable: {e}")
+            why = why or f"the agent is unreachable: {e}"
+            self._error(504 if late else 502, f"nookku tap: {why}")
             return
         if streamed:
             # The stream sends the status first, so it runs outside the try above. Thus no handler
             # sends a second status after the headers.
-            self._stream(resp, recorded, message, parse_error, expired, started)
+            with resp:
+                self._stream(resp, recorded, message, parse_error, expired, started)
             return
 
         if recorded:
@@ -496,12 +528,16 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             caller = False
         raw = bytearray()
+        received = 0
         parts = _Parts(self.server.writer, started, "sse") if recorded else None
         # With a Content-Length, the caller has a full response only with the last byte. The tap
         # holds that byte until the row is in the record, so a failed write leaves it incomplete.
         held = b""
         failure = None
         while True:
+            if parts is None and not caller:
+                # No record and no caller: no one reads the rest of the stream.
+                break
             try:
                 part = resp.read1(65536)
             except (OSError, http.client.HTTPException) as e:
@@ -509,6 +545,7 @@ class _Handler(BaseHTTPRequestHandler):
                 break
             if not part:
                 break
+            received += len(part)
             if parts is not None:
                 try:
                     parts.append(part)
@@ -519,7 +556,7 @@ class _Handler(BaseHTTPRequestHandler):
                     print(f"nookku tap: cannot write the record: {e}", file=sys.stderr)
                     self.close_connection = True
                     return
-            raw += part
+                raw += part
             if caller:
                 # The record keeps all of the stream, also if the caller went away.
                 try:
@@ -538,7 +575,7 @@ class _Handler(BaseHTTPRequestHandler):
             failure = f"the agent sent no full response in {self.server.timeout:g} s"
         elif failure is None and length is not None and resp.length:
             # read1 gives b"" at an early end of a body with a Content-Length. It does not raise.
-            failure = f"the stream from the agent stopped after {len(raw)} of {length} bytes"
+            failure = f"the stream from the agent stopped after {received} of {length} bytes"
         if parts is not None:
             try:
                 self._stream_row(resp.status, bytes(raw), message, parse_error, failure, parts)

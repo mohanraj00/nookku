@@ -59,6 +59,7 @@ def handle_post(
     *,
     adapter: str = "json",
     headers: dict[str, str] | None = None,
+    agent_response: bytes | None = None,
 ) -> tuple[bytes, Mock]:
     """Run the HTTP handler on request bytes, with a toy response from the agent connection."""
     fields = {"Host": "toy", "Connection": "close", "Content-Length": str(len(body))}
@@ -70,11 +71,16 @@ def handle_post(
     caller.makefile.return_value = io.BytesIO(request.encode() + b"\r\n" + body)
     caller.sendall.side_effect = response.write
     tap = Mock(writer=Writer(record), adapter=make(adapter), scheme="http", base_path="", timeout=5)
-    agent_reply = tap.connect.return_value.getresponse.return_value
-    agent_reply.status = 200
-    agent_reply.getheaders.return_value = []
-    agent_reply.getheader.return_value = "application/json"
-    agent_reply.read.return_value = b'{"reply":"Yes.","choices":[{"message":{"content":"Yes."}}]}'
+    if agent_response is None:
+        agent_response = (
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+            b'{"reply":"Yes.","choices":[{"message":{"content":"Yes."}}]}'
+        )
+    agent_socket = Mock()
+    agent_socket.makefile.return_value = io.BytesIO(agent_response)
+    agent_reply = http.client.HTTPResponse(agent_socket, method="POST")
+    agent_reply.begin()
+    tap.connect.return_value.getresponse.return_value = agent_reply
     _Handler(caller, ("127.0.0.1", 0), tap)
     return response.getvalue(), tap.connect
 
@@ -115,6 +121,103 @@ def test_the_tap_forwards_a_body_at_the_limit(tmp_path, monkeypatch):
     response, connect = handle_post(tmp_path / "tap.jsonl", "/chat", body)
     assert response.startswith(b"HTTP/1.1 200 ")
     assert connect.return_value.request.call_args.kwargs["body"] == body
+
+
+@pytest.mark.parametrize("framing", ["length", "chunked", "close"])
+@pytest.mark.parametrize("recorded", [True, False])
+@pytest.mark.parametrize("extra", [-1, 0, 1])
+def test_the_tap_limits_a_regular_response(tmp_path, monkeypatch, framing, recorded, extra):
+    record = tmp_path / "tap.jsonl"
+    path = "/v1/chat/completions" if recorded else "/health"
+    request = b'{"messages":[{"role":"user","content":"Stock?"}]}'
+    reply = b'{"choices":[{"message":{"content":"In stock."}}]}'
+    limit = len(reply) + 1
+    monkeypatch.setattr("nookku.tap.RESPONSE_BYTES", limit, raising=False)
+    body = reply + b" " * (1 + extra)
+    wire = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+    if framing == "length":
+        wire += b"Content-Length: %d\r\n\r\n%s" % (len(body), body)
+    elif framing == "chunked":
+        wire += b"Transfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n\r\n" % (len(body), body)
+    else:
+        wire += b"Connection: close\r\n\r\n" + body
+
+    response, _ = handle_post(record, path, request, adapter="openai", agent_response=wire)
+
+    head, _, out = response.partition(b"\r\n\r\n")
+    if extra > 0:
+        error = f"the agent response body exceeds {limit} bytes"
+        assert head.startswith(b"HTTP/1.1 502 ")
+        assert json.loads(out) == {"error": f"nookku tap: {error}"}
+        if recorded:
+            assert read_tap(record) == [Exchange(1, "Stock?", None, None)]
+            assert raw_rows(record)[0]["error"] == error
+    else:
+        assert head.startswith(b"HTTP/1.1 200 ")
+        assert out == body
+        if recorded:
+            assert read_tap(record) == [Exchange(1, "Stock?", 200, "In stock.")]
+    if not recorded:
+        assert not record.exists()
+
+
+def test_the_tap_does_not_keep_the_body_of_an_unrecorded_stream(tmp_path, monkeypatch):
+    class BodyBuffer(bytearray):
+        def __iadd__(self, data):
+            pytest.fail("the tap kept bytes of an unrecorded stream")
+
+    record = tmp_path / "tap.jsonl"
+    body = b"data: In stock.\n\n"
+    monkeypatch.setattr("nookku.tap.RESPONSE_BYTES", len(body) - 1, raising=False)
+    monkeypatch.setattr("nookku.tap.bytearray", BodyBuffer, raising=False)
+    wire = (
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n\r\n" % (len(body), body)
+    )
+
+    response, _ = handle_post(record, "/health", b"{}", adapter="openai", agent_response=wire)
+
+    assert response.startswith(b"HTTP/1.1 200 ")
+    assert response.endswith(b"\r\n\r\n%x\r\n%s\r\n0\r\n\r\n" % (len(body), body))
+    assert not record.exists()
+
+
+def test_the_tap_stops_an_unrecorded_stream_when_the_caller_goes_away(tmp_path):
+    class AgentFile(io.BytesIO):
+        read_to = 0
+
+        def close(self):
+            AgentFile.read_to = self.tell()
+            super().close()
+
+    record = tmp_path / "tap.jsonl"
+    part = b"data: In stock.\n\n"
+    wire = (
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n"
+        + b"%x\r\n%s\r\n" % (len(part), part) * 3
+        + b"0\r\n\r\n"
+    )
+    request = "POST /health HTTP/1.1\r\nHost: toy\r\nConnection: close\r\nContent-Length: 2\r\n"
+    caller = Mock()
+    caller.makefile.return_value = io.BytesIO(request.encode() + b"\r\n{}")
+    caller.sendall.side_effect = BrokenPipeError
+    tap = Mock(
+        writer=Writer(record), adapter=make("openai"), scheme="http", base_path="", timeout=5
+    )
+    agent_socket = Mock()
+    agent_file = AgentFile(wire)
+    agent_socket.makefile.return_value = agent_file
+    agent_reply = http.client.HTTPResponse(agent_socket, method="POST")
+    agent_reply.begin()
+    tap.connect.return_value.getresponse.return_value = agent_reply
+
+    _Handler(caller, ("127.0.0.1", 0), tap)
+
+    assert agent_reply.isclosed()
+    assert agent_file.closed
+    assert AgentFile.read_to < len(wire)
+    assert not record.exists()
 
 
 def test_a_caller_that_sends_the_body_before_it_reads_gets_413(tmp_path):
