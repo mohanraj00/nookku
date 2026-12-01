@@ -535,6 +535,9 @@ class _Handler(BaseHTTPRequestHandler):
         held = b""
         failure = None
         while True:
+            if parts is None and not caller:
+                # No record and no caller: no one reads the rest of the stream.
+                break
             try:
                 part = resp.read1(65536)
             except (OSError, http.client.HTTPException) as e:

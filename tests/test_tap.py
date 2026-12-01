@@ -182,6 +182,44 @@ def test_the_tap_does_not_keep_the_body_of_an_unrecorded_stream(tmp_path, monkey
     assert not record.exists()
 
 
+def test_the_tap_stops_an_unrecorded_stream_when_the_caller_goes_away(tmp_path):
+    class AgentFile(io.BytesIO):
+        read_to = 0
+
+        def close(self):
+            AgentFile.read_to = self.tell()
+            super().close()
+
+    record = tmp_path / "tap.jsonl"
+    part = b"data: In stock.\n\n"
+    wire = (
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n"
+        + b"%x\r\n%s\r\n" % (len(part), part) * 3
+        + b"0\r\n\r\n"
+    )
+    request = "POST /health HTTP/1.1\r\nHost: toy\r\nConnection: close\r\nContent-Length: 2\r\n"
+    caller = Mock()
+    caller.makefile.return_value = io.BytesIO(request.encode() + b"\r\n{}")
+    caller.sendall.side_effect = BrokenPipeError
+    tap = Mock(
+        writer=Writer(record), adapter=make("openai"), scheme="http", base_path="", timeout=5
+    )
+    agent_socket = Mock()
+    agent_file = AgentFile(wire)
+    agent_socket.makefile.return_value = agent_file
+    agent_reply = http.client.HTTPResponse(agent_socket, method="POST")
+    agent_reply.begin()
+    tap.connect.return_value.getresponse.return_value = agent_reply
+
+    _Handler(caller, ("127.0.0.1", 0), tap)
+
+    assert agent_reply.isclosed()
+    assert agent_file.closed
+    assert AgentFile.read_to < len(wire)
+    assert not record.exists()
+
+
 def test_a_caller_that_sends_the_body_before_it_reads_gets_413(tmp_path):
     record = tmp_path / "tap.jsonl"
     tap = Mock(writer=Writer(record), adapter=make("json"), scheme="http")
