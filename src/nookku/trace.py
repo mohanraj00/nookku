@@ -33,6 +33,11 @@ from . import (
 )
 from .adapters import AdapterError, pick
 
+# The public names of the answer key check, which moved to answer_check.py.
+from .answer_check import KEY_UNUSABLE as KEY_UNUSABLE
+from .answer_check import answer_results as answer_results
+from .answer_check import answers_not_in_key as answers_not_in_key
+
 # The public names of the citation checks, which moved to citations.py.
 from .citations import RESULT_KINDS as RESULT_KINDS
 from .citations import SCOPE_UNUSABLE as SCOPE_UNUSABLE
@@ -42,6 +47,7 @@ from .citations import locators as locators
 from .citations import succeeded as _succeeded
 from .config import MATCHES, is_host_list, is_scope
 from .discovery import db_system, driver_address
+from .findings import finding as _finding
 from .record import VERSION, json_text, read_manifest, read_rows
 from .structured import loads as _loads
 from .structured import structured as _structured
@@ -66,9 +72,6 @@ TESTED = {
 }
 # Tools that the harness itself gives to the model. They are not tools of the app.
 HARNESS_INTERNAL = {"claude-code": {"ToolSearch"}, "codex": set()}
-# The start of the detail of the answer_key_missing finding for a key that the check cannot
-# use (SPEC.md section 7.17).
-KEY_UNUSABLE = "the answer key cannot be used: "
 CHECKS = (
     "agent_error",
     "repeated_reply",
@@ -1564,10 +1567,6 @@ def assign(items: list[dict[str, Any]], spans: list[tuple[float, float]]) -> Non
         it["turn"] = _turn(it["ts"], spans)
 
 
-def _finding(check: str, turn: int | None, detail: str, **where: Any) -> dict[str, Any]:
-    return {"check": check, "turn": turn, "detail": detail, **where}
-
-
 def repeated(exchanges: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
     """One repeated_reply finding for each run of `count` or more consecutive turns with the
     same reply bytes. A turn with no reply ends a run. A count below 2 turns the check off."""
@@ -1675,85 +1674,6 @@ def actions_without_approval(
         it = f["item"]
         where = {"harness": it["harness"], "session": it["session"], "source": it["source"]}
         out.append(_finding("action_without_approval", f["turn"], f["detail"], **where))
-    return out
-
-
-def answer_results(
-    exchanges: list[dict[str, Any]], key: dict[str, Any] | str | None
-) -> list[dict[str, Any]] | None:
-    """One row for each turn with a question of the answer key (SPEC.md section 7.17): the
-    `turn`, the `question`, the `match` and the `tolerance` of its rule, the `answer` of the
-    key, the `value` of the reply and the `result`, `match` or `mismatch`. For an answer with
-    `fields`, the row has `fields` in place of the rule, the answer and the value: one row for
-    each field, with its `field` and its `result`. None if the test has no key, or a key that
-    the check cannot use."""
-    if not isinstance(key, dict):
-        return None
-    out: list[dict[str, Any]] = []
-    answers = key["answers"]
-    for i, r in enumerate(exchanges, 1):
-        question = r.get("input")
-        if not isinstance(question, str) or question not in answers:
-            continue
-        reply = r.get("reply")
-        rule = answers[question]
-        if "fields" not in rule:
-            row = _answer_row(reply, key["field"], rule)
-            out.append({"turn": i, "question": question, **row})
-            continue
-        rows = [{"field": f["field"], **_answer_row(reply, f["field"], f)} for f in rule["fields"]]
-        ok = all(f["result"] == "match" for f in rows)
-        result = "match" if ok else "mismatch"
-        out.append({"turn": i, "question": question, "fields": rows, "result": result})
-    return out
-
-
-def _answer_row(reply: Any, field: str, rule: dict[str, Any]) -> dict[str, Any]:
-    """The `match`, the `tolerance`, the `answer`, the `value` and the `result` of one value of
-    a reply: the value at the dot path `field` in the JSON of the reply, or the full reply with
-    no field."""
-    value = reply if isinstance(reply, str) else None
-    if value is not None and field:
-        value = _at(_structured(value, exact=True), field)
-    ok = answer_key.matches(value, rule["answer"], rule["match"], rule["tolerance"])
-    return {
-        "match": rule["match"],
-        "tolerance": None if rule["tolerance"] is None else str(rule["tolerance"]),
-        "answer": answer_key.shown(rule["answer"]),
-        "value": None if value is None else answer_key.shown(value),
-        "result": "match" if ok else "mismatch",
-    }
-
-
-def answers_not_in_key(
-    exchanges: list[dict[str, Any]], key: dict[str, Any] | str | None
-) -> list[dict[str, Any]]:
-    """The findings of the answer key (SPEC.md section 7.17). One answer_key_mismatch finding
-    for each turn with a question of the key and a reply value that does not match its answer.
-    One answer_key_missing finding, with no turn, for each question that no turn asked. A key
-    that cannot be used gives one answer_key_missing finding with the reason."""
-    if key is None:
-        return []
-    if isinstance(key, str):
-        return [_finding("answer_key_missing", None, KEY_UNUSABLE + key)]
-    out: list[dict[str, Any]] = []
-    results = answer_results(exchanges, key) or []
-    for r in results:
-        if r["result"] == "match":
-            continue
-        parts = [f for f in r["fields"] if f["result"] != "match"] if "fields" in r else [r]
-        said = []
-        for f in parts:
-            got = "no value" if f["value"] is None else f["value"]
-            name = f"{f['field']}: " if "field" in f else ""
-            said.append(f"{name}the key gives {f['answer']}, and the reply gives {got}")
-        detail = f"{json.dumps(r['question'])}: " + "; ".join(said)
-        out.append(_finding("answer_key_mismatch", r["turn"], detail))
-    seen = {r["question"] for r in results}
-    for question in key["answers"]:
-        if question not in seen:
-            detail = f"{json.dumps(question)}: no turn asked it"
-            out.append(_finding("answer_key_missing", None, detail))
     return out
 
 
