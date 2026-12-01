@@ -37,6 +37,12 @@
    "verdict": "pass"
   },
   {
+   "check": "citation_missing",
+   "count": 0,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "answer_key_mismatch",
    "count": 1,
    "most": 0,

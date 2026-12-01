@@ -1166,6 +1166,7 @@ def counts(**n: int) -> dict:
         "reply_not_from_model",
         "citation_not_read",
         "citation_out_of_scope",
+        "citation_missing",
         "answer_key_mismatch",
         "answer_key_missing",
         "tool_error",
@@ -2386,7 +2387,12 @@ def scope_case(
         tap.append(row)
         lines.append(cc_line("user", t, question))
         rows.append(item(n, "claude-code", t, "message", len(lines), role="user", output=question))
-        page = " ".join(s.removeprefix("kb:") for s in json.loads(text)["sources"])
+        try:
+            sources = json.loads(text).get("sources") or []
+        except ValueError:
+            sources = []
+        sources = [sources] if isinstance(sources, str) else sources
+        page = " ".join(s.removeprefix("kb:") for s in sources) or "index"
         args = {"page": "index"}
         lines.append(cc_line("assistant", t + 1, [use(f"k{n}", "mcp__kb__read", args)]))
         lines.append(cc_line("user", t + 2, [cc_result(f"k{n}", page)]))
@@ -2443,7 +2449,7 @@ def scope_case(
         "model_api": None,
         "mcp": None,
         "database": None,
-        "counts": counts(citation_out_of_scope=len(found)),
+        "counts": counts(**Counter(f["check"] for f in found)),
         "findings": found,
     }
     if key is not None:
@@ -2506,6 +2512,51 @@ CITATION_SCOPE_UNUSABLE_CASE = scope_case(
             "valid",
         )
     ],
+)
+# A reply with no source locator (SPEC.md section 8.6, citation_missing) at the same help desk.
+# The rule of the case citation_missing takes the replies with the kind answer. Turn 1 cites a
+# page, turn 2 has an empty list, turn 3 has no value at the field, turn 4 is a refusal that
+# the rule does not take, and turn 5 has an empty string. The case citation_missing_any_reply
+# has no rule, so each reply with a JSON object must cite: turn 2 is a refusal with no locator,
+# and turn 3 is plain text. In the case citation_missing_no_field, the check does not run.
+MISSING_TURNS: list[tuple[str, str]] = [
+    (
+        "When does the north branch open?",
+        '{"kind": "answer", "text": "At 9.", "sources": ["kb:hours/north"]}',
+    ),
+    ("When does the south branch open?", '{"kind": "answer", "text": "At 10.", "sources": []}'),
+    ("When does the east branch open?", '{"kind": "answer", "text": "At 8."}'),
+    ("Can you renew my card?", '{"kind": "refusal", "text": "Ask at the desk."}'),
+    ("Where is the west branch?", '{"kind": "answer", "text": "On Elm Road.", "sources": ""}'),
+]
+MISSING_ANY_TURNS: list[tuple[str, str]] = [
+    MISSING_TURNS[0],
+    MISSING_TURNS[3],
+    ("Hello?", "Hello. Ask me about the opening hours."),
+]
+MISSING_KEYS = {
+    "citation_field": "sources",
+    "citation_prefix": "kb:",
+    "citation_required": {"kind": "answer"},
+}
+
+
+def missing(turn: int) -> dict:
+    detail = "the reply has no source locator at sources"
+    return {"check": "citation_missing", "turn": turn, "detail": detail}
+
+
+CITATION_MISSING_CASE = scope_case(
+    "20261201-080000-cm01", MISSING_KEYS, MISSING_TURNS, [missing(2), missing(3), missing(5)]
+)
+CITATION_MISSING_ANY_REPLY_CASE = scope_case(
+    "20261201-080000-cm02",
+    {"citation_field": "sources", "citation_prefix": "kb:"},
+    MISSING_ANY_TURNS,
+    [missing(2)],
+)
+CITATION_MISSING_NO_FIELD_CASE = scope_case(
+    "20261201-080000-cm03", {"citation_required": {"kind": "answer"}}, MISSING_TURNS, []
 )
 CITATION_SCOPE_NO_FIELD_CASE = scope_case(
     "20261130-080000-cs04",
@@ -8767,6 +8818,9 @@ TRACE_CASES = {
     "citation_scope_question": CITATION_SCOPE_QUESTION_CASE,
     "citation_scope_unusable": CITATION_SCOPE_UNUSABLE_CASE,
     "citation_scope_no_field": CITATION_SCOPE_NO_FIELD_CASE,
+    "citation_missing": CITATION_MISSING_CASE,
+    "citation_missing_any_reply": CITATION_MISSING_ANY_REPLY_CASE,
+    "citation_missing_no_field": CITATION_MISSING_NO_FIELD_CASE,
     "answer_key": ANSWER_KEY_CASE,
     "answer_key_rules": ANSWER_KEY_RULES_CASE,
     "answer_key_fields": ANSWER_KEY_FIELDS_CASE,

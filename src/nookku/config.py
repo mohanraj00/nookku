@@ -122,6 +122,9 @@ class Config:
     # The locators and the prefixes (with `*` at the end) that a reply can cite, or empty for no
     # check (SPEC.md section 8.6, citation_out_of_scope).
     citation_scope: list[str] = field(default_factory=list)
+    # The rule of the replies that must have a source locator: a dot path and its value for each
+    # field. Empty: each reply with a JSON object (SPEC.md section 8.6, citation_missing).
+    citation_required: dict[str, Any] = field(default_factory=dict)
     # True: nookku transcript --trace shows a repeated text one time (SPEC.md section 9.2).
     transcript_compact: bool = False
     # False: start does not start the chat page with the test (SPEC.md section 5, #328).
@@ -250,6 +253,29 @@ def is_scope(value: Any) -> bool:
     )
 
 
+# The most fields of the config key citation_required. This is a chosen value.
+MAX_REQUIRED = 20
+
+
+def is_required(value: Any) -> bool:
+    """True if value is a rule of citation_required (SPEC.md section 7.1): an object of 20 fields
+    or fewer. Each name is a dot path such as kind, and each value is a string, a number or a
+    boolean. No text has a lone surrogate."""
+    return (
+        isinstance(value, dict)
+        and len(value) <= MAX_REQUIRED
+        and all(
+            isinstance(k, str)
+            and k
+            and all(k.split("."))
+            and lone_surrogate(k) is None
+            and isinstance(v, (str, int, float))
+            and (not isinstance(v, str) or lone_surrogate(v) is None)
+            for k, v in value.items()
+        )
+    )
+
+
 # The most strings of one list of the config key replay_ignore. This is a chosen value.
 MAX_RULES = 50
 RULES_ERROR = (
@@ -330,6 +356,11 @@ def check(data: Any) -> dict[str, Any]:
         raise ConfigError(f"{FILE}: 'egress_ignore' must be a list of host names")
     if not is_scope(data.get("citation_scope", [])):
         raise ConfigError(f"{FILE}: 'citation_scope' must be a list of locators")
+    if not is_required(data.get("citation_required", {})):
+        raise ConfigError(
+            f"{FILE}: 'citation_required' must be an object of 20 dot paths or fewer, each with "
+            "a string, a number or a boolean"
+        )
     if not is_rules(data.get("replay_ignore", {})):
         raise ConfigError(RULES_ERROR)
     if not is_runner(data.get("persona_runner", "claude-code")):

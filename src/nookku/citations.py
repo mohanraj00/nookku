@@ -1,6 +1,7 @@
 """The citation checks of the trace (SPEC.md section 8.6): `citation_not_read` for a source
-locator of a reply that no tool result of its turn contains, and `citation_out_of_scope` for a
-locator that is not in the citation scope of its turn. The checks use no model."""
+locator of a reply that no tool result of its turn contains, `citation_out_of_scope` for a
+locator that is not in the citation scope of its turn, and `citation_missing` for a reply that
+must have a locator and has none. The checks use no model."""
 
 from __future__ import annotations
 
@@ -120,4 +121,49 @@ def citations_out_of_scope(
                 shown = answer_key.shown(applies)
                 detail = f"{json.dumps(locator)}: not in the citation scope of {what}: {shown}"
                 out.append(_found("citation_out_of_scope", i, detail))
+    return out
+
+
+def _same(value: Any, want: Any) -> bool:
+    """True if a JSON value of a reply is the value of a rule: the same string, the same boolean
+    or the same number. A boolean is not a number."""
+    if isinstance(want, bool) or isinstance(value, bool):
+        return value is want
+    if isinstance(want, str):
+        return bool(value == want)
+    return isinstance(value, (int, float)) and bool(value == want)
+
+
+def must_cite(body: Any, rule: dict[str, Any]) -> bool:
+    """True if the JSON of a reply must have a locator (the config key citation_required): the
+    JSON is an object, and each dot path of the rule has its value. An empty rule takes each
+    object."""
+    if not isinstance(body, dict):
+        return False
+    for path, want in rule.items():
+        try:
+            value = pick(body, path)
+        except AdapterError:
+            return False
+        if not _same(value, want):
+            return False
+    return True
+
+
+def citations_missing(
+    exchanges: list[dict[str, Any]], field: str, rule: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """One citation_missing finding for each reply that must have a source locator and has
+    none: an empty list, an empty string or no value at `field`. A value that is not a locator,
+    also a JSON null, gives its citation_not_read finding. An empty field turns the check off."""
+    out: list[dict[str, Any]] = []
+    if not field:
+        return out
+    for i, r in enumerate(exchanges, 1):
+        reply = r.get("reply")
+        if not isinstance(reply, str) or not must_cite(_structured(reply), rule):
+            continue
+        if locators(reply, field) == []:
+            detail = f"the reply has no source locator at {field}"
+            out.append(_found("citation_missing", i, detail))
     return out
