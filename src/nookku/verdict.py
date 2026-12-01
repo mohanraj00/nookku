@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from nookku import answer_key, app_spec, issues, seal
+from nookku.citations import SCOPE_UNUSABLE
 from nookku.record import RecordError, json_text, loads, read_manifest
-from nookku.trace import CHECKS, KEY_UNUSABLE, SCOPE_UNUSABLE, one_line
+from nookku.trace import CHECKS, KEY_UNUSABLE, one_line
 
 FILE = "verdict.json"
 FINDINGS = "findings.json"
@@ -133,7 +134,10 @@ def _key_problems(
     found = report.get("findings") if isinstance(report, dict) else None
     out: list[str] = []
     for f in found if isinstance(found, list) else []:
-        detail = f.get("detail") if isinstance(f, dict) else None
+        # A finding that is not an object is a problem of the counts, not of the key.
+        if not isinstance(f, dict):
+            continue
+        detail = f.get("detail")
         if f.get("check") == check and isinstance(detail, str) and detail.startswith(start):
             out.append(one_line(detail))
     return out
