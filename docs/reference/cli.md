@@ -67,7 +67,7 @@ Run a saved script again after a fix, and see which replies changed ([SPEC.md se
 
 ### `nookku gate`
 
-`nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../SPEC.md#715-gate-run)). Page: [`nookku gate`](commands/gate.md).
+`nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../SPEC.md#715-gate-run)). `nookku gate release` writes one sealed release record for the gate results of one subject ([SPEC.md section 7.20](../../SPEC.md#720-release-record)). Page: [`nookku gate`](commands/gate.md).
 
 ### `nookku differential`
 

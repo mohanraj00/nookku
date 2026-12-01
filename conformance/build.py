@@ -9159,6 +9159,11 @@ GUARD_CASES: dict[str, dict] = {
         "event": bash("nookku gate run gate.json --subject sha256:ab12"),
         "answer": drives("nookku gate"),
     },
+    "shell_runs_a_gate_release": {
+        "policy_text": '{"scripts": "model"}\n',
+        "event": bash("nookku gate release gates/release.json --gate gate-1 --gate gate-2"),
+        "answer": drives("nookku gate"),
+    },
     "shell_runs_a_differential": {
         "policy_text": '{"scripts": "model"}\n',
         "event": bash(
@@ -9457,6 +9462,18 @@ GUARD_CASES: dict[str, dict] = {
     "shell_verifies_a_gate": {
         "event": bash("nookku gate verify --json"),
         "answer": None,
+    },
+    "shell_verifies_a_gate_release": {
+        "event": bash("nookku gate release verify --json"),
+        "answer": None,
+    },
+    "other_tool_writes_a_release_record": {
+        "event": pevent(
+            "mcp__files__write",
+            path=f"{STATE}/releases/release-1/record.json",
+            content="{}",
+        ),
+        "answer": records(f"{STATE}/releases/release-1/record.json"),
     },
     "shell_verifies_a_differential": {
         "event": bash("nookku differential verify --json"),

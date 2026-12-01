@@ -117,6 +117,8 @@ NOT_CONFIG = {
     "gates",
     # The differential results (#753) are records, not config.
     "differentials",
+    # The release records (#765) are records, not config.
+    "releases",
 }
 SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".git"}
 # The check names the first stray lines, and gives the count of all of them.

@@ -53,6 +53,8 @@ PATCH_FILE = re.compile(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$"
 # `script` writes a saved script, which the guard protects from a model write (#350). `replay`
 # runs a scripted test, with each policy (#351). `gate` runs a set of scripted tests, with each
 # policy. Only `gate verify` as the first word after `gate` passes, because it only reads (#574).
+# `gate release` writes a release record, and only `gate release verify` passes, with no flag
+# between the 3 words, because a flag value can be the word verify (#765).
 # `differential` runs 2 scripted tests, and only `differential verify` passes (#753).
 # `adjudicate` writes the decision of a person about an answer key mismatch, and it can change
 # a verdict from fail to pass (#548). `evaluation` writes the issue rows of an evaluation with
@@ -92,7 +94,7 @@ IMPORTS = re.compile(
 )
 DRIVE_TEXT = re.compile(
     r"\bnookku\s+(?:-\S+\s+)*(start|end|hook|run|chat|page|script|replay|adjudicate|evaluation"
-    r"|gate\b(?!\s+verify\b)"
+    r"|gate\b(?!\s+(?:release\s+)?verify\b)"
     r"|differential\b(?!\s+verify\b)"
     r"|mode\s+(?:on|off|start|end)"
     r"|init\b[^;&|\n]*?\s--rem(?:o|ov|ove)?\b"
@@ -483,6 +485,10 @@ def _subcommand(args: list[str]) -> str | None:
     words = [a for a in args if not a.startswith("-")]
     if words[:2] in (["gate", "verify"], ["differential", "verify"]):
         return None
+    if words[:3] == ["gate", "release", "verify"]:
+        at = args.index("gate")
+        if args[at + 1 : at + 3] == ["release", "verify"]:
+            return None
     if words and words[0] in DRIVES:
         return f"nookku {words[0]}"
     if words and EXPANDS.search(words[0]):
