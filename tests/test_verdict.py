@@ -105,6 +105,15 @@ def test_a_scope_that_the_check_cannot_use_fails_the_verdict(tmp_path: Path) -> 
     assert report["problems"] == [detail]
 
 
+# A finding that is not an object gives no error in the scan for a scope problem.
+def test_a_finding_that_is_not_an_object_gives_a_verdict(tmp_path: Path) -> None:
+    counts = dict.fromkeys(trace.CHECKS, 0)
+    (tmp_path / "manifest.json").write_text(json.dumps({"test": "t"}))
+    (tmp_path / "findings.json").write_text(json.dumps({"counts": counts, "findings": [None]}))
+    report = verdict.build(tmp_path)
+    assert report["verdict"] == "pass" and report["problems"] == []
+
+
 def test_a_class_with_a_limit_and_no_valid_count_fails(tmp_path: Path) -> None:
     limits = {"limits": {"agent_error": 0, "tool_error": 0}, "unread": []}
     (tmp_path / "manifest.json").write_text(json.dumps({"test": "t", "verdict": limits}))
