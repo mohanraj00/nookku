@@ -53,6 +53,7 @@ PATCH_FILE = re.compile(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$"
 # `script` writes a saved script, which the guard protects from a model write (#350). `replay`
 # runs a scripted test, with each policy (#351). `gate` runs a set of scripted tests, with each
 # policy. Only `gate verify` as the first word after `gate` passes, because it only reads (#574).
+# `differential` runs 2 scripted tests, and only `differential verify` passes (#753).
 # `adjudicate` writes the decision of a person about an answer key mismatch, and it can change
 # a verdict from fail to pass (#548). `evaluation` writes the issue rows of an evaluation with
 # the author type of the command, and it can change a verdict (#576).
@@ -66,6 +67,7 @@ DRIVES = {
     "script",
     "replay",
     "gate",
+    "differential",
     "adjudicate",
     "evaluation",
 }
@@ -91,6 +93,7 @@ IMPORTS = re.compile(
 DRIVE_TEXT = re.compile(
     r"\bnookku\s+(?:-\S+\s+)*(start|end|hook|run|chat|page|script|replay|adjudicate|evaluation"
     r"|gate\b(?!\s+verify\b)"
+    r"|differential\b(?!\s+verify\b)"
     r"|mode\s+(?:on|off|start|end)"
     r"|init\b[^;&|\n]*?\s--rem(?:o|ov|ove)?\b"
     rf"|(?P<word>{WORD})|mode\s+(?P<state>{WORD})|init\b[^;&|\n]*?\s(?P<flag>{WORD}))"
@@ -478,7 +481,7 @@ def _parts(toks: list[tuple[str, bool]]) -> list[list[str]] | None:
 def _subcommand(args: list[str]) -> str | None:
     """The drive command of the arguments of nookku, for example "nookku start", or None."""
     words = [a for a in args if not a.startswith("-")]
-    if words[:2] == ["gate", "verify"]:
+    if words[:2] in (["gate", "verify"], ["differential", "verify"]):
         return None
     if words and words[0] in DRIVES:
         return f"nookku {words[0]}"

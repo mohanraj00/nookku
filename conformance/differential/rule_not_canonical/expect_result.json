@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "differential": "differential-case",
+ "verdict": "fail",
+ "case_set": {
+  "cases": 2
+ },
+ "rule": {
+  "field": "value",
+  "match": "Number",
+  "tolerance": "0.01"
+ },
+ "subjects": [],
+ "mismatches": [],
+ "problems": [
+  "run.json is not valid: the rule is not in its canonical form"
+ ]
+}

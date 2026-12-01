@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "differential": "differential-case",
+ "verdict": "fail",
+ "case_set": {
+  "cases": 1
+ },
+ "rule": {
+  "field": "",
+  "match": "exact",
+  "tolerance": null
+ },
+ "subjects": [
+  {
+   "side": "a",
+   "entry": "hosted",
+   "subject": "sha256:aa11",
+   "test": "t-a"
+  },
+  {
+   "side": "b",
+   "entry": "offline",
+   "subject": "sha256:bb22",
+   "test": "t-b"
+  }
+ ],
+ "mismatches": [
+  {
+   "turn": 1,
+   "said": "What is your refund policy?",
+   "field": "",
+   "a": "\"Refunds take 5 days.\"",
+   "b": "\"Refunds take 5 days. \""
+  }
+ ],
+ "problems": []
+}

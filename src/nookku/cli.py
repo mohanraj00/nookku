@@ -16,6 +16,7 @@ from nookku import (
     __version__,
     answer_key,
     bridge,
+    differential_cli,
     egress_spans,
     evaluation,
     faults,
@@ -454,6 +455,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _export_parser(sub)
     _replay_parser(sub)
     _gate_parser(sub)
+    differential_cli.add_parser(sub, TESTS_DIR_HELP)
     _dashboard_parser(sub)
     _adjudicate_parser(sub)
     _evaluation_parser(sub)
@@ -629,6 +631,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _replay_command(args)
     if args.command == "gate":
         return _gate_command(args)
+    if args.command == "differential":
+        return differential_cli.command(args, _tests_dir_error)
     if args.command == "dashboard":
         return _dashboard_command(args)
     if args.command in ("start", "end", "status", "check"):

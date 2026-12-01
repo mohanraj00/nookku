@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "differential": "differential-case",
+ "verdict": "fail",
+ "case_set": {
+  "cases": 2
+ },
+ "rule": {
+  "field": "value",
+  "match": "number",
+  "tolerance": "0.01"
+ },
+ "subjects": [
+  {
+   "side": "a",
+   "entry": "hosted",
+   "subject": "sha256:aa11",
+   "test": "t-a"
+  },
+  {
+   "side": "b",
+   "entry": "offline",
+   "subject": "sha256:bb22",
+   "test": "t-b"
+  }
+ ],
+ "mismatches": [],
+ "problems": [
+  "the test of subject b did not run the case set."
+ ]
+}

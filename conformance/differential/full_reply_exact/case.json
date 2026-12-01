@@ -1,0 +1,28 @@
+{
+ "messages": [
+  "What is your refund policy?"
+ ],
+ "rule": {
+  "field": "",
+  "match": "exact",
+  "tolerance": null
+ },
+ "subjects": [
+  {
+   "side": "a",
+   "entry": "hosted",
+   "subject": "sha256:aa11",
+   "tap": [
+    "Refunds take 5 days."
+   ]
+  },
+  {
+   "side": "b",
+   "entry": "offline",
+   "subject": "sha256:bb22",
+   "tap": [
+    "Refunds take 5 days. "
+   ]
+  }
+ ]
+}

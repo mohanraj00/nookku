@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "differential": "differential-case",
+ "verdict": "fail",
+ "case_set": {
+  "cases": 2
+ },
+ "rule": {
+  "field": "value",
+  "match": "number",
+  "tolerance": "0.01"
+ },
+ "subjects": [],
+ "mismatches": [],
+ "problems": [
+  "run.json is not valid: it does not have the subjects a and b."
+ ]
+}

@@ -115,6 +115,8 @@ NOT_CONFIG = {
     TESTS_DIRS,
     # The gate results (#574) are records, not config.
     "gates",
+    # The differential results (#753) are records, not config.
+    "differentials",
 }
 SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".git"}
 # The check names the first stray lines, and gives the count of all of them.

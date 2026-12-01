@@ -240,18 +240,38 @@ def place_from_project(root: Path, folder: Path, record: Any) -> str | None:
     return None
 
 
-def matches(value: Any, answer: Any, match: str, tolerance: Decimal | None) -> bool:
-    """True if a reply value matches an answer of the key (SPEC.md section 7.17)."""
-    if match == "exact":
-        return isinstance(value, str) and value == answer
+def number_of(value: Any) -> Decimal | None:
+    """The decimal value of a reply value with the rule `number` (SPEC.md section 7.17): a JSON
+    number, or a string that is a decimal number after the white space at its start and its end
+    is removed. None for another value, also a boolean."""
     if isinstance(value, str) and DECIMAL.fullmatch(value.strip()):
         value = Decimal(value.strip())
     elif isinstance(value, float):
         value = Decimal(repr(value))
-    if not _number(value):
+    return Decimal(value) if _number(value) else None
+
+
+def matches(value: Any, answer: Any, match: str, tolerance: Decimal | None) -> bool:
+    """True if a reply value matches an answer of the key (SPEC.md section 7.17)."""
+    if match == "exact":
+        return isinstance(value, str) and value == answer
+    number = number_of(value)
+    if number is None:
         return False
     assert tolerance is not None
-    return _within(Decimal(value), Decimal(answer), tolerance)
+    return _within(number, Decimal(answer), tolerance)
+
+
+def agree(a: Any, b: Any, match: str, tolerance: Decimal | None) -> bool:
+    """True if the values of 2 replies match with the rule of an answer key (SPEC.md sections
+    7.17 and 7.19). No value, or a value of a different type, on either side does not match."""
+    if match == "exact":
+        return isinstance(a, str) and isinstance(b, str) and a == b
+    first, second = number_of(a), number_of(b)
+    if first is None or second is None:
+        return False
+    assert tolerance is not None
+    return _within(first, second, tolerance)
 
 
 def _within(value: Decimal, answer: Decimal, tolerance: Decimal) -> bool:

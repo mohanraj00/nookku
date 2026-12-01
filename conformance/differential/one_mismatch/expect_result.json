@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "differential": "differential-case",
+ "verdict": "fail",
+ "case_set": {
+  "cases": 2
+ },
+ "rule": {
+  "field": "value",
+  "match": "number",
+  "tolerance": "0.01"
+ },
+ "subjects": [
+  {
+   "side": "a",
+   "entry": "hosted",
+   "subject": "sha256:aa11",
+   "test": "t-a"
+  },
+  {
+   "side": "b",
+   "entry": "offline",
+   "subject": "sha256:bb22",
+   "test": "t-b"
+  }
+ ],
+ "mismatches": [
+  {
+   "turn": 2,
+   "said": "10 inches in cm?",
+   "field": "value",
+   "a": "25.4",
+   "b": "25.9"
+  }
+ ],
+ "problems": []
+}

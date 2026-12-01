@@ -1,0 +1,33 @@
+{
+ "messages": [
+  "5 inches in cm?",
+  "10 inches in cm?"
+ ],
+ "rule": {
+  "field": "value",
+  "match": "number",
+  "tolerance": "0.01"
+ },
+ "subjects": [
+  {
+   "side": "a",
+   "entry": "hosted",
+   "subject": "sha256:aa11",
+   "tap": [
+    "{\"unit\": \"cm\", \"value\": 12.70}",
+    "{\"unit\": \"cm\", \"value\": 25.4}"
+   ]
+  },
+  {
+   "side": "b",
+   "entry": "offline",
+   "subject": "sha256:bb22",
+   "script": [
+    "5 inches in cm?"
+   ],
+   "tap": [
+    "{\"unit\": \"cm\", \"value\": 12.7}"
+   ]
+  }
+ ]
+}

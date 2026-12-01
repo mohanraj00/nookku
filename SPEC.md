@@ -419,6 +419,7 @@ The follow-up capture records a title-description schema match, without request 
   - `tests/`, except `report.md` in a test folder. A folder name with a glob character, or a sealed refusal record (section 7.8), gets no such exception;
   - `scripts/`, the saved scripts (section 7.10);
   - `gates/`, the gate results (section 7.15);
+  - `differentials/`, the results of the differential runs (section 7.19);
   - `current.json`, `mode`, `relay.jsonl`, `tap.jsonl`, `ending.json`, `page.json`, `page.lock`, `send.lock`, `tests-dirs.json`, `refusals.jsonl` (section 7.8) and `runs/`;
   - `seals/`, the seal copies in the nookku home.
 
@@ -439,7 +440,7 @@ The follow-up capture records a title-description schema match, without request 
 
   Each match ignores case, because the file system of macOS and Windows ignores case. If the project has no `.nookku/` folder, the relay applies only this deny and writes no record, so that the model cannot write a weak policy before the first test. Like each deny, it is best effort: a command can change the file with a name that the relay does not see. The manifest records the policy of each test.
 - **Entry.** During a test, the relay denies a model tool call, except file tools, that names the entry and does not pass the read check. The names of the entry are the base name of each entry argument with the file type `.py`, `.js`, `.mjs`, `.cjs`, `.ts`, `.sh` or `.rb`, and the argument after `-m`. The relay looks for each name in the input, and in each word of a shell command after it removes the quotes and escapes. A word with `*`, `?` or `[` matches a name as a glob. An entry with no such argument, for example `npm run agent`, has no names.
-- **Drive commands.** Only a person starts, ends or drives a test. The relay denies a model shell command, or the text of `write_stdin`, that runs `nookku start`, `nookku end`, `nookku hook`, `nookku run`, `nookku chat` (also with its old name `page`), `nookku script`, `nookku replay`, `nookku gate` (except `nookku gate verify`), `nookku adjudicate`, `nookku evaluation`, `nookku mode` with `on`, `off`, `start` or `end`, or `nookku init --remove`, also with a short form of the flag such as `--rem`. `init --remove` removes the project hooks, so the next message would go to the model. `nookku chat` prints the page URL with its token, so a model that runs it could send messages as the tester. `nookku script save` writes a saved script (section 7.10), so a model that runs it could change the messages of the next scripted test. `nookku replay` runs a scripted test, so the relay denies it with each policy, also with the policy key `scripts` set to `model`. `nookku gate` runs a set of scripted tests (section 7.15), so the relay denies it the same way. Only `gate verify` as the first word after `gate` passes. `nookku adjudicate` writes the decision of a person about an answer key mismatch (section 7.17), and it can change a verdict from `fail` to `pass`, so the relay denies it with each policy. `nookku evaluation` writes the issue rows of an evaluation and sets their author type (section 9.4), so the relay denies it the same way. The shell can change a word before `nookku` gets it, for example in `C=adjudicate; nookku "$C"`. A word is an expanded word if it has `$`, a backquote, `*`, `?`, `[` or `{`. The relay cannot know the subcommand of an expanded word, so it denies a `nookku` command, also as `python -m nookku`, if the first word that is not an option is an expanded word, if a word after `mode` is an expanded word, or if an argument of `init` is an expanded word. The deny reason is `nookku: the shell expands a word of this nookku command, so the relay cannot know its subcommand. Only a person drives a test. Write each word of the command as plain text.` An expanded word after a subcommand that is a plain word and not `mode` or `init` passes, for example `nookku audit "$TEST"`. In the text of a command that the relay cannot parse, a word with a quote or a backslash is also an expanded word. The relay knows a `nookku` command only by its program name as a plain word. It does not know a program name that comes from a variable, as SECURITY.md says: the deny is best effort. It also denies a command that imports the package: `import nookku`, `from nookku`, `import_module("nookku...")`, `__import__("nookku...")` or `python -m nookku.<module>`. The deny applies with a test, with no test, and in a project with no state folder.
+- **Drive commands.** Only a person starts, ends or drives a test. The relay denies a model shell command, or the text of `write_stdin`, that runs `nookku start`, `nookku end`, `nookku hook`, `nookku run`, `nookku chat` (also with its old name `page`), `nookku script`, `nookku replay`, `nookku gate` (except `nookku gate verify`), `nookku differential` (except `nookku differential verify`), `nookku adjudicate`, `nookku evaluation`, `nookku mode` with `on`, `off`, `start` or `end`, or `nookku init --remove`, also with a short form of the flag such as `--rem`. `init --remove` removes the project hooks, so the next message would go to the model. `nookku chat` prints the page URL with its token, so a model that runs it could send messages as the tester. `nookku script save` writes a saved script (section 7.10), so a model that runs it could change the messages of the next scripted test. `nookku replay` runs a scripted test, so the relay denies it with each policy, also with the policy key `scripts` set to `model`. `nookku gate` runs a set of scripted tests (section 7.15), so the relay denies it the same way. Only `gate verify` as the first word after `gate` passes. `nookku differential` runs 2 scripted tests (section 7.19), so the relay denies it the same way. Only `differential verify` as the first word after `differential` passes. `nookku adjudicate` writes the decision of a person about an answer key mismatch (section 7.17), and it can change a verdict from `fail` to `pass`, so the relay denies it with each policy. `nookku evaluation` writes the issue rows of an evaluation and sets their author type (section 9.4), so the relay denies it the same way. The shell can change a word before `nookku` gets it, for example in `C=adjudicate; nookku "$C"`. A word is an expanded word if it has `$`, a backquote, `*`, `?`, `[` or `{`. The relay cannot know the subcommand of an expanded word, so it denies a `nookku` command, also as `python -m nookku`, if the first word that is not an option is an expanded word, if a word after `mode` is an expanded word, or if an argument of `init` is an expanded word. The deny reason is `nookku: the shell expands a word of this nookku command, so the relay cannot know its subcommand. Only a person drives a test. Write each word of the command as plain text.` An expanded word after a subcommand that is a plain word and not `mode` or `init` passes, for example `nookku audit "$TEST"`. In the text of a command that the relay cannot parse, a word with a quote or a backslash is also an expanded word. The relay knows a `nookku` command only by its program name as a plain word. It does not know a program name that comes from a variable, as SECURITY.md says: the deny is best effort. It also denies a command that imports the package: `import nookku`, `from nookku`, `import_module("nookku...")`, `__import__("nookku...")` or `python -m nookku.<module>`. The deny applies with a test, with no test, and in a project with no state folder.
   - The relay finds the program after variable assignments, after the launchers `env`, `exec`, `nohup`, `time`, `command`, `sudo`, `uvx`, `uv run` and `pipx run`, in `python -m nookku`, and in the code of `sh -c` or `bash -lc`. If the check cannot parse the command, the relay reads its text. A command that passes the read check does not import the package, for example `grep "import nookku"`. The body of a here-document that is data does not count.
   - A launcher option can take a value, for example `uv run --python python3 nookku start`. After a launcher, the relay reads each later word that runs `nookku`, `python` or a shell. The `env` option `-S` or `--split-string` holds a command, for example `env -S 'nookku start'`, so the relay reads the text from that option. The text of a variable value, for example `env NOTE='nookku start' echo ok`, does not drive a test.
   - The module of `python -m` can be attached, as in `-mnookku`, or follow a group of flags, as in `-Im nookku`. The value of `-W`, `-X` or `--check-hash-based-pycs` is not the script. The code of `sh -c` can follow `--`.
@@ -1582,6 +1583,90 @@ Each other action of a row gives one `action_without_approval` finding (section 
 - An MCP proxy does not see when a server does its work. For the second part of the rule, the check accepts an approval that the app gave before the result of the tool call.
 
 The cases [`conformance/trace/approvals_elicitation/`](conformance/trace/approvals_elicitation/) (an accept before the action and after it, a decline, an approval during a tool call of an HTTP server, the mode `url`, a request with no answer and an action in no turn), [`conformance/trace/approvals_interrupt/`](conformance/trace/approvals_interrupt/) (an interrupt and its resume, a message that is not the approval, a message with no interrupt before it, an item of the trace as the approval, and a failed item) and [`conformance/trace/approvals_not_valid/`](conformance/trace/approvals_not_valid/) give the forms. The case [`conformance/trace/approvals_null/`](conformance/trace/approvals_null/) gives a manifest with `"approvals": null`. The case [`conformance/trace/approvals_bind/`](conformance/trace/approvals_bind/) gives a `Bind`: an approval for order 4471 does not cover a refund of order 9999 in the same turn, an action with no value at its path, a number and a string, and a value in a list. The case [`conformance/trace/approvals_bind_numbers/`](conformance/trace/approvals_bind_numbers/) gives the numbers of a `Bind`: a number with more digits than a float holds, 2 numbers above the range of a float, and 2.50 and 2.5. The case [`conformance/trace/approvals_bind_mcp_numbers/`](conformance/trace/approvals_bind_mcp_numbers/) gives the same rule for a number of the item itself, in a direct and in a nested argument of an MCP tool call: 2^53 and 2^53 + 1 with and with no point, and 4471 and 4471.0. The case [`conformance/verdict/approval_limit/`](conformance/verdict/approval_limit/) gives a limit of the class.
+
+### 7.19 Differential run
+
+A differential run sends one case set to 2 subjects and compares their replies (#753). A subject is one target of the same agent behavior, for example a hosted build and an offline build, or 2 model versions. The case set is a script (section 7.10). The run compares the declared reply field of each case with the match rules of the answer key (section 7.17). The compare uses no model. Each mismatch is a finding with the case, the field and the value of each subject. One command runs the 2 subjects and writes one sealed result. A program, for example a CI job, reads the result with no model.
+
+**Run.** `nookku differential run --script <file> --entry-a <name> --subject-a <digest> --entry-b <name> --subject-b <digest> --match <match> [--field <path>] [--tolerance <number>] [--root DIR] [--tests-dir PATH] [--json]`:
+
+- `--entry-a` and `--entry-b` are names from `entries` (section 7.1). They can be the same name, for example to show that one entry gives the same replies 2 times.
+- `--subject-a` and `--subject-b` are the subject digests from the caller, with the rule of section 7.15: 1 to 512 characters with no control character. Nookku does not interpret them. Put the digest of the code or of the model of each subject there.
+- `--field`, `--match` and `--tolerance` give the rule, with the rules of the `Field`, `Match` and `Tolerance` cells of the answer key (section 7.17). `number` needs `--tolerance`, and `exact` must not have it. Without `--field`, the value is the full reply text.
+
+The run does these steps:
+
+1. It checks the arguments, reads the script with the rules of section 7.10 and reads the egress answer (section 7.11). If one of these is not valid, it runs no test, writes no folder and exits with 2.
+2. It makes the folder `.nookku/differentials/<id>/`. The id is `differential-<date>-<time>-<8 hex digits>`, with the rule of a gate id (section 7.15). It writes the bytes of the script as `script.jsonl` or `script.json` (the form of section 7.10). This copy is the case set.
+3. It runs subject `a` and then subject `b`, each with the steps of `nookku run --script` (section 7.10) from the case set copy. Before each test starts, the run writes the copy again from the bytes that it read. Thus a subject cannot change the cases of the other subject. If a subject does not start, the run records the error and runs the other subject. The 2 tests use the same egress answer. After the 2 tests, the run removes the answer, as a test start does.
+4. It writes the case set copy again from the bytes that it read. Then it writes `run.json` and `result.json`, and seals the folder (section 7.4). The copy of the seal is `~/.nookku/seals/<id>.json`.
+5. It verifies the result with the rule of "Verify" below, and prints the line of each subject, each mismatch, each problem and the verdict.
+
+The exit code is 0 if the verified verdict is `pass`, and 1 if the verdict is `fail` or the result cannot be verified.
+
+**`run.json`.** The ledger of the run:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `v` | integer | `1` |
+| `differential` | string | The id of the run. |
+| `tests_dir` | string | The absolute path of the tests folder of the run. |
+| `case_set` | object | `file`, the name of the case set copy, and `sha256`, the SHA-256 of its bytes. |
+| `rule` | object | `field` (the text of `--field`, or `""`), `match` and `tolerance` (the text of `--tolerance`, or `null`). |
+| `subjects` | list | 2 rows, `a` and then `b`. |
+
+Each row of `subjects` has `side` (`a` or `b`), `entry`, `subject`, `test` (the test id, or `null` if the test did not start), `error` (why the test did not start, or `null`) and `files`. `files` pins the SHA-256 of each file of the test folder that the compare reads, from the copy of the test seal: `manifest.json`, `relay.jsonl`, `tap.jsonl` and the script copy.
+
+**`result.json`.** Each field comes from `run.json`, the case set copy and the pinned files of the 2 tests:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `v` | integer | The format version of the result, `1`. |
+| `differential` | string | The id of the run. |
+| `verdict` | string | `fail` if `problems` or `mismatches` is not empty, else `pass`. |
+| `case_set` | object | `sha256`, the SHA-256 of the case set copy, and `cases`, the count of its messages. |
+| `rule` | object | The rule of `run.json`. |
+| `subjects` | list of objects | `side`, `entry`, `subject` (the digest) and `test` of each row of `run.json`. |
+| `mismatches` | list of objects | One object for each case that does not match, in case order: `turn` (the number of the case, from 1), `said` (the message of the case), `field` (the field of the rule), `a` and `b` (the value of each subject as JSON text, or `null` for no value). `said`, `a` and `b` have 200 characters at most and then `...`, as the `answers` rows of section 7.17. |
+| `problems` | list of strings | Each problem (below). |
+
+Thus the verdict names the digest of each subject and the digest of the case set.
+
+**The compare.** For each case n of the case set, the reply of a subject is the tap `reply` of turn n of its test, with the pairs of `nookku replay` (section 7.10). The value is the value at `Field` in the JSON of the reply, or the full reply with no `Field`, with the rules of section 7.17. A case with no turn, a turn with no reply, or a reply with no value at `Field`, has no value. The 2 values match with the rule:
+
+- `exact`: the 2 values are strings with the same bytes.
+- `number`: each value is a number with the rule `number` of section 7.17, and the difference of the 2 values is the tolerance or less. The check compares decimal values, with no binary float error.
+- No value, or a value of a different type, does not match. Thus 2 subjects that both give no value for a case do not agree.
+
+The verdict of each test (section 7.14) does not change the verdict of the run. A differential run shows that 2 subjects agree. It does not show that they are correct. To check the answers, use an answer key (section 7.17) or a gate run (section 7.15).
+
+**The problems.** Each problem fails the verdict:
+
+| Problem | Text |
+|---|---|
+| `v` is not 1, or `differential` is not the id. | `run.json does not name this differential run.` |
+| `run.json` has no valid case set, rule or subject digest, or `subjects` is not the rows `a` and `b`. | `run.json is not valid: <reason>` |
+| A subject has no test. | `subject <side> did not start: <error>` |
+| The seal of a test is not intact with a `same` copy. | `the seal of the test of subject <side> is not intact with a copy.` |
+| A pinned file does not have its SHA-256 in the copy of the test seal and in the bytes that the check reads. | `<file> of subject <side> is not the file of the run.` |
+| The `script` of the manifest or the script copy of the test does not have the SHA-256 of the case set. | `the test of subject <side> did not run the case set.` |
+| A record of a test is not valid. | `the records of subject <side> are not valid: <reason>` |
+| A turn of a test does not have the message of its case. | `the turns of subject <side> are not the cases of the case set.` |
+
+**Verify.** `nookku differential verify [ID] [--root DIR] [--tests-dir PATH] [--json]` checks a result. `ID` is the id or the path of a differential folder. Without it, the command checks the newest differential folder. A process uses the result only if each of these is true, else the result cannot be used:
+
+1. The seal of the folder is intact, and its copy is `same` (section 7.4).
+2. The process reads each file of the copy of the seal one time, and its SHA-256 is the SHA-256 in the copy. The copy covers the case set copy, `run.json` and `result.json`.
+3. For each test, the process reads each pinned file one time.
+4. The result that the process computes again from these bytes is the same as `result.json`.
+
+`verify` runs no subject and uses no model. Thus a replay of the compare from the sealed records gives the same verdict, the same mismatches and the same digests. `verify` exits with 0 if the result can be used and its verdict is `pass`, with 1 if it can be used and its verdict is `fail`, and with 2 if no folder is found or the result cannot be used. With `--json`, it prints an object with `differential` and `result` if the result can be used, else with `error`.
+
+**Known limit: the run trusts the tested code.** As in a gate run (section 7.15), the run does not pin the bytes of the program that an entry starts. Subject `a` runs first with the permissions of the account, so it can change the code of subject `b`. Run a differential run only on code that you trust, and put the digest of each subject in `--subject-a` and `--subject-b`.
+
+**The relay.** A differential run runs scripted tests, so the relay denies a model command that runs `nookku differential`, with each policy (section 5, "Drive commands"). `nookku differential verify` passes, because it only reads. The guard denies a model write to `differentials/` (section 5).
+
+The tests `test_2_subjects_that_agree_pass`, `test_one_mismatch_is_a_finding_with_both_values`, `test_a_mismatch_inside_the_tolerance_passes`, `test_a_subject_that_does_not_start_fails_the_run` and `test_verify_gives_the_same_verdict_again` of [`tests/test_differential.py`](tests/test_differential.py) give the forms. The cases in [`conformance/differential/`](conformance/differential/) give the records of each subject, the rule and the expected `result.json`: 2 subjects that agree, one mismatch, a mismatch inside the tolerance, no value on one side, the full reply with `exact`, a subject that did not start, a test of another case set, a tap record that changed after the seal, a rule that is not in its canonical form, and the subjects in the wrong order. The cases `shell_runs_a_differential`, `shell_verifies_a_differential` and `other_tool_writes_a_differential_result` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
 
 ## 8. Trace
 
