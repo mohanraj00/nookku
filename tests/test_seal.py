@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -32,6 +33,86 @@ def test_write_seals_the_folder_and_writes_the_copy(tmp_path: Path, seal_home: P
     assert result["intact"] and result["copy"] == "same"
     assert "report.md" not in json.loads((f / "seal.json").read_text())["files"]
     assert (seal_home / "seals" / f"{TEST}.json").exists()
+
+
+@pytest.mark.parametrize("target_is_directory", [False, True])
+def test_the_seal_refuses_a_symbolic_link(tmp_path: Path, target_is_directory: bool) -> None:
+    f = folder(tmp_path)
+    target = tmp_path / "outside"
+    if target_is_directory:
+        target.mkdir()
+    else:
+        target.write_text("order 5120")
+    (f / "app-state").symlink_to(target, target_is_directory=target_is_directory)
+
+    with pytest.raises(OSError, match="app-state is a symbolic link"):
+        seal.write(f)
+    assert not (f / seal.SEAL).exists()
+    assert not seal.copy_path(TEST).exists()
+    result = seal.verify(f)
+    assert not result["intact"] and "app-state" in result["error"]
+    assert "app-state is a symbolic link" in seal.summary(result)
+
+
+@pytest.mark.parametrize("target_is_directory", [False, True])
+def test_verify_refuses_a_retargeted_link_after_a_1_0_0_seal(
+    tmp_path: Path, capsys: pytest.CaptureFixture, target_is_directory: bool
+) -> None:
+    legacy = CASES[0].parent / "intact"
+    f = folder(tmp_path)
+    shutil.copyfile(legacy / "test" / TEST / seal.SEAL, f / seal.SEAL)
+    copy = seal.copy_path(TEST)
+    copy.parent.mkdir()
+    shutil.copyfile(legacy / "home" / "seals" / copy.name, copy)
+    args = ["verify", TEST, "--root", str(tmp_path), "--json"]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["intact"]
+
+    member = f / ("sessions" if target_is_directory else "tap.jsonl")
+    first, second = tmp_path / "first", tmp_path / "second"
+    member.rename(first)
+    if target_is_directory:
+        shutil.copytree(first, second)
+    else:
+        shutil.copyfile(first, second)
+    member.symlink_to(first, target_is_directory=target_is_directory)
+    assert main(args) == 2
+    assert member.name in json.loads(capsys.readouterr().out)["error"]
+    member.unlink()
+    member.symlink_to(second, target_is_directory=target_is_directory)
+    assert main(args) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert not result["intact"] and "symbolic link" in result["error"]
+    assert main(["trace", TEST, "--root", str(tmp_path)]) == 2
+    assert f"{member.name} is a symbolic link" in capsys.readouterr().err
+
+
+def test_the_seal_refuses_a_special_file(tmp_path: Path) -> None:
+    f = folder(tmp_path)
+    assert seal.write(f) is None
+    os.mkfifo(f / "orders")
+    with pytest.raises(OSError, match="orders is not a regular file"):
+        seal.write(f)
+    result = seal.verify(f)
+    assert not result["intact"] and "orders" in result["error"]
+
+
+def test_the_seal_checks_the_type_of_the_open_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    f = folder(tmp_path)
+    member = f / "tap.jsonl"
+    real_open = os.open
+
+    def swap(path, flags, mode=0o777, *, dir_fd=None):
+        if path == member.name or path == member:
+            member.unlink()
+            os.mkfifo(member)
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", swap)
+    with pytest.raises(OSError, match=r"tap\.jsonl is not a regular file"):
+        seal.write(f)
 
 
 def test_verify_finds_the_copy_of_a_test_that_verbatim_relay_sealed(

@@ -892,10 +892,7 @@ def _trace_command(
         return 2
     check = seal.verify(folder)
     rebuilt = ("trace.jsonl", "findings.json", performance.FILE, verdict.FILE)
-    sources = [x for k in ("changed", "missing", "added") for x in check[k] if x not in rebuilt]
-    # A rebuild changes only the trace files. It needs sources that agree with an intact seal.
-    broken = sources or check["copy"] in ("different", "missing") or not check["sealed"]
-    if (check["sealed"] or check["copy"] != "none") and broken:
+    if not seal.can_rebuild(check, rebuilt):
         print(f"nookku: the trace was not rebuilt. {seal.summary(check)}", file=sys.stderr)
         return 2
     names = list(rebuilt)
