@@ -94,7 +94,9 @@ IMPORTS = re.compile(
 )
 DRIVE_TEXT = re.compile(
     r"\bnookku\s+(?:-\S+\s+)*(start|end|hook|run|chat|page|script|replay|adjudicate|evaluation"
-    r"|gate\b(?!\s+(?:release\s+)?verify\b)"
+    # The word verify must end at a space, a shell operator or the end, so that a release file
+    # such as verify.json is a drive command.
+    r"|gate\b(?!\s+(?:release\s+)?verify(?:[\s;&|)]|$))"
     r"|differential\b(?!\s+verify\b)"
     r"|mode\s+(?:on|off|start|end)"
     r"|init\b[^;&|\n]*?\s--rem(?:o|ov|ove)?\b"

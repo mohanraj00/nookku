@@ -315,6 +315,11 @@ def test_an_input_that_is_not_valid_exits_with_2_and_writes_no_record(
         ("nookku gate release --json verify", True),
         ("nookku gate --root . release verify", True),
         ("bash -c 'nookku gate release r.json --gate gate-1'", True),
+        # A group makes the check read the text. A release file can start with verify.
+        ("(nookku gate release verify.json --gate gate-1)", True),
+        ("nookku gate release verify-1.json --gate gate-1", True),
+        ("(nookku gate release verify)", False),
+        ("(nookku gate release verify release-1; true)", False),
         ("nookku gate release verify", False),
         ("nookku gate release verify release-20261130-101010-0a1b2c3d --json", False),
         ("uv run nookku gate release verify --root .", False),
@@ -328,6 +333,9 @@ def test_the_relay_denies_a_release_record_of_the_model(command: str, denied: bo
 def test_the_text_rule_denies_a_release_record_and_lets_verify_pass() -> None:
     assert commands.DRIVE_TEXT.search("nookku gate release r.json --gate gate-1") is not None
     assert commands.DRIVE_TEXT.search("nookku gate release verify") is None
+    assert commands.DRIVE_TEXT.search("nookku gate release verify.json --gate g") is not None
+    assert commands.DRIVE_TEXT.search("nookku gate verify.json") is not None
+    assert commands.DRIVE_TEXT.search("nookku gate release verify) ") is None
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
