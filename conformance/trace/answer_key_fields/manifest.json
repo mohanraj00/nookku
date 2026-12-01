@@ -1,0 +1,13 @@
+{
+ "test": "20261130-090000-ak05",
+ "model_sessions": [],
+ "answer_key": {
+  "file": "keys/stock.json",
+  "sha256": "d463c03fe266b17622aebd3419fbe3cd6862222d4620a9d51cfda45a1880c40b",
+  "source": "the stock list of the toy shop, 2026-11-01",
+  "version": "4",
+  "field": "status",
+  "match": "exact",
+  "tolerance": null
+ }
+}

@@ -451,6 +451,25 @@ class _Test:
         return {name: record[name] for name in FIELDS if name in record}
 
 
+def _first_mismatch(
+    name: str, number: int, rules: list[dict[str, Any]], row: Any
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The rule of the first field of an answer that did not match, and its row in the `fields`
+    of the `answers` row of the turn (SPEC.md section 7.17). Raise ExportError if the row does
+    not have the fields of the key."""
+    found = row.get("fields") if isinstance(row, dict) else None
+    same = isinstance(found, list) and [
+        f.get("field") if isinstance(f, dict) else None for f in found
+    ] == [r["field"] for r in rules]
+    if same:
+        assert isinstance(found, list)
+        for rule, f in zip(rules, found, strict=True):
+            if f.get("result") == "mismatch":
+                return rule, f
+    text = f"Test {name}: the answers row of turn {number} does not have a field that mismatched."
+    raise ExportError(text)
+
+
 def _mismatches(test: _Test) -> list[tuple[int, dict[str, Any]]]:
     """Each mismatch with the current outcome agent_wrong, as its turn and the other fields of
     its record (SPEC.md section 7.17). Raise ExportError if a record is not valid."""
@@ -480,7 +499,7 @@ def _mismatches(test: _Test) -> list[tuple[int, dict[str, Any]]]:
         raise ExportError(f"Test {test.name}: the answer key cannot be used: {e}.") from None
     if test.files.get(KEY_COPY) != spec["sha256"]:
         raise ExportError(f"Test {test.name}: {KEY_COPY} is not the file of the seal.")
-    shown = {a["turn"]: a.get("value") for a in report["answers"]}
+    shown = {a["turn"]: a for a in report["answers"]}
     out = []
     for number in confirmed:
         turn, row = test.turn(number, "an adjudication"), last[number]
@@ -488,16 +507,22 @@ def _mismatches(test: _Test) -> list[tuple[int, dict[str, Any]]]:
         if rule is None or row["question"] != turn["input"]:
             text = f"Test {test.name}: turn {number} does not ask a question of the answer key."
             raise ExportError(text)
+        field, seen = key["field"], shown[number]
+        if "fields" in rule:
+            # A record holds 1 expected value: the first field that did not match.
+            rule, seen = _first_mismatch(test.name, number, rule["fields"], seen)
+            field = rule["field"]
         answer, tolerance = rule["answer"], rule["tolerance"]
+        value = seen.get("value") if isinstance(seen, dict) else None
         fields = {
             "turn": turn,
             "expected": {
                 "value": answer if rule["match"] == "exact" else _decimal_text(answer),
                 "match": rule["match"],
                 "tolerance": None if tolerance is None else _decimal_text(tolerance),
-                "field": key["field"],
+                "field": field,
             },
-            "observed": shown[number] if isinstance(shown[number], str) else None,
+            "observed": value if isinstance(value, str) else None,
             "issue": None,
             "adjudication": {
                 "outcome": OUTCOME,

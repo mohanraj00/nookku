@@ -887,3 +887,63 @@ def test_a_message_with_during_needs_its_row_in_the_findings(
 ) -> None:
     data = None if findings is None else json.dumps(findings).encode()
     assert gate._late_messages(script_bytes, data) == late
+
+
+# A gate test with an answer key whose answer gives more than one reply field (#755). The
+# agent gives the count 12 and the status in_stock for each message.
+FIELDS_AGENT = f"""
+import json, runpy, sys
+answer = runpy.run_path({str(TOY_SHOP)!r})["answer"]
+for raw in sys.stdin.buffer:
+    request = json.loads(raw)
+    text = json.dumps({{"reply": answer(request["message"]), "count": 12, "status": "in_stock"}})
+    sys.stdout.write(json.dumps({{"v": 1, "id": request["id"], "reply": text}}) + "\\n")
+    sys.stdout.flush()
+"""
+FIELDS_SECTION = """
+## Answer key
+
+| File | Field | Match | Tolerance |
+|---|---|---|---|
+| `keys/stock.json` | `count` | number | 0 |
+"""
+
+
+def test_a_gate_checks_each_field_of_an_answer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tests = [{"name": "price", "script": "scripts/price.jsonl"}]
+    root, path = _shop(tmp_path, tests)
+    agent = tmp_path / "fields.py"
+    agent.write_text(FIELDS_AGENT)
+    conf = json.loads((root / ".nookku" / "config.json").read_text())
+    conf["entry"] = [sys.executable, str(agent)]
+    (root / ".nookku" / "config.json").write_text(json.dumps(conf))
+    with (root / "APP_SPEC.md").open("a") as spec:
+        spec.write(FIELDS_SECTION)
+    key = {
+        "source": "the stock list of the toy shop",
+        "version": "1",
+        "answers": [
+            {
+                "question": question,
+                "fields": [
+                    {"field": "count", "answer": 12},
+                    {"field": "status", "answer": status, "match": "exact"},
+                ],
+            }
+            for question, status in zip(PRICE, ["in_stock", "sold_out"], strict=True)
+        ],
+    }
+    (root / "keys").mkdir()
+    (root / "keys" / "stock.json").write_text(json.dumps(key))
+    tests[0]["limits"] = {"answer_key_mismatch": 0}
+    path.write_text(json.dumps({"v": 1, "tests": tests}))
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    result = out["result"]
+    assert result["reasons"] == [{"test": "price", "check": "limits"}]
+    limits = next(c for c in result["tests"][0]["checks"] if c["check"] == "limits")
+    assert limits["text"] == "answer_key_mismatch: 1, the limit is 0."
+    assert gate.verify(_folder(root, out))[1] is None
+    assert main(["gate", "verify", "--root", str(root)]) == 1

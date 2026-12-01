@@ -435,3 +435,33 @@ def _valid(value: Any, schema: dict[str, Any]) -> bool:
     if "not" in schema and _valid(value, schema["not"]):
         return False
     return "oneOf" not in schema or sum(_valid(value, s) for s in schema["oneOf"]) == 1
+
+
+# A record of an answer with more than one reply field holds the first field that did not
+# match (#755), so the record keeps 1 expected value.
+def test_a_record_of_an_answer_with_fields_holds_the_first_field_that_did_not_match(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _shop(tmp_path)
+    fields = [
+        {"field": "reply", "answer": "x", "match": "exact"},
+        {"field": "count", "answer": 12, "match": "number", "tolerance": "0"},
+        {"field": "status", "answer": "in_stock", "match": "exact"},
+    ]
+    key = {**STOCK_KEY, "answers": [{"question": SCRIPT[1], "fields": fields}]}
+    (root / "keys" / "stock.json").write_text(json.dumps(key))
+    folder = _test(root, capsys)
+    _adjudicate(root, folder, "agent_wrong")
+    capsys.readouterr()
+    code, records, _ = _export(root, capsys, folder.name, "--subject", SUBJECT)
+    assert code == 0 and [finding_record.problem(r) for r in records] == [None]
+    (record,) = records
+    reply = json.loads(record["turn"]["reply"])["reply"]
+    assert record["expected"] == {
+        "value": "x",
+        "match": "exact",
+        "tolerance": None,
+        "field": "reply",
+    }
+    assert record["observed"] == json.dumps(reply)
+    assert record["id"] == f"{folder.name}/answer_key_mismatch/2"

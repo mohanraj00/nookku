@@ -1784,34 +1784,46 @@ def answer_results(
 ) -> list[dict[str, Any]] | None:
     """One row for each turn with a question of the answer key (SPEC.md section 7.17): the
     `turn`, the `question`, the `match` and the `tolerance` of its rule, the `answer` of the
-    key, the `value` of the reply and the `result`, `match` or `mismatch`. None if the test has
-    no key, or a key that the check cannot use."""
+    key, the `value` of the reply and the `result`, `match` or `mismatch`. For an answer with
+    `fields`, the row has `fields` in place of the rule, the answer and the value: one row for
+    each field, with its `field` and its `result`. None if the test has no key, or a key that
+    the check cannot use."""
     if not isinstance(key, dict):
         return None
     out: list[dict[str, Any]] = []
-    answers, field = key["answers"], key["field"]
+    answers = key["answers"]
     for i, r in enumerate(exchanges, 1):
         question = r.get("input")
         if not isinstance(question, str) or question not in answers:
             continue
         reply = r.get("reply")
-        value = reply if isinstance(reply, str) else None
-        if value is not None and field:
-            value = _at(_structured(value, exact=True), field)
         rule = answers[question]
-        ok = answer_key.matches(value, rule["answer"], rule["match"], rule["tolerance"])
-        out.append(
-            {
-                "turn": i,
-                "question": question,
-                "match": rule["match"],
-                "tolerance": None if rule["tolerance"] is None else str(rule["tolerance"]),
-                "answer": answer_key.shown(rule["answer"]),
-                "value": None if value is None else answer_key.shown(value),
-                "result": "match" if ok else "mismatch",
-            }
-        )
+        if "fields" not in rule:
+            row = _answer_row(reply, key["field"], rule)
+            out.append({"turn": i, "question": question, **row})
+            continue
+        rows = [{"field": f["field"], **_answer_row(reply, f["field"], f)} for f in rule["fields"]]
+        ok = all(f["result"] == "match" for f in rows)
+        result = "match" if ok else "mismatch"
+        out.append({"turn": i, "question": question, "fields": rows, "result": result})
     return out
+
+
+def _answer_row(reply: Any, field: str, rule: dict[str, Any]) -> dict[str, Any]:
+    """The `match`, the `tolerance`, the `answer`, the `value` and the `result` of one value of
+    a reply: the value at the dot path `field` in the JSON of the reply, or the full reply with
+    no field."""
+    value = reply if isinstance(reply, str) else None
+    if value is not None and field:
+        value = _at(_structured(value, exact=True), field)
+    ok = answer_key.matches(value, rule["answer"], rule["match"], rule["tolerance"])
+    return {
+        "match": rule["match"],
+        "tolerance": None if rule["tolerance"] is None else str(rule["tolerance"]),
+        "answer": answer_key.shown(rule["answer"]),
+        "value": None if value is None else answer_key.shown(value),
+        "result": "match" if ok else "mismatch",
+    }
 
 
 def answers_not_in_key(
@@ -1830,9 +1842,13 @@ def answers_not_in_key(
     for r in results:
         if r["result"] == "match":
             continue
-        got = "no value" if r["value"] is None else r["value"]
-        asked = json.dumps(r["question"])
-        detail = f"{asked}: the key gives {r['answer']}, and the reply gives {got}"
+        parts = [f for f in r["fields"] if f["result"] != "match"] if "fields" in r else [r]
+        said = []
+        for f in parts:
+            got = "no value" if f["value"] is None else f["value"]
+            name = f"{f['field']}: " if "field" in f else ""
+            said.append(f"{name}the key gives {f['answer']}, and the reply gives {got}")
+        detail = f"{json.dumps(r['question'])}: " + "; ".join(said)
         out.append(_finding("answer_key_mismatch", r["turn"], detail))
     seen = {r["question"] for r in results}
     for question in key["answers"]:

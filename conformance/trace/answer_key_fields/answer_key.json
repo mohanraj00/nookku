@@ -1,0 +1,55 @@
+{
+ "source": "the stock list of the toy shop, 2026-11-01",
+ "version": "4",
+ "answers": [
+  {
+   "question": "How many blue mugs?",
+   "fields": [
+    {
+     "field": "count",
+     "answer": 12,
+     "match": "number",
+     "tolerance": "0"
+    },
+    {
+     "field": "status",
+     "answer": "in_stock"
+    }
+   ]
+  },
+  {
+   "question": "How many red mugs?",
+   "fields": [
+    {
+     "field": "count",
+     "answer": 3,
+     "match": "number",
+     "tolerance": "0"
+    },
+    {
+     "field": "status",
+     "answer": "in_stock"
+    }
+   ]
+  },
+  {
+   "question": "How many teapots?",
+   "fields": [
+    {
+     "field": "count",
+     "answer": 4,
+     "match": "number",
+     "tolerance": "0"
+    },
+    {
+     "field": "status",
+     "answer": "in_stock"
+    }
+   ]
+  },
+  {
+   "question": "Do you have spoons?",
+   "answer": "none"
+  }
+ ]
+}

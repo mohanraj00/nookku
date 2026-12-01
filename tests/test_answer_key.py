@@ -596,3 +596,123 @@ def test_the_verdict_of_a_new_test_reads_no_row(tmp_path: Path) -> None:
     report = verdict.build(tmp_path, new=True)
     assert "adjudications" not in report and verdict.PLANTED in report["problems"]
     assert "adjudications" in verdict.build(tmp_path)
+
+
+# An answer can give more than one reply field (#755, SPEC.md section 7.17).
+FIELDS = [
+    {"field": "count", "answer": 12, "match": "number", "tolerance": "0"},
+    {"field": "stock.status", "answer": "in_stock"},
+]
+
+
+def test_an_answer_can_give_more_than_one_field() -> None:
+    key = {
+        "source": "s",
+        "version": "1",
+        "answers": [
+            {"question": "How many blue mugs?", "fields": FIELDS},
+            {"question": "Do you have spoons?", "answer": "none"},
+        ],
+    }
+    answers = answer_key.parse(json.dumps(key).encode(), "exact", None)["answers"]
+    assert answers == {
+        "How many blue mugs?": {
+            "fields": [
+                {"field": "count", "answer": 12, "match": "number", "tolerance": Decimal(0)},
+                {
+                    "field": "stock.status",
+                    "answer": "in_stock",
+                    "match": "exact",
+                    "tolerance": None,
+                },
+            ]
+        },
+        "Do you have spoons?": {"answer": "none", "match": "exact", "tolerance": None},
+    }
+    reply = '{{"count": {n}, "stock": {{"status": {s}}}}}'
+    exchanges = [
+        {"input": "How many blue mugs?", "reply": reply.format(n=12, s='"in_stock"')},
+        {"input": "How many blue mugs?", "reply": reply.format(n=11, s='"sold_out"')},
+        {"input": "How many blue mugs?", "reply": '{"count": 12}'},
+        {"input": "Do you have spoons?", "reply": '{"status": "none"}'},
+    ]
+    keyed = {"field": "status", "answers": answers}
+    found = trace.answers_not_in_key(exchanges, keyed)
+    assert [(f["turn"], f["detail"]) for f in found] == [
+        (
+            2,
+            '"How many blue mugs?": count: the key gives 12, and the reply gives 11; '
+            'stock.status: the key gives "in_stock", and the reply gives "sold_out"',
+        ),
+        (
+            3,
+            '"How many blue mugs?": stock.status: the key gives "in_stock", and the reply '
+            "gives no value",
+        ),
+    ]
+    rows = trace.answer_results(exchanges, keyed)
+    assert rows is not None
+    assert [(r["turn"], r["result"]) for r in rows] == [
+        (1, "match"),
+        (2, "mismatch"),
+        (3, "mismatch"),
+        (4, "match"),
+    ]
+    assert rows[2] == {
+        "turn": 3,
+        "question": "How many blue mugs?",
+        "fields": [
+            {
+                "field": "count",
+                "match": "number",
+                "tolerance": "0",
+                "answer": "12",
+                "value": "12",
+                "result": "match",
+            },
+            {
+                "field": "stock.status",
+                "match": "exact",
+                "tolerance": None,
+                "answer": '"in_stock"',
+                "value": None,
+                "result": "mismatch",
+            },
+        ],
+        "result": "mismatch",
+    }
+    assert "fields" not in rows[3] and rows[3]["value"] == '"none"'
+    # The adjudication reads only the turn, the question and the result of a row.
+    assert answer_key.mismatches_of({"answers": rows}) == {
+        2: "How many blue mugs?",
+        3: "How many blue mugs?",
+    }
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        ({"answer": 1, "fields": FIELDS}, "answer 1 has fields and also an answer"),
+        ({"match": "exact", "fields": FIELDS}, "answer 1 has fields and also an answer"),
+        ({"fields": []}, "answer 1: the fields must be a list of 1 or more objects"),
+        ({"fields": {"count": 1}}, "answer 1: the fields must be a list of 1 or more objects"),
+        ({"fields": ["count"]}, "answer 1 field 1 has no field, a dot path such as count"),
+        ({"fields": [{"answer": 1}]}, "answer 1 field 1 has no field"),
+        ({"fields": [{"field": "a..b", "answer": 1}]}, "answer 1 field 1 has no field"),
+        ({"fields": [FIELDS[0], FIELDS[0]]}, "answer 1 field 2 has the field of an earlier"),
+        ({"fields": [{"field": "count"}]}, "answer 1 field 1"),
+        (
+            {"fields": [{"field": "count", "answer": 1, "match": "near"}]},
+            "answer 1 field 1: the match must be exact or number",
+        ),
+        (
+            {"fields": [{"field": "status", "answer": 1, "match": "exact"}]},
+            "answer 1 field 1: the match exact needs a string answer",
+        ),
+    ],
+)
+def test_fields_that_are_not_valid_stop_the_start(answer: dict, error: str) -> None:
+    key = {"source": "s", "version": "1", "answers": [{"question": "Q?", **answer}]}
+    with pytest.raises(ValueError) as e:
+        answer_key.parse(json.dumps(key).encode(), "number", "0.5")
+    assert error in str(e.value)
