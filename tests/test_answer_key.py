@@ -336,6 +336,10 @@ def test_an_answer_can_have_its_own_rule() -> None:
         ({"answer": 1, "match": "number", "tolerance": "-1"}, "needs a tolerance string"),
         ({"answer": 1, "match": "exact"}, "the match exact needs a string answer"),
         ({"answer": "1", "match": "number", "tolerance": "0"}, "needs a number answer"),
+        ({"answer": 1, "scope": []}, "answer 1: the scope must be a list of 1 or more"),
+        ({"answer": 1, "scope": "faq/*"}, "answer 1: the scope must be a list of 1 or more"),
+        ({"answer": 1, "scope": [" "]}, "answer 1: the scope must be a list of 1 or more"),
+        ({"answer": 1, "scope": ["\ud800"]}, "answer 1: the scope must be a list of 1 or more"),
     ],
 )
 def test_a_rule_of_an_answer_that_is_not_valid_stops_the_start(answer: dict, error: str) -> None:

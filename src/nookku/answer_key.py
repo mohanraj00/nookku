@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from . import app_spec
-from .config import ConfigError, spec_bytes
+from .config import ConfigError, is_scope, spec_bytes
 from .record import loads, lone_surrogate
 
 SECTION = "answer key"
@@ -144,11 +144,18 @@ def _rule(a: dict[str, Any], n: int, match: str, tolerance: str | None) -> tuple
     return own, own_tolerance
 
 
+def in_scope(locator: str, scope: list[str]) -> bool:
+    """True if the locator is a locator of the scope, or starts with a prefix of the scope (a
+    string that ends with `*`, with no `*`)."""
+    return any(locator.startswith(s[:-1]) if s.endswith("*") else locator == s for s in scope)
+
+
 def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
     """The source, the version and the answers of a key file: a dict from each question to its
-    `answer`, its `match` and its `tolerance` (a Decimal, or None for exact). `match` and
-    `tolerance` are the rule of the app spec, for an answer with no rule of its own. Raise
-    ValueError with the reason if the file breaks the rule of SPEC.md 7.17."""
+    `answer`, its `match`, its `tolerance` (a Decimal, or None for exact) and its citation
+    `scope`, only if the answer has one. `match` and `tolerance` are the rule of the app spec,
+    for an answer with no rule of its own. Raise ValueError with the reason if the file breaks
+    the rule of SPEC.md 7.17."""
     try:
         key = json.loads(data.decode("utf-8"), parse_float=Decimal, parse_constant=_no_constant)
     except (UnicodeDecodeError, RecursionError) as e:
@@ -174,11 +181,16 @@ def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
             raise ValueError(f"answer {n}: the match exact needs a string answer")
         if rule == "number" and not _number(answer):
             raise ValueError(f"answer {n}: the match number needs a number answer")
+        scope = a.get("scope")
+        if "scope" in a and not (scope and is_scope(scope)):
+            raise ValueError(f"answer {n}: the scope must be a list of 1 or more locators")
         out[question] = {
             "answer": answer,
             "match": rule,
             "tolerance": None if limit is None else Decimal(limit),
         }
+        if scope is not None:
+            out[question]["scope"] = scope
     return {"source": key["source"], "version": key["version"], "answers": out}
 
 

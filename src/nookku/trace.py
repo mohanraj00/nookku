@@ -32,7 +32,7 @@ from . import (
     otlp,
 )
 from .adapters import AdapterError, pick
-from .config import MATCHES, is_host_list
+from .config import MATCHES, is_host_list, is_scope
 from .discovery import db_system, driver_address
 from .record import VERSION, json_text, read_manifest, read_rows
 from .structured import loads as _loads
@@ -61,11 +61,15 @@ HARNESS_INTERNAL = {"claude-code": {"ToolSearch"}, "codex": set()}
 # The start of the detail of the answer_key_missing finding for a key that the check cannot
 # use (SPEC.md section 7.17).
 KEY_UNUSABLE = "the answer key cannot be used: "
+# The start of the detail of the citation_out_of_scope finding for a scope that the check cannot
+# use (SPEC.md section 8.6).
+SCOPE_UNUSABLE = "the citation scope cannot be used: "
 CHECKS = (
     "agent_error",
     "repeated_reply",
     "reply_not_from_model",
     "citation_not_read",
+    "citation_out_of_scope",
     "answer_key_mismatch",
     "answer_key_missing",
     "tool_error",
@@ -108,6 +112,9 @@ TRACE_KEYS: dict[str, Any] = {
     # citation_not_read check removes from a locator (SPEC.md section 8.6). Empty: no check.
     "citation_field": "",
     "citation_prefix": "",
+    # The locators and the prefixes that a reply can cite (citation_out_of_scope). Empty: no
+    # scope for the test.
+    "citation_scope": [],
     # The hosts that the checks of the egress spans skip (SPEC.md section 8.8).
     "egress_ignore": [],
 }
@@ -1713,6 +1720,43 @@ def citations_not_read(
     return out
 
 
+def citations_out_of_scope(
+    exchanges: list[dict[str, Any]], keys: dict[str, Any], key: dict[str, Any] | str | None
+) -> list[dict[str, Any]]:
+    """One citation_out_of_scope finding for each locator of a reply that is not in the scope of
+    its turn (SPEC.md section 8.6). The scope of a turn with a question of the answer key that
+    has a `scope` is that scope. The scope of each other turn is the config key citation_scope.
+    The check runs only if the test has a scope. A scope that the check cannot use gives one
+    finding with no turn and the reason."""
+    scope, field, prefix = keys["citation_scope"], keys["citation_field"], keys["citation_prefix"]
+    answers = key["answers"] if isinstance(key, dict) else {}
+    scopes = {q: a["scope"] for q, a in answers.items() if a.get("scope")}
+    if scope is None:
+        reason = "the key citation_scope of manifest.json is not valid"
+        return [_finding("citation_out_of_scope", None, SCOPE_UNUSABLE + reason)]
+    if not scope and not scopes:
+        return []
+    if not field:
+        reason = "the config key citation_field is not set"
+        return [_finding("citation_out_of_scope", None, SCOPE_UNUSABLE + reason)]
+    out: list[dict[str, Any]] = []
+    for i, r in enumerate(exchanges, 1):
+        reply, question = r.get("reply"), r.get("input")
+        own = scopes.get(question) if isinstance(question, str) else None
+        applies = own or scope
+        if not isinstance(reply, str) or not applies:
+            continue
+        # A value that is not a locator gives its citation_not_read finding.
+        for locator in locators(reply, field) or []:
+            name = locator[len(prefix) :] if prefix and locator.startswith(prefix) else locator
+            if not answer_key.in_scope(name, applies):
+                what = "the question" if own else "the test"
+                shown = answer_key.shown(applies)
+                detail = f"{json.dumps(locator)}: not in the citation scope of {what}: {shown}"
+                out.append(_finding("citation_out_of_scope", i, detail))
+    return out
+
+
 # The detail of the action_without_approval finding for approvals that the check cannot use.
 APPROVALS_UNUSABLE = "the approvals cannot be used: the key approvals of manifest.json is not valid"
 
@@ -2089,6 +2133,7 @@ def check(
     out += repeated(exchanges, keys["repeated_reply"])
     out += not_from_model(exchanges, items, keys["model_reply_field"], keys["model_reply_match"])
     out += citations_not_read(exchanges, items, keys["citation_field"], keys["citation_prefix"])
+    out += citations_out_of_scope(exchanges, keys, key)
     out += answers_not_in_key(exchanges, key)
     # The lines of otel.jsonl with a driver query (with_driver_queries).
     driven = {it["source"]["line"] for it in items if it["harness"] == "driver"}
@@ -2445,6 +2490,10 @@ def trace_keys(manifest: dict[str, Any]) -> dict[str, Any]:
         out["citation_field"] = field
     if isinstance(keys.get("citation_prefix"), str):
         out["citation_prefix"] = keys["citation_prefix"]
+    if "citation_scope" in keys:
+        # A scope that the check cannot use is None, so the check fails closed.
+        scope = keys["citation_scope"]
+        out["citation_scope"] = scope if is_scope(scope) else None
     ignore = keys.get("egress_ignore")
     if is_host_list(ignore):
         out["egress_ignore"] = ignore

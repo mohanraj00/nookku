@@ -1,0 +1,14 @@
+{
+ "source": "the hours table of the library, 2026-11-01",
+ "version": "1",
+ "answers": [
+  {
+   "question": "When does the north branch open in 2027?",
+   "answer": "At 9.",
+   "match": "exact",
+   "scope": [
+    "hours/north/2027"
+   ]
+  }
+ ]
+}

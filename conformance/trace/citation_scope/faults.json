@@ -1,0 +1,12 @@
+{
+ "faults": [
+  {
+   "check": "citation_out_of_scope",
+   "turn": 2
+  },
+  {
+   "check": "citation_out_of_scope",
+   "turn": 3
+  }
+ ]
+}

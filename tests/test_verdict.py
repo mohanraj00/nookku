@@ -94,6 +94,17 @@ def test_a_manifest_key_that_is_not_valid_fails_the_verdict(tmp_path: Path, key:
     assert report["problems"] == ["The key verdict of manifest.json is not valid."]
 
 
+def test_a_scope_that_the_check_cannot_use_fails_the_verdict(tmp_path: Path) -> None:
+    detail = trace.SCOPE_UNUSABLE + "the config key citation_field is not set"
+    found = {"check": "citation_out_of_scope", "turn": None, "detail": detail}
+    counts = {**dict.fromkeys(trace.CHECKS, 0), "citation_out_of_scope": 1}
+    (tmp_path / "manifest.json").write_text(json.dumps({"test": "t"}))
+    (tmp_path / "findings.json").write_text(json.dumps({"counts": counts, "findings": [found]}))
+    report = verdict.build(tmp_path)
+    assert report["verdict"] == "fail"
+    assert report["problems"] == [detail]
+
+
 def test_a_class_with_a_limit_and_no_valid_count_fails(tmp_path: Path) -> None:
     limits = {"limits": {"agent_error": 0, "tool_error": 0}, "unread": []}
     (tmp_path / "manifest.json").write_text(json.dumps({"test": "t", "verdict": limits}))
@@ -412,7 +423,7 @@ def test_an_adjudication_changes_the_count_of_the_limit(
     assert seal.verify(folder)["intact"]
     found, why = verdict.checked(folder)
     assert why is None and found is not None and found["verdict"] == "pass"
-    assert found["classes"][4] == {
+    assert found["classes"][trace.CHECKS.index("answer_key_mismatch")] == {
         "check": "answer_key_mismatch",
         "count": 1,
         "most": 0,

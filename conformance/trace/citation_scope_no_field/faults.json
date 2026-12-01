@@ -1,0 +1,8 @@
+{
+ "faults": [
+  {
+   "check": "citation_out_of_scope",
+   "turn": null
+  }
+ ]
+}

@@ -197,6 +197,7 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
   "repeated_reply": 0,
   "reply_not_from_model": 0,
   "citation_not_read": 0,
+  "citation_out_of_scope": 0,
   "answer_key_mismatch": 0,
   "answer_key_missing": 0,
   "tool_error": 0,
@@ -231,7 +232,7 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
 }
 ```
 
-`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 33 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
+`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 34 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
 
 A finding is a fact, not yet an issue. For example, a tool error can be the correct result of a request for an order that does not exist. The findings do not change the exit code of the audit.
 
@@ -258,7 +259,7 @@ Each finding in `findings.json` has `check`, `turn` and `detail`. A finding abou
 
 ### Trace checks
 
-The trace has 33 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
+The trace has 34 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
 
 | Check | Finding |
 |---|---|
@@ -266,6 +267,7 @@ The trace has 33 trace checks ([trace.py](../../src/nookku/trace.py)). `findings
 | `repeated_reply` | 2 or more consecutive turns have the same reply bytes, for example a fixed fallback text. The finding names each turn of the run in `turns`. The config key [`repeated_reply`](../reference/config.md#test-keys) sets the count, and 0 turns the check off. |
 | `reply_not_from_model` | The reply of a turn does not contain the text of a model output of that turn, for example because the app replaced the model text with a fixed decline text. A turn with no model output gives no finding. The config keys [`model_reply_field`](../reference/config.md#test-keys) and `model_reply_match` set the text to compare and the match, and `model_reply_match` `off` turns the check off. |
 | `citation_not_read` | A reply cites a source locator that no tool result of its turn contains, for example a policy page that the agent did not read. The config key [`citation_field`](../reference/config.md#test-keys) names the locators in the JSON of the reply, and the check runs only if it is set. |
+| `citation_out_of_scope` | A reply cites a source locator that is not in the citation scope of its turn, for example the hours of a different branch. The config key [`citation_scope`](../reference/config.md#test-keys) gives the scope of the test, and an answer of the [answer key](../reference/app-spec.md#answer-key) can give the scope of its question. The check runs only if the test has a scope. A scope that the check cannot use gives 1 finding with the reason, and it fails the verdict. |
 | `answer_key_mismatch` | A reply value that does not match the answer of the [answer key](../reference/app-spec.md#answer-key) for its question. |
 | `answer_key_missing` | A question of the answer key that no turn asked, or a key that the check cannot use. |
 | `tool_error` | A tool call of the app's model has an error. |

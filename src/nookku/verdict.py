@@ -13,7 +13,7 @@ from typing import Any
 
 from nookku import answer_key, app_spec, issues, seal
 from nookku.record import RecordError, json_text, loads, read_manifest
-from nookku.trace import CHECKS, KEY_UNUSABLE, one_line
+from nookku.trace import CHECKS, KEY_UNUSABLE, SCOPE_UNUSABLE, one_line
 
 FILE = "verdict.json"
 FINDINGS = "findings.json"
@@ -119,10 +119,13 @@ def _counts(data: bytes | None) -> tuple[dict[str, int | None], str | None]:
     return {c: counts[c] if _is_count(counts.get(c)) else None for c in CHECKS}, None
 
 
-def _key_problems(data: bytes | None) -> list[str]:
-    """The reason of each answer_key_missing finding of the bytes of findings.json for a key
-    that the check cannot use (SPEC.md section 7.17). Such a finding fails the verdict with any
-    limits, so a test that declares a key cannot pass with no key."""
+def _key_problems(
+    data: bytes | None, check: str = "answer_key_missing", start: str = KEY_UNUSABLE
+) -> list[str]:
+    """The reason of each `check` finding of the bytes of findings.json for a key or a scope
+    that the check cannot use: its detail starts with `start` (SPEC.md sections 7.17 and 8.6).
+    Such a finding fails the verdict with any limits, so a test that declares a key or a scope
+    cannot pass with no check."""
     try:
         report = loads((data or b"").decode("utf-8"))
     except ValueError:
@@ -131,11 +134,7 @@ def _key_problems(data: bytes | None) -> list[str]:
     out: list[str] = []
     for f in found if isinstance(found, list) else []:
         detail = f.get("detail") if isinstance(f, dict) else None
-        if (
-            f.get("check") == "answer_key_missing"
-            and isinstance(detail, str)
-            and detail.startswith(KEY_UNUSABLE)
-        ):
+        if f.get("check") == check and isinstance(detail, str) and detail.startswith(start):
             out.append(one_line(detail))
     return out
 
@@ -237,6 +236,7 @@ def compute(
         problems.append(problem)
     if manifest.get("answer_key") is not None:
         problems += _key_problems(findings)
+    problems += _key_problems(findings, "citation_out_of_scope", SCOPE_UNUSABLE)
     counted = dict(counts)
     tally = None
     if adjudications is not None:

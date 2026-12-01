@@ -578,3 +578,63 @@ def test_the_codex_id_rule_keeps_to_the_session_of_the_event() -> None:
     assert trace._in_session(result, [command], other)
     assert not trace._in_session(event("exec", "call_B"), [command], other)
     assert trace._in_session(event("exec", "call_B"), [], other)
+
+
+# The citation scope (SPEC.md section 8.6, citation_out_of_scope).
+SCOPE_KEYS = {
+    **trace.TRACE_KEYS,
+    "citation_field": "sources",
+    "citation_prefix": "kb:",
+    "citation_scope": ["faq/return", "hours/*"],
+}
+
+
+def _scoped(*sources: object, question: str = "Q?") -> dict:
+    return {"input": question, "reply": json.dumps({"sources": list(sources)})}
+
+
+def test_a_locator_is_in_the_scope_if_it_is_a_locator_or_has_a_prefix_of_it() -> None:
+    turns = [_scoped("kb:faq/return", "hours/north", "kb:faq/return/2", "kb:hours", "kb:")]
+    found = trace.citations_out_of_scope(turns, SCOPE_KEYS, None)
+    shown = ': not in the citation scope of the test: ["faq/return", "hours/*"]'
+    assert [(f["turn"], f["detail"]) for f in found] == [
+        (1, f"{json.dumps(locator)}{shown}") for locator in ("kb:faq/return/2", "kb:hours", "kb:")
+    ]
+
+
+def test_the_scope_of_a_question_replaces_the_scope_of_the_test() -> None:
+    key = {"field": "", "answers": {"Q?": {"scope": ["hours/north/*"]}, "R?": {"scope": None}}}
+    turns = [_scoped("hours/south"), _scoped("hours/south", question="R?")]
+    found = trace.citations_out_of_scope(turns, SCOPE_KEYS, key)
+    assert [(f["turn"], f["detail"]) for f in found] == [
+        (1, '"hours/south": not in the citation scope of the question: ["hours/north/*"]')
+    ]
+    # With no scope of the test, only the turn of the question is checked.
+    found = trace.citations_out_of_scope(turns, {**SCOPE_KEYS, "citation_scope": []}, key)
+    assert [f["turn"] for f in found] == [1]
+
+
+def test_a_test_with_no_scope_or_a_value_that_is_not_a_locator_gives_no_finding() -> None:
+    turns = [_scoped("other"), {"input": "Q?", "reply": '{"sources": 7}'}, {"reply": None}]
+    assert trace.citations_out_of_scope(turns, {**SCOPE_KEYS, "citation_scope": []}, None) == []
+    assert [f["turn"] for f in trace.citations_out_of_scope(turns, SCOPE_KEYS, "bad")] == [1]
+
+
+@pytest.mark.parametrize(
+    ("keys", "reason"),
+    [
+        ({"citation_scope": None}, "the key citation_scope of manifest.json is not valid"),
+        ({"citation_field": ""}, "the config key citation_field is not set"),
+    ],
+)
+def test_a_scope_that_the_check_cannot_use_gives_one_finding(keys: dict, reason: str) -> None:
+    found = trace.citations_out_of_scope([_scoped("other")], {**SCOPE_KEYS, **keys}, None)
+    assert found == [
+        {"check": "citation_out_of_scope", "turn": None, "detail": trace.SCOPE_UNUSABLE + reason}
+    ]
+
+
+@pytest.mark.parametrize("value", ["hours/*", ["hours/*", " "], [1], {}])
+def test_the_manifest_scope_that_is_not_valid_cannot_be_used(value: object) -> None:
+    assert trace.trace_keys({"trace": {"citation_scope": value}})["citation_scope"] is None
+    assert trace.trace_keys({"trace": {}})["citation_scope"] == []
