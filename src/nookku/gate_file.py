@@ -105,9 +105,11 @@ def parse(data: bytes) -> list[dict[str, Any]]:
         name = test.get("name")
         if not isinstance(name, str) or not state.is_test_id(name):
             raise GateError(f"{where}: the name must have the form of a test id")
-        if name in names:
+        # The name is a folder name in inputs/, so a name that differs from an earlier name only
+        # in case is the same folder on a file system that ignores case.
+        if name.casefold() in names:
             raise GateError(f"{where}: the name {name} occurs in an earlier test")
-        names.add(name)
+        names.add(name.casefold())
         if "script" not in test:
             raise GateError(f"{where} has no script")
         row: dict[str, Any] = {"name": name, "entry": None, "limits": {}}

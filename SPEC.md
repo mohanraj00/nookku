@@ -1242,7 +1242,7 @@ Each test is an object with these keys. A key that is not in this table is refus
 
 | Key | Type | Meaning |
 |---|---|---|
-| `name` | string | The name of the test. It has the form of a test id (section 7) and is unique in the file. |
+| `name` | string | The name of the test. It has the form of a test id (section 7) and is unique in the file, also when case is ignored. |
 | `script` | string | The script file (section 7.10). |
 | `entry` | string | Optional. The name of an entry in `entries` (section 7.1). Without it, the test uses `entry`. |
 | `limits` | object | Optional. The most findings of a class: each key is a check of section 8.6, and each value is a whole number from 0 to 999999999. |
