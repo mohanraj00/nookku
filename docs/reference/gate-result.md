@@ -70,7 +70,7 @@ A controller that can run a command can use the exit code 0 of `nookku gate veri
 | Code | `nookku gate run` | `nookku gate verify` |
 |---|---|---|
 | 0 | The verified verdict is `pass`. | The result can be used, and its verdict is `pass`. |
-| 1 | The verdict is `fail`, or the result cannot be verified. | The result can be used, and its verdict is `fail`. |
+| 1 | The verdict is `fail`, or the result cannot be sealed or verified. | The result can be used, and its verdict is `fail`. |
 | 2 | An input is not valid. No test ran. | No gate folder is found, or the result cannot be used. |
 | 3 | The verdict is `inconclusive`. Run the gate again. | The result can be used, and its verdict is `inconclusive`. |
 

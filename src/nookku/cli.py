@@ -892,10 +892,7 @@ def _trace_command(
         return 2
     check = seal.verify(folder)
     rebuilt = ("trace.jsonl", "findings.json", performance.FILE, verdict.FILE)
-    sources = [x for k in ("changed", "missing", "added") for x in check[k] if x not in rebuilt]
-    # A rebuild changes only the trace files. It needs sources that agree with an intact seal.
-    broken = sources or check["copy"] in ("different", "missing") or not check["sealed"]
-    if (check["sealed"] or check["copy"] != "none") and broken:
+    if not seal.can_rebuild(check, rebuilt):
         print(f"nookku: the trace was not rebuilt. {seal.summary(check)}", file=sys.stderr)
         return 2
     names = list(rebuilt)
@@ -1505,6 +1502,11 @@ def _gate_command(args: argparse.Namespace) -> int:
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
             folder, lines = gate.run(root, path, args.subject)
+        except seal.WriteError as e:
+            print(f"nookku: {e}", file=sys.stderr)
+            if args.json:
+                say(str(e), {"error": str(e)})
+            return 1
         except (gate.GateError, bridge.BridgeError) as e:
             say(f"nookku: {e}", {"error": str(e)})
             return 2
@@ -1599,6 +1601,10 @@ def _test_command(args: argparse.Namespace) -> int:
     if args.command == "start":
         try:
             cur = bridge.start(root, args.tester_session)
+        except bridge.RefusalRecordError as e:
+            print(e.detail, file=sys.stderr)
+            print(json.dumps({"error": str(e)}) if args.json else f"nookku: {e.reason}")
+            return 1
         except bridge.BridgeError as e:
             print(json.dumps({"error": str(e)}) if args.json else f"nookku: {e}")
             return 1

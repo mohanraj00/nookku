@@ -1,0 +1,10 @@
+{
+ "test": "20261006-120000-se01",
+ "sealed": true,
+ "intact": false,
+ "copy": "same",
+ "error": "tap-link.jsonl is a symbolic link. Use a regular file or folder",
+ "changed": [],
+ "missing": [],
+ "added": []
+}
