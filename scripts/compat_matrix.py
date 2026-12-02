@@ -127,8 +127,9 @@ def matrix() -> list[dict[str, Any]]:
         # working tree gets that version, as the script gives it after the tag.
         version = re.search(r'^__version__ = "([^"]+)"', tree("src/nookku/__init__.py") or "", re.M)
         last = tags[-1][1:]
+        # The last released row ends at the last tag, so that no 2 rows give the same release.
+        rows[-1]["to"] = last
         if version and _key(version.group(1)) > _key(last):
-            rows[-1]["to"] = last
             rows.append({"from": version.group(1), "to": None, **now})
         else:
             rows.append({"from": UNRELEASED, "to": None, **now})
