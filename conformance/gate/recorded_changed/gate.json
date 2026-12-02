@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock",
+   "script": "scripts/stock.jsonl",
+   "replay": {
+    "base": "t-base",
+    "changed": 0,
+    "recorded": true
+   }
+  }
+ ]
+}

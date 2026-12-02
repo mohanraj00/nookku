@@ -9,7 +9,7 @@ nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
 ```
 
-`nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run)). Each test runs as `nookku run --script --verdict` does. The result folder is `.nookku/gates/<gate id>/`. The command then verifies the result as `nookku gate verify` does. Only a person runs `nookku gate run`: the [relay](../glossary.md#relay) denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md) shows the steps.
+`nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run)). Each test runs as `nookku run --script --verdict` does. A test with `"recorded": true` in its `replay` object runs as `nookku replay --recorded --verdict` does, with the recorded responses of its base test. The result folder is `.nookku/gates/<gate id>/`. The command then verifies the result as `nookku gate verify` does. Only a person runs `nookku gate run`: the [relay](../glossary.md#relay) denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md) shows the steps.
 
 `nookku gate verify` checks a gate result against its [seal](../glossary.md#seal) and the pinned files of its tests, and computes the result again. The relay lets the model run it, because it only reads.
 

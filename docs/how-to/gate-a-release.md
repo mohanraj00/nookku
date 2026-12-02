@@ -59,6 +59,21 @@ A replay check compares the replies of a new test with the replies of an older t
 - The check `changed_turns` fails if more turns changed than `changed`. The text names each changed turn, and `result.json` records the base test id, the new test id and the count.
 - To see the words that changed, run `nookku replay` with the same script and `--base`.
 
+## Run a test with the recorded responses of its base test
+
+A live test calls each backend and each model API of the app. A recorded test gets the responses that its base test recorded, so it calls no backend and no model provider ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Recorded tests"). Add `"recorded": true` to the replay check:
+
+```json
+{"name": "refund", "script": "scripts/refund.jsonl", "replay": {"base": "20261101-101500-3f2a", "changed": 0, "recorded": true}}
+```
+
+- The test runs as `nookku replay --recorded` does ([replay.md](../reference/commands/replay.md)). A changed reply gives the [finding](../reference/glossary.md#findings) `replay_changed`, and a request with no recorded response gives the finding `replay_miss`. The default limit of each class is 0, so each one fails the check `verdict`.
+- The base test must have an intact [seal](../reference/glossary.md#seal). Else the test does not run, and the check `missing_test` fails.
+- The run pins the manifest and the records of the base test before the first test starts. The check `recorded` fails if the new test did not use these records.
+- In `result.json`, the `replay` of a recorded test has `"recorded": true`, and the output line of the test has the text `recorded backends of <base>`. A test with no such key is a live test.
+- A gate file can have live tests and recorded tests. For example, make the base tests with one live gate run each week. Then run the recorded tests for each release. If a recorded test has a miss after an intended change of the app, run that test live to make a new base.
+- Nookku 1.0.0 and older refuse a gate file with the key `recorded` and run no test.
+
 ## Test a set of personas
 
 A persona set is a gate file with one test for each persona ([ADR 0002](../contributing/adr/0002-seeded-faults-personas-answer-keys-verifiers.md#decision-2-persona-sets-547-and-the-simulated-user-520)). The `name` of the test names the persona, and `persona` gives a persona file with the form of `nookku run --persona` ([cli.md](../reference/commands/run.md)):

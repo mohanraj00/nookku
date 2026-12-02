@@ -107,6 +107,15 @@ These changes are not breaking. A 1.x release can make them, and `v` stays 1:
 
 Thus a reader must ignore a field that it does not know, and must not compare `check` with a closed list.
 
+These additions came after 1.0.0. Each one is a change of the first list, so `v` stays 1:
+
+| Addition | Where | Meaning |
+|---|---|---|
+| `recorded` | An optional field of `replay` in an object of `tests`, with the value `true`. | The test ran with the recorded responses of its base test, and called no backend. A test with no such field is a live test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Recorded tests", [#758](https://github.com/mohanraj00/nookku/issues/758)). |
+| `recorded` | A new value of `check`, in `reasons` and in the checks of a test. | A recorded test did not use the pinned records of its base test. |
+
+A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.
+
 These changes are breaking. They need a new major version of Nookku and a new value of `v`:
 
 - a field of this contract that Nookku removes or renames, or a new type for it;
