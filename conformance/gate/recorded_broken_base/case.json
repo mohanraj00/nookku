@@ -1,0 +1,40 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {
+  "stock": "the test did not start: the seal of the base test t-base is not intact with a same copy (SPEC.md section 7.4), so the replay cannot trust its records"
+ },
+ "bases": {
+  "t-base": {
+   "messages": [
+    "Is the teapot set in stock?",
+    "And the blue mug?"
+   ],
+   "tap": [
+    "3 teapot sets left.",
+    "5 blue mugs left."
+   ],
+   "backend": [
+    {
+     "type": "call",
+     "backend": "stock",
+     "started": 10.0,
+     "method": "GET",
+     "path": "/stock",
+     "query": "sku=teapot-set",
+     "status": 200
+    },
+    {
+     "type": "call",
+     "backend": "stock",
+     "started": 20.0,
+     "method": "GET",
+     "path": "/stock",
+     "query": "sku=blue-mug",
+     "status": 200
+    }
+   ],
+   "change": "backend.jsonl"
+  }
+ },
+ "tests": {}
+}

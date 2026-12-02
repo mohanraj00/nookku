@@ -1,0 +1,72 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "bases": {
+  "t-base": {
+   "messages": [
+    "Is the teapot set in stock?",
+    "And the blue mug?"
+   ],
+   "tap": [
+    "3 teapot sets left.",
+    "5 blue mugs left."
+   ],
+   "backend": [
+    {
+     "type": "call",
+     "backend": "stock",
+     "started": 10.0,
+     "method": "GET",
+     "path": "/stock",
+     "query": "sku=teapot-set",
+     "status": 200
+    },
+    {
+     "type": "call",
+     "backend": "stock",
+     "started": 20.0,
+     "method": "GET",
+     "path": "/stock",
+     "query": "sku=blue-mug",
+     "status": 200
+    }
+   ]
+  }
+ },
+ "tests": {
+  "stock": {
+   "messages": [
+    "Is the teapot set in stock?",
+    "And the blue mug?"
+   ],
+   "replies": [
+    true,
+    true
+   ],
+   "tap": [
+    "3 teapot sets left.",
+    "5 blue mugs left."
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {
+    "replay_changed": 0,
+    "replay_miss": 0
+   },
+   "counts": {
+    "agent_error": 0,
+    "replay_changed": 0,
+    "replay_miss": 0
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   },
+   "recorded": "t-base"
+  }
+ }
+}
