@@ -650,11 +650,13 @@ The seal shows if a file of the test folder changed after the end of the test. I
 | `copy` | boolean | True if the bridge wrote the copy. |
 
 - The seal does not contain `report.md`, `bridge.log`, `seal.json` and `denied.jsonl`, because these files change after the end.
-- The seal accepts only regular files and folders in the test folder. This rule also applies to `app-state/` and to the files that change after the end. A symbolic link or a special file stops the seal. The seal does not follow symbolic links. It checks the type of each open file before it reads the bytes.
+- The seal accepts only regular files and folders in the test folder. This rule also applies to `app-state/` and to the files that change after the end. A symbolic link, a Windows reparse point or a special file stops the seal. The seal checks the type of each open file before it reads the bytes.
 - The seal contains the side files of the attachments in `tap.attachments/` and `relay.attachments/` (section 2.4).
 - The seal contains `notes.jsonl` (section 2.3), the notes of the tester. The page server writes no note after the end of the test begins, so a change to `notes.jsonl` after the end breaks the seal. The case is `changed_notes` in `conformance/seal/`.
 - The bridge also writes a copy, with the same fields and `copy: true`, to `~/.nookku/seals/<test-id>.json` (under `NOOKKU_HOME` if it is set). If it cannot write the copy, for example in a sandbox, `seal.json` has `copy: false`.
 - If no copy is in `~/.nookku/seals/` but a copy is in `~/.verbatim-relay/seals/` (under `VERBATIM_RELAY_HOME` if it is set), the copy of verbatim-relay 0.3.x and earlier is the copy.
+
+If `gate run`, `differential run` or a refused `start` cannot write the seal, the command prints the cause on stderr and exits with 1.
 
 `nookku verify [TEST] [--json]` compares the folder with the seal, and the seal with the copy. If `seal.json` does not exist, the copy is the seal. The result:
 
@@ -665,12 +667,14 @@ The seal shows if a file of the test folder changed after the end of the test. I
 | `missing` | The sealed files that do not exist. |
 | `added` | The files that are not in the seal and not in the list of files that change after the end. |
 | `copy` | `same` or `different`: a copy exists, and it has, or does not have, the same `v`, `test`, `sealed` and `files`. `verify` always compares an existing copy, also when `seal.json` has `copy: false`. `missing`: no copy exists, and `seal.json` has `copy: true` or does not exist. `none`: no copy exists, and `seal.json` has `copy: false`, or no seal exists. |
-| `error` | Present if the folder check stops, for example when it finds a symbolic link or a special file. The message gives the cause. The lists are empty when the check stops. |
+| `error` | Present if the tree is unsafe. Also present if the folder is missing and `verify` has a seal or a copy. The message gives the cause. The lists are empty when the check stops. |
 | `intact` | `sealed` is true, `error` is absent, the 3 lists are empty, and `copy` is `same` or `none`. |
+
+The Python function `seal.verify` raises other `OSError` exceptions from the folder check, for example if it cannot read a sealed file.
 
 `verify` exits with 0 if `intact` is true, and with 2 if it is false. `nookku transcript --trace` shows the result in its first line, or in its second line if a record is not valid (section 9.2).
 
-`nookku trace` refuses a symbolic link or a special file, also in a folder with no seal.
+`nookku verify` and `nookku trace` refuse symbolic links, Windows reparse points and special files, also in a folder with no seal.
 
 `nookku trace` rebuilds `trace.jsonl`, `findings.json`, `performance.json` and `verdict.json`. If a seal or a copy exists, it rebuilds them only if each other sealed file agrees with the seal, `seal.json` exists, and the copy is not `different` or `missing`. Then it writes the new SHA-256 of the 4 files to the seal and to the copy. A test of Nookku 0.5.3 or earlier has no `performance.json`, and a test of Nookku 0.5.6 or earlier has no `verdict.json`, so the rebuild adds them to the seal. If `nookku trace --gateway` writes `gateway.jsonl` (section 8.9), the rebuild also writes its SHA-256 to the seal and to the copy.
 
@@ -1278,7 +1282,7 @@ The result of each proof file names each failure with one of these reasons:
 5. It writes `run.json`, then `result.json`, and seals the gate folder (section 7.4). The copy of the seal is `~/.nookku/seals/<gate id>.json`.
 6. It verifies the result with the rule of "Verify" below, and prints the lines of each test, one line for each test, and the aggregate verdict.
 
-The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inconclusive`, and 1 if it is `fail` or the result cannot be verified.
+The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inconclusive`, and 1 if it is `fail` or the result cannot be sealed or verified.
 
 **`run.json`.** The ledger of the run:
 
@@ -1607,7 +1611,7 @@ The run does these steps:
 4. It writes the case set copy again from the bytes that it read. Then it writes `run.json` and `result.json`, and seals the folder (section 7.4). The copy of the seal is `~/.nookku/seals/<id>.json`.
 5. It verifies the result with the rule of "Verify" below, and prints the line of each subject, each mismatch, each problem and the verdict.
 
-The exit code is 0 if the verified verdict is `pass`, and 1 if the verdict is `fail` or the result cannot be verified.
+The exit code is 0 if the verified verdict is `pass`, and 1 if the verdict is `fail` or the result cannot be sealed or verified.
 
 **`run.json`.** The ledger of the run:
 

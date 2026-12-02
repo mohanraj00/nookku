@@ -1502,6 +1502,11 @@ def _gate_command(args: argparse.Namespace) -> int:
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
             folder, lines = gate.run(root, path, args.subject)
+        except seal.WriteError as e:
+            print(f"nookku: {e}", file=sys.stderr)
+            if args.json:
+                say(str(e), {"error": str(e)})
+            return 1
         except (gate.GateError, bridge.BridgeError) as e:
             say(f"nookku: {e}", {"error": str(e)})
             return 2
@@ -1596,6 +1601,10 @@ def _test_command(args: argparse.Namespace) -> int:
     if args.command == "start":
         try:
             cur = bridge.start(root, args.tester_session)
+        except bridge.RefusalRecordError as e:
+            print(e.detail, file=sys.stderr)
+            print(json.dumps({"error": str(e)}) if args.json else f"nookku: {e.reason}")
+            return 1
         except bridge.BridgeError as e:
             print(json.dumps({"error": str(e)}) if args.json else f"nookku: {e}")
             return 1

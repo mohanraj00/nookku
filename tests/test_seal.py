@@ -1,7 +1,9 @@
 import json
 import os
 import shutil
+import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,12 +12,20 @@ from nookku.cli import main
 
 CASES = sorted((Path(__file__).resolve().parent.parent / "conformance" / "seal").iterdir())
 TEST = "20261006-120000-se01"
+NEEDS_FIFO = pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="The platform has no FIFO")
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
-def test_conformance(case: Path) -> None:
+def test_conformance(
+    case: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     expect = json.loads((case / "expect_verify.json").read_text())
-    assert seal.verify(case / "test" / TEST, case / "home") == expect
+    shutil.copytree(case / "test", tmp_path / ".nookku" / "tests", symlinks=True)
+    monkeypatch.setenv("NOOKKU_HOME", str(case / "home"))
+    assert main(["verify", TEST, "--root", str(tmp_path), "--json"]) == (
+        0 if expect["intact"] else 2
+    )
+    assert json.loads(capsys.readouterr().out) == expect
 
 
 def folder(tmp_path: Path) -> Path:
@@ -87,6 +97,7 @@ def test_verify_refuses_a_retargeted_link_after_a_1_0_0_seal(
     assert f"{member.name} is a symbolic link" in capsys.readouterr().err
 
 
+@NEEDS_FIFO
 def test_the_seal_refuses_a_special_file(tmp_path: Path) -> None:
     f = folder(tmp_path)
     assert seal.write(f) is None
@@ -97,9 +108,64 @@ def test_the_seal_refuses_a_special_file(tmp_path: Path) -> None:
     assert not result["intact"] and "orders" in result["error"]
 
 
-def test_the_seal_checks_the_type_of_the_open_file(
+@pytest.mark.parametrize(
+    "member_type",
+    [
+        "regular",
+        "link",
+        pytest.param("fifo", marks=NEEDS_FIFO),
+    ],
+)
+def test_the_seal_scan_by_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, member_type: str
+) -> None:
+    monkeypatch.setattr(seal, "_FD_SCAN", False)
+    f = folder(tmp_path)
+    assert seal.write(f) is None
+    if member_type == "regular":
+        assert seal.verify(f)["intact"]
+        return
+    member = f / "sessions" / "orders"
+    if member_type == "link":
+        member.symlink_to("../tap.jsonl")
+        problem = "sessions/orders is a symbolic link"
+    else:
+        os.mkfifo(member)
+        problem = "sessions/orders is not a regular file or folder"
+    with pytest.raises(OSError, match=problem):
+        seal.write(f)
+    result = seal.verify(f)
+    assert not result["intact"] and result["error"].startswith(problem)
+    assert result["changed"] == result["missing"] == result["added"] == []
+
+
+def test_the_seal_scan_by_path_refuses_a_reparse_point(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(seal, "_FD_SCAN", False)
+    f = folder(tmp_path)
+    reparse = f / "sessions"
+    lstat = os.lstat
+
+    def lstat_with_reparse(path: Path):
+        if path == reparse:
+            return SimpleNamespace(
+                st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT
+            )
+        return lstat(path)
+
+    monkeypatch.setattr(os, "lstat", lstat_with_reparse)
+    assert seal.verify(f)["error"] == "sessions is a reparse point. Use a regular file or folder"
+
+
+@NEEDS_FIFO
+@pytest.mark.parametrize("fd_scan", [True, False])
+def test_the_seal_checks_the_type_of_the_open_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fd_scan: bool
+) -> None:
+    if fd_scan and not seal._FD_SCAN:
+        pytest.skip("No scan with file descriptors")
+    monkeypatch.setattr(seal, "_FD_SCAN", fd_scan)
     f = folder(tmp_path)
     member = f / "tap.jsonl"
     real_open = os.open

@@ -34,7 +34,7 @@ The flags of `run` and `verify`:
 | Command | Exit code | Meaning |
 |---|---|---|
 | `run` | 0 | The verified verdict is `pass`: each case matches. |
-| | 1 | The verdict is `fail`, or the result cannot be verified. |
+| | 1 | The verdict is `fail`, or the result cannot be sealed or verified. |
 | | 2 | An argument, the script, the tests folder or the egress answer is not valid. No test ran. |
 | `verify` | 0 | The result can be used, and its verdict is `pass`. |
 | | 1 | The result can be used, and its verdict is `fail`. |

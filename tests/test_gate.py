@@ -89,6 +89,31 @@ def test_a_gate_with_2_passing_tests_passes_and_names_the_subject(
     assert main(["gate", "verify", "--root", str(root)]) == 0
 
 
+def test_gate_run_reports_a_link_in_the_result_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path = _shop(tmp_path, TWO[:1])
+
+    def run_script(*args, **kwargs):
+        [folder] = gate.folder_of(root).iterdir()
+        (folder / "run-link.json").symlink_to(gate.RUN)
+        return 1, [], None
+
+    monkeypatch.setattr(gate.bridge, "run_script", run_script)
+    argv = ["gate", "run", str(path), "--subject", SUBJECT, "--root", str(root), "--json"]
+    assert main(argv) == 1
+    out, err = capsys.readouterr()
+    error = (
+        "Cannot seal the gate result. run-link.json is a symbolic link. "
+        "Use a regular file or folder"
+    )
+    assert err == f"nookku: {error}\n"
+    assert json.loads(out) == {"error": error}
+    [folder] = gate.folder_of(root).iterdir()
+    assert not (folder / seal.SEAL).exists()
+    assert not seal.copy_path(folder.name).exists()
+
+
 def test_a_test_that_changes_a_later_script_does_not_change_the_gate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
