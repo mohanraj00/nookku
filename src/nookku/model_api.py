@@ -18,7 +18,7 @@ from typing import Any
 from . import backend
 from .adapters import StreamError, sse_events
 from .config import is_http_url
-from .record import json_text
+from .record import json_text, loads
 
 FILE = "model_api.jsonl"
 # The API name: the variable of its SDK and the URL if the variable has no value.
@@ -55,7 +55,7 @@ def harness(headers: list[tuple[str, str]]) -> str | None:
 
 def _json(text: str) -> Any:
     try:
-        return json.loads(text)
+        return loads(text)
     except (ValueError, RecursionError):  # RecursionError: JSON that nests too deep
         return None
 

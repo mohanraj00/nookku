@@ -11,7 +11,6 @@ The reader uses no field that v2 removes or adds: `claimedRun`, `claimedUser`, `
 from __future__ import annotations
 
 import datetime
-import json
 import os
 import re
 import tempfile
@@ -23,7 +22,7 @@ from urllib.parse import urlsplit
 
 from .discovery import driver_address
 from .model_api import APIS
-from .record import RecordError
+from .record import RecordError, loads
 
 FILE = "egress.jsonl"
 # The versions of the span contract that this reader knows. A span with no `v` is version 1.
@@ -113,7 +112,7 @@ def parse(
             continue
         rows += 1
         try:
-            span = json.loads(raw)
+            span = loads(raw)
         except (ValueError, RecursionError):  # RecursionError: JSON that nests too deep
             span = None
         if not isinstance(span, dict):

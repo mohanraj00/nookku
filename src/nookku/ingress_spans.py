@@ -11,14 +11,13 @@ span of Koodam (contract v1, `docs/app-ingress-spans.md` in Koodam).
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .egress_spans import _number, _time
-from .record import RecordError
+from .record import RecordError, loads
 
 FILE = "ingress.jsonl"
 # The versions of the span format that this reader knows. A span with no `v` is version 1.
@@ -69,7 +68,7 @@ def parse(
             continue
         rows += 1
         try:
-            span = json.loads(raw)
+            span = loads(raw)
         except (ValueError, RecursionError):  # RecursionError: JSON that nests too deep
             span = None
         if not isinstance(span, dict):

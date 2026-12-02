@@ -7,13 +7,12 @@ model_api.jsonl and gateway.jsonl. A value that the records do not hold is `null
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from . import gateway, model_api
-from .record import json_text, read_manifest
+from .record import json_text, loads, read_manifest
 from .trace import _exchanges, _lines, _time, _turn, windows
 
 FILE = "performance.json"
@@ -313,7 +312,7 @@ def _valid(row: Any, n: int, unknown: Any) -> bool:
 def read(folder: Path, count: int) -> tuple[dict[str, Any] | None, str | None]:
     """The data of performance.json for a test of `count` turns, or None and the problem."""
     try:
-        data = json.loads((folder / FILE).read_text(encoding="utf-8"))
+        data = loads((folder / FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None, f"the test folder has no {FILE}"
     except (OSError, ValueError, RecursionError) as e:  # RecursionError: JSON that nests too deep

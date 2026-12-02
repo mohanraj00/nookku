@@ -95,15 +95,43 @@ def json_text(value: Any, indent: int | None = None) -> str:
     return json.dumps(_escaped(value), indent=indent, ensure_ascii=False)
 
 
+# The deepest JSON that loads reads. Python 3.12 and 3.13 refuse JSON from about this depth.
+# Python 3.10 and 3.11 refuse it from about 1,000 levels. Python 3.14 checks the C stack and
+# reads JSON of more than 100,000 levels. Thus the limit gives the same result on 3.12 to 3.14.
+MAX_DEPTH = 10_000
+
+
+def _too_deep(value: Any) -> bool:
+    """True if the value has a list or an object at a depth above MAX_DEPTH. The check uses no
+    recursion, so it works for each depth."""
+    stack = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            return True
+        children = item.values() if isinstance(item, dict) else item
+        stack.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
+    return False
+
+
 def loads(text: str | bytes, **kwargs: Any) -> Any:
     """json.loads, but JSON that nests too deep raises json.JSONDecodeError, a ValueError, not
-    RecursionError. Each reader of a test folder or of a harness session file uses it. Thus such
-    a file gives the error of a file that is not JSON, not a traceback (#471)."""
+    RecursionError. JSON that nests deeper than MAX_DEPTH also nests too deep. Each reader of a
+    test folder or of a harness session file uses it. Thus such a file gives the error of a file
+    that is not JSON, not a traceback (#471)."""
+    doc = text if isinstance(text, str) else ""
     try:
-        return json.loads(text, **kwargs)
+        value = json.loads(text, **kwargs)
     except RecursionError:
-        doc = text if isinstance(text, str) else ""
         raise json.JSONDecodeError("the JSON nests too deep", doc, 0) from None
+    # A text with MAX_DEPTH brackets or fewer cannot nest too deep, so most texts skip the walk.
+    if isinstance(text, str):
+        opens = text.count("[") + text.count("{")
+    else:
+        opens = text.count(b"[") + text.count(b"{")
+    if opens > MAX_DEPTH and isinstance(value, (dict, list)) and _too_deep(value):
+        raise json.JSONDecodeError("the JSON nests too deep", doc, 0)
+    return value
 
 
 def read_manifest(folder: Path) -> dict[str, Any]:

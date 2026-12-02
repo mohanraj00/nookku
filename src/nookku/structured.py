@@ -3,9 +3,10 @@ can hold a JSON object in a code fence."""
 
 from __future__ import annotations
 
-import json
 from decimal import Decimal
 from typing import Any
+
+from .record import loads as _loads
 
 
 class Exact(float):
@@ -24,7 +25,7 @@ class Exact(float):
 def loads(text: str) -> Any:
     """The JSON value of a text of a record, with an Exact for each number with a point or an
     exponent."""
-    return json.loads(text, parse_float=Exact)
+    return _loads(text, parse_float=Exact)
 
 
 def structured(text: str, exact: bool = False) -> Any:
@@ -37,7 +38,7 @@ def structured(text: str, exact: bool = False) -> Any:
         parts.append(text[text.index("{") : text.rindex("}") + 1] if "}" in text else "")
     for part in parts:
         try:
-            return json.loads(part, parse_float=Decimal) if exact else json.loads(part)
+            return _loads(part, parse_float=Decimal) if exact else _loads(part)
         except (ValueError, RecursionError, ArithmeticError):
             continue
     return None

@@ -848,7 +848,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._refuse(413, "the message is too large")
             return _REFUSED
         try:
-            return json.loads(self.rfile.read(size))
+            return loads(self.rfile.read(size))
         except (ValueError, RecursionError):
             self._refuse(400, "the body is not JSON")
             return _REFUSED
