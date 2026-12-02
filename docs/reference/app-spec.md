@@ -141,6 +141,12 @@ An answer can have its own rule. Give it `match`, and for `number` a `tolerance`
 {"question": "How many teapots?", "answer": 4, "match": "number", "tolerance": "0"}
 ```
 
+An answer can also have `scope`, the source locators that a reply to its question can cite. A string that ends with `*` is a prefix. In a turn that asks the question, the `citation_out_of_scope` check uses this scope in place of the config key [`citation_scope`](config.md#test-keys):
+
+```json
+{"question": "When does the north branch open in 2027?", "answer": "At 9.", "match": "exact", "scope": ["hours/north/2027"]}
+```
+
 - A turn is checked if its message is a question of the key, byte for byte.
 - `findings.json` records each checked turn in `answers`, a match and a mismatch.
 - A mismatch does not say which side is wrong. Record your decision with [`nookku adjudicate`](commands/adjudicate.md): `agent_wrong`, `key_wrong` or `both_acceptable`. A mismatch with `key_wrong` or `both_acceptable` does not count against the limit of `answer_key_mismatch`. An open mismatch counts.
