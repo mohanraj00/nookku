@@ -36,7 +36,13 @@ The checks:
 The script writes proofs/setup/results.json with the versions, each answer and each new file. A
 model text that shares 8 words in a row with an instruction file stays out of the repo.
 
-usage: python scripts/proof_setup.py
+With the example `toy-shop-ts`, the app is the TypeScript toy shop (examples/toy-shop-ts/, #727),
+with no entry.mts, no APP_SPEC.md and no README.md. The proof installs the pinned npm packages
+(AGENT_SDK_TS) in a temporary folder and links it as node_modules of the project, as
+proof_telemetry.py does. The setup gets the Node helper with `nookku setup --node-helper`, which
+the session can also run with no question. The results go to proofs/setup/toy-shop-ts/.
+
+usage: python scripts/proof_setup.py [toy-shop-full|toy-shop-ts]
 """
 
 from __future__ import annotations
@@ -50,17 +56,20 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOP = ROOT / "examples" / "toy-shop-full"
+TS = ROOT / "examples" / "toy-shop-ts"
 sys.path[:0] = [str(ROOT / "src"), str(SHOP)]
 
 import stock  # noqa: E402
 import toy_model  # noqa: E402
 from proof_common import (  # noqa: E402
+    AGENT_SDK_TS,
     NO_MODS,
     NO_TITLE,
     claude_events,
@@ -70,12 +79,17 @@ from proof_common import (  # noqa: E402
     private,
 )
 
-from nookku import __version__, config, discovery  # noqa: E402
+from nookku import __version__, config, discovery, node_helper  # noqa: E402
 from nookku.record import loads  # noqa: E402
 
 OUT = ROOT / "proofs" / "setup" / "results.json"
 GUIDE = ROOT / "src" / "nookku" / "setup.md"
-LEFT_OUT = ("entry.py", "APP_SPEC.md", "README.md")
+# The files of each example that the copy leaves out: the entry, the app spec and the README.
+LEFT_OUT = {
+    SHOP.name: ("entry.py", "APP_SPEC.md", "README.md"),
+    TS.name: ("entry.mts", "APP_SPEC.md", "README.md"),
+}
+HELPER = f"{node_helper.FOLDER}/{node_helper.NAME}"
 # The prompt of docs/how-to/test-your-app.md, after the output of `!nookku setup`.
 ASK = "Follow the nookku setup guide, and connect a test to this app."
 ANSWERS = (
@@ -85,7 +99,7 @@ ANSWERS = (
 YES = "Yes, go ahead."
 TOOLS = [
     "--tools=Read,Grep,Glob,Write,Edit,Bash",
-    "--allowedTools=Read,Grep,Glob,Write,Edit,Bash(nookku check)",
+    "--allowedTools=Read,Grep,Glob,Write,Edit,Bash(nookku check),Bash(nookku setup --node-helper)",
     "--permission-mode=acceptEdits",
 ]
 WRITERS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -105,7 +119,8 @@ def files(root: Path) -> dict[str, str]:
     """The SHA-256 of each file of the project, by its path."""
     out = {}
     for path in sorted(root.rglob("*")):
-        if path.is_file() and "__pycache__" not in path.parts:
+        skip = {"__pycache__", "node_modules"} & set(path.relative_to(root).parts)
+        if path.is_file() and not path.is_symlink() and not skip:
             out[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     return out
 
@@ -154,12 +169,54 @@ def headings(text: str) -> list[str]:
     return re.findall(r"^## (.+?)\s*$", text, re.MULTILINE)
 
 
-def main() -> int:
-    work = Path(tempfile.mkdtemp(prefix="nookku-setup-")).resolve()
+def example_of(argv: list[str]) -> str:
+    """The example of the command line: toy-shop-full (the default) or toy-shop-ts."""
+    if len(argv) > 1 or (argv and argv[0] not in LEFT_OUT):
+        sys.exit(f"usage: proof_setup.py [{'|'.join(LEFT_OUT)}]")
+    return argv[0] if argv else SHOP.name
+
+
+def npm_install(packages: Path) -> None:
+    """Install the pinned npm packages of the TypeScript app in `packages`."""
+    npm = ["npm", "install", "--no-audit", "--no-fund", "--no-package-lock", "--prefix"]
+    subprocess.run([*npm, str(packages), *AGENT_SDK_TS], check=True, capture_output=True)
+
+
+def prepare(example: str, work: Path, install: Callable[[Path], None] = npm_install) -> Path:
+    """Copy the example to `work`/toy-shop with no entry, no app spec and no README, and its
+    state files to `work`. For the TypeScript app, install the npm packages in `work`/npm and link
+    them as node_modules of the copy. Return the copy."""
+    source = TS if example == TS.name else SHOP
     shop = work / "toy-shop"
-    shutil.copytree(SHOP, shop, ignore=shutil.ignore_patterns("__pycache__", *LEFT_OUT))
+    shutil.copytree(source, shop, ignore=shutil.ignore_patterns("__pycache__", *LEFT_OUT[example]))
     for name in ("state.json", "stock.json"):
-        shutil.copy(SHOP / name, work / name)
+        shutil.copy(source / name, work / name)
+    if source == TS:
+        packages = work / "npm"
+        packages.mkdir()
+        install(packages)
+        (shop / "node_modules").symlink_to(packages / "node_modules", target_is_directory=True)
+    return shop
+
+
+def kept_file(path: str, text: str) -> str:
+    """The text of a new file for the results. The helper of the package is only named."""
+    if path == HELPER and text.encode("utf-8") == node_helper.body():
+        return f"[the bytes of src/nookku/helpers/{node_helper.NAME}]"
+    return text
+
+
+def main() -> int:
+    example = example_of(sys.argv[1:])
+    node = ""
+    if example == TS.name:
+        node = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip()
+    work = Path(tempfile.mkdtemp(prefix="nookku-setup-")).resolve()
+    try:
+        shop = prepare(example, work)
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
     services = [stock.StockService(0, work / "stock.json"), toy_model.ToyModel(0)]
     for server in services:
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -234,7 +291,7 @@ def main() -> int:
         end = files(shop)
         # The files of the setup. The test folder of the check holds records and logs.
         made = {
-            p: (shop / p).read_text(encoding="utf-8")
+            p: kept_file(p, (shop / p).read_text(encoding="utf-8"))
             for p in changes(start, end)["new"]
             if not p.startswith(".nookku/tests/") and p != ".nookku/discovery.json"
         }
@@ -293,7 +350,9 @@ def main() -> int:
             "nookku": __version__,
             "claude_code": version.strip(),
             "model": sorted(models),
-            "left_out": list(LEFT_OUT),
+            "example": example,
+            **({"agent sdk": " ".join(AGENT_SDK_TS), "node": node} if example == TS.name else {}),
+            "left_out": list(LEFT_OUT[example]),
             "checks": checks,
             "s2_missing": missing,
             "pass": all(checks.values()),
@@ -306,10 +365,11 @@ def main() -> int:
     )
     for path in (str(work), str(work).removeprefix("/private")):
         raw = raw.replace(path, "...")
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(raw.replace(str(Path.home()), "~") + "\n", encoding="utf-8")
+    out = OUT if example == SHOP.name else OUT.parent / example / OUT.name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(raw.replace(str(Path.home()), "~") + "\n", encoding="utf-8")
     print(json.dumps(checks))
-    print(("PASS" if all(checks.values()) else "FAIL") + f" {OUT}")
+    print(("PASS" if all(checks.values()) else "FAIL") + f" {out}")
     return 0 if all(checks.values()) else 1
 
 

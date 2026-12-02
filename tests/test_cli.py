@@ -318,6 +318,55 @@ def test_setup_prints_the_guide(capsys: pytest.CaptureFixture[str]) -> None:
     assert "nookku check" in out
 
 
+HELPER = Path(__file__).resolve().parent.parent / "src" / "nookku" / "helpers" / "contract.mjs"
+
+
+def test_setup_writes_the_node_helper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A harness model with only the tools of the setup proof gets the helper (#727).
+    monkeypatch.chdir(tmp_path)
+    assert main(["setup", "--node-helper"]) == 0
+    assert capsys.readouterr().out == "wrote .nookku/contract.mjs\n"
+    assert (tmp_path / ".nookku" / "contract.mjs").read_bytes() == HELPER.read_bytes()
+    # An old helper gets the bytes of the package, and no temporary file stays.
+    (tmp_path / ".nookku" / "contract.mjs").write_text("old")
+    assert main(["setup", "--node-helper"]) == 0
+    assert (tmp_path / ".nookku" / "contract.mjs").read_bytes() == HELPER.read_bytes()
+    assert sorted(p.name for p in (tmp_path / ".nookku").iterdir()) == ["contract.mjs"]
+
+
+def test_the_node_helper_refuses_a_link_at_the_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    other = tmp_path / "other.mjs"
+    other.write_text("keep")
+    (tmp_path / ".nookku").mkdir()
+    (tmp_path / ".nookku" / "contract.mjs").symlink_to(other)
+    assert main(["setup", "--node-helper"]) == 1
+    assert other.read_text() == "keep"
+
+
+@pytest.mark.parametrize("kind", ["linked folder", "folder at the name"])
+def test_the_node_helper_refuses_an_odd_target(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    if kind == "linked folder":
+        (tmp_path / "elsewhere").mkdir()
+        (tmp_path / ".nookku").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    else:
+        (tmp_path / ".nookku" / "contract.mjs").mkdir(parents=True)
+    assert main(["setup", "--node-helper"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("nookku: ")
+    assert not (tmp_path / "elsewhere" / "contract.mjs").exists()
+
+
 @pytest.mark.parametrize(
     "argv",
     [
