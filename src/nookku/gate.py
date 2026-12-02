@@ -27,6 +27,7 @@ from nookku.gate_file import GateError as GateError
 from nookku.gate_file import is_number, no_duplicates, read_top
 from nookku.gate_file import parse as parse
 from nookku.gate_file import parse_proofs as parse_proofs
+from nookku.gate_file import parse_totals as parse_totals
 from nookku.record import RecordError, json_text, loads
 
 GATES = "gates"
@@ -453,10 +454,13 @@ def _test_checks(
     inputs: dict[str, bytes],
     proof: dict[str, Any] | None,
     record: dict[str, Any],
+    counted: dict[str, int | None],
 ) -> list[dict[str, Any]]:
     """The checks of one declared test. The first check that cannot use its records stops the
     list, so that no later check reads bytes that the seal does not cover. `record` gets the
-    changed turns of a replay check."""
+    changed turns of a replay check. `counted` gets the count of each class that the verdict of
+    the test uses, only if each check before `verdict` passed and verdict.json is the verdict
+    that the check computes again."""
     name = declared["name"]
     if row is None or row.get("name") != name:
         return [_check("missing_test", False, "The ledger has no row for the test.")]
@@ -506,6 +510,10 @@ def _test_checks(
         text = f"{verdict.FILE} is not the verdict of {verdict.MANIFEST} and {verdict.FINDINGS}."
         checks.append(_check("verdict", False, text))
     else:
+        # A failed check before `verdict` gives no count: the findings can then be those of
+        # another script or another entry (SPEC.md section 7.15, #780).
+        if all(c["verdict"] == PASS for c in checks):
+            counted.update(_counted(report))
         checks.append(_check("verdict", report["verdict"] == PASS, verdict.summary(report)))
     counts = {c["check"]: c["count"] for c in report["classes"]}
     over = [
@@ -544,6 +552,67 @@ def _test_checks(
     if declared["replay"] is not None:
         checks += _replay_checks(declared["replay"], row, proof, data, record, manifest)
     return checks
+
+
+def _counted(report: dict[str, Any]) -> dict[str, int | None]:
+    """The count of each class that a verdict uses for its limits (SPEC.md section 7.14). With
+    adjudications, the class answer_key_mismatch uses the count after them (section 7.17)."""
+    counts: dict[str, int | None] = {c["check"]: c["count"] for c in report["classes"]}
+    tally = report.get("adjudications")
+    if isinstance(tally, dict):
+        counts[verdict.MISMATCH] = tally.get("counted")
+    return counts
+
+
+def _scope(total: dict[str, Any]) -> str:
+    return "all tests" if total["group"] is None else f"the group {total['group']}"
+
+
+def _total_results(
+    declared: list[dict[str, Any]],
+    tests: list[dict[str, Any]],
+    counted: dict[str, dict[str, int | None]],
+    problems: list[str],
+) -> list[dict[str, Any]]:
+    """The result of each declared total limit (SPEC.md section 7.15, #757). The count of a
+    total is the sum of the counts that the verdicts of its tests use. A test with the verdict
+    `inconclusive`, or with no count, makes the total not provable: its count is None. A total
+    above its limit adds a problem. So does a total that is not provable for a test with the
+    verdict `pass`, so that the gate never passes with a total that it did not show."""
+    verdicts = {t["name"]: t["verdict"] for t in tests}
+    out = []
+    for total in declared:
+        check = total["check"]
+        counts = {
+            name: None if verdicts[name] == INCONCLUSIVE else counted.get(name, {}).get(check)
+            for name in total["tests"]
+        }
+        unproved = [name for name, count in counts.items() if count is None]
+        result: dict[str, Any] = {
+            "check": check,
+            "group": total["group"],
+            "most": total["most"],
+            "tests": len(total["tests"]),
+            "count": None,
+            "verdict": None,
+            "unproved": unproved,
+            "text": None,
+        }
+        where = f"The total of {check} in {_scope(total)}"
+        if unproved:
+            names = ", ".join(unproved)
+            result["text"] = f"{where} is not provable. These tests give no count: {names}."
+            if any(verdicts[name] == PASS for name in unproved):
+                problems.append(result["text"])
+        else:
+            count = sum(c for c in counts.values() if c is not None)
+            result["count"] = count
+            result["verdict"] = PASS if count <= total["most"] else FAIL
+            if count > total["most"]:
+                result["text"] = f"{where} is {count}, the limit is {total['most']}."
+                problems.append(result["text"])
+        out.append(result)
+    return out
 
 
 def _late_messages(snapshot: bytes | None, findings: bytes | None) -> list[int] | None:
@@ -671,11 +740,13 @@ def compute(
     if len(ids) != len(set(ids)):
         problems.append("run.json names one test for 2 declared tests.")
     tests = []
+    counted: dict[str, dict[str, int | None]] = {}
     for n, test in enumerate(declared):
         row = rows[n] if n < len(rows) and isinstance(rows[n], dict) else None
         proof = evidence.get(row["test"]) if row and isinstance(row.get("test"), str) else None
         record: dict[str, Any] = {"changed": None, "turns": None}
-        checks = _test_checks(test, row, inputs.get(test["name"], {}), proof, record)
+        used = counted.setdefault(test["name"], {})
+        checks = _test_checks(test, row, inputs.get(test["name"], {}), proof, record, used)
         ok = all(c["verdict"] == PASS for c in checks)
         out: dict[str, Any] = {
             "name": test["name"],
@@ -707,6 +778,7 @@ def compute(
     ]
     checked = _proof_results(parse_proofs(data), ledger, proofs or {}, problems)
     reasons += [{"proof": p["path"], "check": f["reason"]} for p in checked for f in p["failures"]]
+    totals = _total_results(parse_totals(data), tests, counted, problems)
     passed = not problems and not reasons
     waiting = outside_failures.waiting(tests)
     result = {
@@ -726,6 +798,9 @@ def compute(
     # gate file with no proof files is the same as before #572, and an older folder verifies.
     if "proofs" in read_top(data):
         result["proofs"] = checked
+    # Only a gate file with the key "totals" gets the key in the result (#757).
+    if "totals" in read_top(data):
+        result["totals"] = totals
     return result
 
 
@@ -919,6 +994,11 @@ def summary(report: dict[str, Any]) -> list[str]:
     for proof in report.get("proofs", []):
         text = "; ".join(f"{f['reason']}: {f['text']}" for f in proof["failures"])
         lines.append(f"Proof file {proof['path']}: {proof['verdict']}. {text}")
+    for total in report.get("totals", []):
+        got = "not provable" if total["count"] is None else f"{total['count']}, {total['verdict']}"
+        lines.append(
+            f"Total {total['check']} in {_scope(total)}: {got}. The limit is {total['most']}."
+        )
     lines += [f"Problem: {p}" for p in report["problems"]]
     lines += outside_failures.summary(report)
     lines.append(f"Gate verdict: {report['verdict']}. Subject: {report['subject']}")

@@ -412,6 +412,11 @@ def test_2_projects_in_the_same_second_get_different_gate_ids(
     assert all(name.startswith(gate.PREFIX) for name in names)
 
 
+# A gate file with 1 test and one more top key, for the total limits and the groups (#757).
+TOTALS = b'{"v": 1, "tests": [{"name": "a", "script": "s"}], %s}'
+SAME = b'{"check": "agent_error", "most": 0}'
+
+
 @pytest.mark.parametrize(
     "data, error",
     [
@@ -429,6 +434,18 @@ def test_2_projects_in_the_same_second_get_different_gate_ids(
         (ONE % b'{"name": "a", "script": "s", "limits": {"agent_error": -1}}', "whole"),
         (b"\xff", "not UTF-8"),
         (b'{"v": 1, "tests": [], "more": 1}', 'optional "proofs"'),
+        (TOTALS % b'"totals": {}', "a list of 0 to 200 total limits"),
+        (TOTALS % b'"totals": [{"check": "agent_error"}]', '"check" and "most"'),
+        (TOTALS % b'"totals": [{"check": "agent_error", "most": 0, "rate": 1}]', '"group"'),
+        (TOTALS % b'"totals": [{"check": "tone", "most": 0}]', "not a check of the trace"),
+        (TOTALS % b'"totals": [{"check": "agent_error", "most": 0.5}]', "most is not a whole"),
+        (TOTALS % b'"totals": [{"check": "agent_error", "most": 0, "group": "g"}]', "of a group"),
+        (TOTALS % (b'"totals": [' + SAME + b", " + SAME + b"]"), "an earlier total limit"),
+        (TOTALS % b'"groups": []', "an object with 0 to 200 groups"),
+        (TOTALS % b'"groups": {"a/b": ["a"]}', "form of a test id"),
+        (TOTALS % b'"groups": {"g": []}', "1 or more test names"),
+        (TOTALS % b'"groups": {"g": ["b"]}', "not the name of a test"),
+        (TOTALS % b'"groups": {"g": ["a", "a"]}', "names one test 2 times"),
         (PROOF % b'{"path": "a"}', '"max_age"'),
         (PROOF % b'{"path": "/a", "max_age": 1}', "relative"),
         (PROOF % b'{"path": "a", "max_age": 0}', "from 1"),
@@ -504,10 +521,15 @@ def _case_test(folder: Path, given: dict) -> bytes:
         manifest["replay"] = {"base": given["recorded"], "files": files, "ignore": {}}
     (folder / "manifest.json").write_text(json.dumps(manifest))
     findings = {"counts": given["counts"]}
-    for key in ("second_messages", "outside_failures"):
+    for key in ("second_messages", "outside_failures", "answers"):
         if key in given:
             findings[key] = given[key]
     (folder / "findings.json").write_text(json.dumps(findings))
+    if "adjudications" in given:
+        # The rows of `nookku adjudicate` (SPEC.md section 7.17). The verdict then has the key
+        # `adjudications`, and the seal covers the file.
+        text = "".join(json.dumps(row) + "\n" for row in given["adjudications"])
+        (folder / "adjudications.jsonl").write_text(text)
     verdict.build(folder)
     (folder / "audit.json").write_text(json.dumps(given["audit"]))
     _records(folder, given["messages"], given["replies"], given.get("tap"))
@@ -1253,3 +1275,132 @@ def test_a_gate_limit_counts_the_replies_with_no_locator(
     assert limits["text"] == f"citation_missing: {len(PRICE)}, the limit is 0."
     assert gate.verify(_folder(root, out))[1] is None
     assert main(["gate", "verify", "--root", str(root)]) == 1
+
+
+def _totals(path: Path, tests: list[dict], totals: list[dict], groups: dict | None = None) -> None:
+    data: dict = {"v": 1, "tests": tests, "totals": totals}
+    if groups is not None:
+        data["groups"] = groups
+    path.write_text(json.dumps(data))
+
+
+def test_a_total_limit_of_a_gate_run_passes_and_verifies(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path = _shop(tmp_path, TWO)
+    groups = {"policy": ["refund"], "both": ["price", "refund"]}
+    totals = [
+        {"check": "agent_error", "most": 0},
+        {"check": "repeated_reply", "most": 0, "group": "policy"},
+        {"check": "repeated_reply", "most": 3, "group": "both"},
+    ]
+    _totals(path, TWO, totals, groups)
+    code, out = _run(root, path, capsys)
+    assert code == 0, out
+    found = out["result"]["totals"]
+    assert [(t["check"], t["group"], t["tests"], t["count"], t["verdict"]) for t in found] == [
+        ("agent_error", None, 2, 0, "pass"),
+        ("repeated_reply", "policy", 1, 0, "pass"),
+        ("repeated_reply", "both", 2, 0, "pass"),
+    ]
+    assert main(["gate", "verify", "--root", str(root)]) == 0
+    assert "Total repeated_reply in the group policy: 0, pass. The limit is 0." in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_total_above_its_limit_fails_a_gate_whose_tests_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The toy shop gives its fallback reply 2 times in each test: 1 repeated reply for each.
+    root, path = _shop(tmp_path, TWO)
+    text = "".join(json.dumps({"said": m}) + "\n" for m in ["Hello", "Hello again"])
+    for name in ("refund", "price"):
+        (root / "gates" / "scripts" / f"{name}.jsonl").write_text(text)
+    _totals(path, TWO, [{"check": "repeated_reply", "most": 1}])
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    result = out["result"]
+    assert [t["verdict"] for t in result["tests"]] == ["pass", "pass"]
+    assert result["reasons"] == []
+    text = "The total of repeated_reply in all tests is 2, the limit is 1."
+    assert result["problems"] == [text]
+    assert result["totals"][0]["text"] == text and result["totals"][0]["verdict"] == "fail"
+    assert gate.verify(_folder(root, out))[1] is None
+    assert main(["gate", "verify", "--root", str(root)]) == 1
+
+
+def test_a_test_that_did_not_run_makes_its_total_not_provable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tests = [*TWO, {"name": "returns", "script": "scripts/returns.jsonl"}]
+    root, path = _shop(tmp_path, tests)
+    _totals(path, tests, [{"check": "agent_error", "most": 5}])
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    total = out["result"]["totals"][0]
+    assert total["count"] is None and total["verdict"] is None
+    assert total["unproved"] == ["returns"]
+    # The test that did not run is the reason. The total adds no problem.
+    assert out["result"]["reasons"] == [{"test": "returns", "check": "missing_test"}]
+    assert out["result"]["problems"] == []
+
+
+def test_a_passing_test_with_no_count_fails_its_total(tmp_path: Path) -> None:
+    # The findings of the case tests have no count of repeated_reply.
+    case = tmp_path / "case"
+    shutil.copytree(ROOT / "conformance" / "gate" / "total_at_limit", case)
+    data = json.loads((case / "gate.json").read_text())
+    data["totals"] = [{"check": "repeated_reply", "most": 9}]
+    (case / "gate.json").write_text(json.dumps(data))
+    data, inputs, ledger, copies = _case_run(case, tmp_path)
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+    assert [t["verdict"] for t in result["tests"]] == ["pass", "pass", "pass"]
+    assert result["verdict"] == "fail"
+    assert result["problems"] == [
+        "The total of repeated_reply in all tests is not provable. These tests give no count: "
+        "teapot, mug, kettle."
+    ]
+
+
+@pytest.mark.parametrize("check", ["script", "entry"])
+def test_a_test_with_a_failed_check_before_its_verdict_gives_no_count(
+    check: str, tmp_path: Path
+) -> None:
+    # verdict.json of the test mug is the computed verdict, but the test is not the declared
+    # one: the findings can be those of another script or another entry (#780).
+    case = tmp_path / "case"
+    shutil.copytree(ROOT / "conformance" / "gate" / "total_at_limit", case)
+    data, inputs, ledger, copies = _case_run(case, tmp_path)
+    if check == "script":
+        inputs["mug"]["script.jsonl"] = b'{"said": "What is the price of product mug?"}\n'
+    else:
+        ledger["tests"][1]["entry"] = ["python", "other.py"]
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+    # Another script also fails the check `turns`.
+    assert result["reasons"][0] == {"test": "mug", "check": check}
+    total = result["totals"][0]
+    assert total["count"] is None and total["verdict"] is None
+    assert total["unproved"] == ["mug"]
+    # The failed test is the reason. The total adds no problem.
+    assert result["problems"] == []
+
+
+def test_a_gate_file_with_no_totals_has_no_key_totals_in_the_result(tmp_path: Path) -> None:
+    case = ROOT / "conformance" / "gate" / "pass"
+    data, inputs, ledger, copies = _case_run(case, tmp_path)
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+    assert "totals" not in result
+    assert gate.parse_totals(data) == []
+    # A group with no total limit is valid, and it changes no result.
+    more = json.dumps({**json.loads(data), "groups": {"all": ["refund"]}}).encode()
+    assert gate.parse_totals(more) == []
+
+
+def test_the_tests_of_a_group_are_in_the_order_of_the_gate_file() -> None:
+    tests = [{"name": n, "script": "s.jsonl"} for n in ("a", "b", "c")]
+    data = {"v": 1, "tests": tests, "groups": {"g": ["c", "a"]}}
+    data["totals"] = [{"check": "agent_error", "most": 1, "group": "g"}]
+    assert gate.parse_totals(json.dumps(data).encode()) == [
+        {"check": "agent_error", "group": "g", "most": 1, "tests": ["a", "c"]}
+    ]

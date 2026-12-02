@@ -102,6 +102,12 @@
    "items": {
     "type": "object"
    }
+  },
+  "totals": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
   }
  }
 }

@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "teapot",
+   "script": "scripts/teapot.jsonl"
+  },
+  {
+   "name": "mug",
+   "script": "scripts/mug.jsonl"
+  },
+  {
+   "name": "kettle",
+   "script": "scripts/kettle.jsonl"
+  }
+ ],
+ "totals": [
+  {
+   "check": "answer_key_mismatch",
+   "most": 2
+  }
+ ]
+}

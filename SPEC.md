@@ -1228,13 +1228,15 @@ The cases in [`conformance/verdict/`](conformance/verdict/) give the spec files,
 
 A gate run is one declared set of scripted tests (section 7.10), with optional proof files. One command runs the set and writes one sealed result. The result holds the verdict of each test, the result of each proof file, one aggregate verdict and a subject digest from the caller. A program, for example a CI job or a rollout controller, reads it with no model. The checks of a gate run are deterministic: each one reads only records that a seal covers.
 
-**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional key `proofs`. Another key is refused. A key that occurs 2 times in one object is refused.
+**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups` and `totals`. Another key is refused. A key that occurs 2 times in one object is refused.
 
 | Key | Type | Meaning |
 |---|---|---|
 | `v` | integer | The gate file version, `1`. |
 | `tests` | list | 1 to 200 tests, in the order of the run. |
 | `proofs` | list | Optional. 0 to 200 proof files (below, #572). |
+| `groups` | object | Optional. 0 to 200 groups of tests (below, #757). |
+| `totals` | list | Optional. 0 to 200 total limits (below, #757). |
 
 Each test is an object with these keys. A key that is not in this table is refused, so an older Nookku does not ignore a check that a later version adds.
 
@@ -1267,6 +1269,22 @@ Each test is an object with these keys. A key that is not in this table is refus
 - The gate file version stays `1`. Nookku 1.0.0 and older refuse a `replay` object with a key that is not `base` or `changed`, so an older Nookku runs no test of a gate file with the key `recorded`, and exits with 2. It does not run a recorded test as a live test.
 - A recorded test with a simulated user does not exist, because a gate run never starts one. Nookku keeps no cache of model responses across different scripts: the players of a test use only the records of its own base test.
 
+**Total limits.** A gate limit is the most findings of one check in one test. A total limit is the most findings of one check in all the tests of the gate file, or in a group of its tests (#757). For example, a pass bar can be "at most 2 answer key mismatches in the 90 tests of this gate". Each total limit is an object with these keys. Another key is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `check` | string | A check of section 8.6. A model issue class is refused, as for a gate limit. |
+| `most` | integer | The most findings of the check in the tests of the total: a whole number from 0 to 999999999. The author gives a count. A rate or a percentage is not a total limit. |
+| `group` | string | Optional. The name of a group of `groups`. Without it, the total has all the tests of the gate file. |
+
+- `groups` is an object. Each key is the name of a group, with the form of a test id (section 7). Each value is a list of 1 or more names of tests of the gate file, each name one time. A test can be in more than one group. A group with no total limit is valid, and it changes no result.
+- 2 total limits cannot have the same `check` and the same `group`.
+- A total limit is added to the gate limits and to the limits of the app spec. It does not replace them.
+- The count of a test for a total limit is the count that its verdict uses for the class (section 7.14). The result uses the count only if the check `evidence` of the test passes and `verdict.json` is the verdict that the check `verdict` computes again. The count of the total is the sum of these counts.
+- An adjudicated answer key mismatch does not count in a verdict (section 7.17). But an adjudication changes `verdict.json`, so a gate result cannot hold a test with an adjudication (section 7.17, "After an adjudication"): the check `verdict` of that test fails. Thus the count of a test of a gate result is always the count of `findings.json`.
+- A total limit is not provable if one of its tests gives no such count: the test did not run, a check before `verdict` failed, `verdict.json` is not the computed verdict, the class has no valid count, or the test is inconclusive (below). The total then has no count. The test that did not run or that failed already fails the gate, and an inconclusive test already makes the gate `inconclusive`, so the total adds nothing. If a test with the verdict `pass` gives no count, the total adds a problem (below). Thus a gate never has the verdict `pass` with a total limit that is not provable.
+- The gate file version stays `1`. Nookku 1.0.0 and older refuse a gate file with a top key that is not `v`, `tests` or `proofs`. Thus an older Nookku runs no test of a gate file with the key `groups` or `totals`, and exits with 2. It does not ignore a total limit.
+
 **Proof files.** A proof file is a file that a test or an analysis made, for example a measure report. Each proof file is an object with these keys. Another key is refused.
 
 | Key | Type | Meaning |
@@ -1294,7 +1312,7 @@ The result of each proof file names each failure with one of these reasons:
 3. Before the first test starts, it copies the bytes of each declared file of each test into `inputs/<name>/`: the script as `script.jsonl` or `script.json` (the form of section 7.10), and the persona file as `persona`. If a file cannot be read, or the script or the persona file breaks a rule of section 7.10, that test does not run. Then each other test runs in order from the copy of its script, with the steps of `nookku run --script --verdict` (section 7.10). Thus a change of a source file during the run has no effect, also when an earlier test makes the change. The run also keeps the bytes of each copy. Before each test starts, the files in `inputs/<name>/` must be these bytes, or that test does not run. Before the run seals the folder, it writes `gate.json` and each copy again from these bytes, and the checks use these bytes. Thus a test that changes a later copy cannot change the result. Each test uses the same egress answer. After the last test, the run removes the answer, as a test start does.
 4. After the last test, it reads each proof file, and keeps its bytes. It writes each copy as `proofs/<n>`, where `<n>` is the number of the proof file in `proofs`, from 1. Before the run seals the folder, it writes each copy again from these bytes.
 5. It writes `run.json`, then `result.json`, and seals the gate folder (section 7.4). The copy of the seal is `~/.nookku/seals/<gate id>.json`.
-6. It verifies the result with the rule of "Verify" below, and prints the lines of each test, one line for each test, and the aggregate verdict. The line of a recorded test has the text `recorded backends of <base>`.
+6. It verifies the result with the rule of "Verify" below, and prints the lines of each test, one line for each test, and the aggregate verdict. The line of a recorded test has the text `recorded backends of <base>`. For each total limit, the output has the line `Total <check> in <scope>: <count>, <verdict>. The limit is <most>.`, or `Total <check> in <scope>: not provable. The limit is <most>.`
 
 The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inconclusive`, and 1 if it is `fail` or the result cannot be sealed or verified.
 
@@ -1320,11 +1338,12 @@ Each row has `name`, `test` (the test id, or `null` if the test did not run), `e
 | `subject` | string or null | The subject digest of `run.json`. It is `null` if `run.json` has no string there. |
 | `gate_sha256` | string | The SHA-256 of `gate.json`. |
 | `verdict` | string | `fail` if `problems` or `reasons` is not empty. Else `inconclusive` if a test is inconclusive (below). Else `pass`. Thus a gate run with an inconclusive test never has the verdict `pass`. |
-| `problems` | list of strings | Each problem of `run.json` (below). |
+| `problems` | list of strings | Each problem of `run.json` (below). Then each problem of a total limit (below), in the order of `totals`. |
 | `reasons` | list of objects | One object `{"test", "check"}` for each check that fails in a test with the verdict `fail`, in the order of `tests`. Then one object `{"proof", "check"}` for each failure of a proof file, in the order of `proofs`: `proof` is the path, and `check` is the reason. |
 | `tests` | list of objects | One object for each declared test, in the order of the gate file: `name`, `test`, `verdict` and `checks`. A test with `replay` also has `replay`: `base` (the base test id), `test` (the new test id), `most` (the declared limit), `changed` (the count of changed turns) and `turns` (the number of each changed turn, from 1). `changed` and `turns` are `null` if the check `changed_turns` did not compute them. For a recorded test, `replay` also has `"recorded": true`, and `base` is then the test that gave the recorded responses. The `replay` of a live test has no key `recorded`. A test with `persona` also has `persona`: an object with `persona` and `goal` from the copy in `inputs/`, and `sha256`, the SHA-256 of the copy. It is `null` if the copy is missing or breaks the rule of section 7.10. |
 | `proofs` | list of objects | One object for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the copy, or `null`), `age` (in seconds, or `null` if the file is missing), `value` (the number of the field of `bound`, or `null`), `verdict` (`pass` if `failures` is empty, else `fail`) and `failures`: one object `{"reason", "text"}` for each failure, in the order of the table of reasons. The key is in the result only if the gate file has the key `proofs`. Thus a gate file with no key `proofs` gives the result of Nookku 0.5.7, and a gate folder of 0.5.7 still verifies. |
 | `inconclusive` | list of objects | One object `{"test", "reason", "calls", "retried"}` for each row with more `calls` than `retried` of each inconclusive test (below). The key is in the result only if a test is inconclusive. |
+| `totals` | list of objects | One object for each declared total limit, in the order of the gate file: `check`, `group` (the name of the group, or `null` for all the tests), `most` (the declared limit), `tests` (the count of the tests of the total), `count` (the total, or `null` if the total is not provable), `verdict` (`pass` if `count` is `most` or less, `fail` if it is more, `null` if the total is not provable), `unproved` (the name of each test that gives no count, in the order of the gate file) and `text` (the reason of a total that is above its limit or not provable, else `null`). The key is in the result only if the gate file has the key `totals`. Thus a gate file with no total limit gives the result of Nookku 1.0.0, and a gate folder of 1.0.0 still verifies. |
 
 **Version 1 of the result is frozen.** A rollout controller reads `v`, `verdict`, `subject`, `gate`, `reasons` and `problems`, and `files["result.json"]` of the copy of the seal. A later release of the same major version of Nookku can add an optional field to the result or to an object of a list, and a new value of `check`. It does not remove or rename a field of the table, it does not change a type, and it adds no value of `verdict`. Such a change needs a new major version of Nookku and a new value of `v`. A controller for version 1 stops if `v` is not the integer 1. The same rule holds for the exit codes of `nookku gate run` and `nookku gate verify`, and for the keys of the JSON object that `nookku gate verify --json` prints: `gate` and `result` if the result can be used, else `error`, with `gate` if a gate folder is found. [docs/reference/gate-result.md](docs/reference/gate-result.md) is the contract, with a JSON Schema of the result. The case is [`conformance/compat/gate_result_v1.json`](conformance/compat/gate_result_v1.json).
 
@@ -1369,12 +1388,21 @@ The problems of `run.json`:
 
 A declared test with no row fails `missing_test` with the text `The ledger has no row for the test.`
 
+The problems of a total limit. `<scope>` is `all tests`, or `the group <name>`:
+
+| Problem | Text |
+|---|---|
+| The total is above its limit. | `The total of <check> in <scope> is <count>, the limit is <most>.` |
+| The total is not provable, and a test with the verdict `pass` gives no count. | `The total of <check> in <scope> is not provable. These tests give no count: <names>.` |
+
+A total above its limit is a problem and not an object of `reasons`, because version 1 of the result has only 2 forms of a reason (below). The object of `totals` has the same text. A total that is not provable for a test that failed or that is inconclusive has the text in its object only.
+
 **Verify.** `nookku gate verify [GATE] [--root DIR] [--tests-dir PATH] [--json]` checks a gate result. `GATE` is a gate id or the path of a gate folder. Without it, the command checks the newest gate folder. A process uses the result only if each of these is true, else the result cannot be used:
 
 1. The seal of the gate folder is intact, and its copy is `same` (section 7.4).
 2. The process reads each file of the copy of the seal one time, and its SHA-256 is the SHA-256 in the copy. The copy covers `gate.json`, `run.json`, `result.json` and each copy of a proof file.
 3. For each test of `run.json`, the process reads each pinned file one time, for the check `evidence`. For a test with `replay`, it also reads each pinned file of the base test one time, for the check `missing_base`. For a recorded test, these are also the manifest and the proxy records of the base.
-4. The result that the process computes again from these bytes is the same as `result.json`. A result of Nookku 0.5.9 or older has no key `persona` in a test. If `result.json` is the computed result with no key `persona` in each test, the process uses `result.json`. The persona is a record only, so this changes no verdict.
+4. The result that the process computes again from these bytes is the same as `result.json`. Thus the process computes each total limit again from the pinned files of the tests. A result of Nookku 0.5.9 or older has no key `persona` in a test. If `result.json` is the computed result with no key `persona` in each test, the process uses `result.json`. The persona is a record only, so this changes no verdict.
 
 `gate verify` exits with 0 if the result can be used and its verdict is `pass`, with 1 if it can be used and its verdict is `fail`, with 3 if it can be used and its verdict is `inconclusive`, and with 2 if no gate folder is found or the result cannot be used. For each test with outside failures, the output has the line `Outside failure in <name>: <reason>, <calls> calls, <retried> retried.` If a test is inconclusive, the output has the line `Inconclusive tests: <count>. Run the gate again.` If the result cannot be used, the output gives the reason, and the failed checks of the new computation, 3 at most.
 
@@ -1384,7 +1412,7 @@ A declared test with no row fails `missing_test` with the text `The ledger has n
 
 **The relay.** A gate run runs scripted tests, so the relay denies a model command that runs `nookku gate`, with each policy (section 5, "Drive commands"). `nookku gate verify` passes, because it only reads. The relay also denies a model write to `gates/` (section 5).
 
-The cases in [`conformance/gate/`](conformance/gate/) give the gate file, the records of each test and the expected `result.json`: a `pass`, a `fail`, a missing test, a replay check that passes, that has a changed turn, and that has no base, a proof file that passes, that is missing, that is stale, and that has a value above its limit, a persona set of 3 personas, a test that is inconclusive for a provider limit and for a refused service, a test whose limited call was retried, and an inconclusive test with a failed test. 5 cases give recorded tests: a recorded test that passes, one with a miss, one with a changed reply, a gate with a recorded test and 2 live tests, and a base test whose seal is not intact. The case `refused_answer_key` gives a gate file with a test that has the key `answer_key`: the expected error replaces `expect_result.json`.
+The cases in [`conformance/gate/`](conformance/gate/) give the gate file, the records of each test and the expected `result.json`: a `pass`, a `fail`, a missing test, a replay check that passes, that has a changed turn, and that has no base, a proof file that passes, that is missing, that is stale, and that has a value above its limit, a persona set of 3 personas, a test that is inconclusive for a provider limit and for a refused service, a test whose limited call was retried, and an inconclusive test with a failed test. 5 cases give recorded tests: a recorded test that passes, one with a miss, one with a changed reply, a gate with a recorded test and 2 live tests, and a base test whose seal is not intact. 6 cases give total limits: a total at its limit, a total above its limit, 2 groups, a test in 2 groups, a test with an adjudication, and an inconclusive test in a group. The case `refused_answer_key` gives a gate file with a test that has the key `answer_key`: the expected error replaces `expect_result.json`.
 
 ### 7.16 Gateway key of a test
 
