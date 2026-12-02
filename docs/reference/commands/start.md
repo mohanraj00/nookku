@@ -23,7 +23,7 @@ Start a test: run the [entry](../glossary.md#entry) through the [tap](../glossar
 | Exit code | Meaning |
 |---|---|
 | 0 | The test started. |
-| 1 | The test did not start: no entry, no fresh egress answer, an invalid configuration (for example an unknown key), a test that runs already, or an entry that exited. The text names the cause. |
+| 1 | The test did not start: no entry, no fresh egress answer, an invalid configuration (for example an unknown key), a test that runs already, or an entry that exited. The text names the cause. If `start` cannot write the sealed refusal record, it prints the cause on stderr. |
 
 ## Example
 

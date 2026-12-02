@@ -198,7 +198,8 @@ def ledger_row(
 def run(root: Path, gate_path: Path, subject: str) -> tuple[Path, list[str]]:
     """Run each declared test, write the result folder, and return it with the lines of each
     test run. Raise GateError if the gate file or the subject is not valid or no egress answer
-    exists. Then no test runs and no folder is written."""
+    exists. Then no test runs and no folder is written. Raise seal.WriteError if the result
+    cannot be sealed."""
     problem = subject_problem(subject)
     if problem:
         raise GateError(problem)
@@ -306,7 +307,10 @@ def run(root: Path, gate_path: Path, subject: str) -> tuple[Path, list[str]]:
     (folder / RUN).write_text(json_text(ledger, indent=1) + "\n", encoding="utf-8")
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
     (folder / RESULT).write_text(json_text(result, indent=1) + "\n", encoding="utf-8")
-    seal.write(folder)
+    try:
+        seal.write(folder)
+    except OSError as e:
+        raise seal.WriteError(f"Cannot seal the gate result. {e}") from e
     return folder, lines
 
 

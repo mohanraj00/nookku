@@ -148,6 +148,15 @@ class BridgeError(Exception):
     """A test cannot start or end."""
 
 
+class RefusalRecordError(BridgeError):
+    """A start was refused and the sealed record could not be written."""
+
+    def __init__(self, reason: str, cause: Exception) -> None:
+        self.reason = reason
+        self.detail = f"nookku cannot write the sealed refusal record: {cause}"
+        super().__init__(f"{reason}\n{self.detail}")
+
+
 @dataclass
 class TestConfig:
     entry: list[str]
@@ -491,7 +500,7 @@ def _refused(root: Path, harness: str, found: list[str], text: str) -> BridgeErr
         folder = refusal.write(root, harness, found, _harness_versions())
     except (OSError, TestsDirError) as e:
         claude_gate.log_refusal(root, "start", harness, found, None)
-        return BridgeError(f"{text}\nnookku cannot write the sealed refusal record: {e}")
+        return RefusalRecordError(text, e)
     claude_gate.log_refusal(root, "start", harness, found, folder.name)
     return BridgeError(
         f"{text}\nThe sealed refusal record is {folder}. To check its seal, run "
