@@ -430,7 +430,7 @@ To change the tag:
 
 With the tag `v0.7.0`, the script makes the Profile, the Workspace and the TestKeys with the API `core.koodam.dev/v1beta1`. In v1beta1, the field `testID` of a TestKey is `testRunID`. Koodam v0.7.0 also serves `v1alpha1` and converts each object between the 2 versions.
 
-The job writes its result to the artifact `kind-testkey`. The result has no key value.
+The job writes its result to the artifact `kind-testkey`. The result has no key value. Since 1.0.0, [proofs/testkey/kind.json](../proofs/testkey/kind.json) is this artifact of a CI run, with no change. The release notes of each version give the run.
 
 ## The Koodam tag of the release samples
 
