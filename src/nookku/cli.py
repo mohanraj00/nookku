@@ -21,6 +21,7 @@ from nookku import (
     evaluation,
     faults,
     finding_record,
+    gate_release_cli,
     gateway,
     ingress_spans,
     issues,
@@ -1478,6 +1479,7 @@ def _gate_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     run.add_argument("--subject", required=True, help="the digest of the tested thing")
     verify = kinds.add_parser("verify", help="check a gate result against its seal")
     verify.add_argument("gate", nargs="?", help="a gate id or folder (default: the newest)")
+    gate_release_cli.add_parser(kinds)
     for cmd in (run, verify):
         cmd.add_argument("--root", type=Path, default=Path.cwd())
         cmd.add_argument("--json", action="store_true", help="print the result as JSON")
@@ -1488,6 +1490,9 @@ def _gate_command(args: argparse.Namespace) -> int:
     """nookku gate run and nookku gate verify (SPEC.md section 7.15). The exit code uses only
     a result that `verify` accepts."""
     from nookku import gate
+
+    if args.gate_command == "release":
+        return gate_release_cli.command(args)
 
     def say(text: str, data: dict[str, Any]) -> None:
         print(json.dumps(data) if args.json else text)
