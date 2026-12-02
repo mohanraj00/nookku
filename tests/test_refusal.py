@@ -134,6 +134,35 @@ def test_a_record_that_cannot_be_written_still_refuses_the_start(
     assert not kit.is_on(tmp_path)
 
 
+def test_a_refused_start_reports_a_link_in_the_refusal_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _no_prompt_hook(tmp_path)
+    write = seal.write
+
+    def write_with_link(folder: Path) -> str | None:
+        (folder / "refusal-link.json").symlink_to(refusal.RECORD)
+        return write(folder)
+
+    monkeypatch.setattr(seal, "write", write_with_link)
+    assert main(["start", "--root", str(tmp_path)]) == 1
+    out, err = capsys.readouterr()
+    assert "the project hook UserPromptSubmit is missing." in out
+    assert err == (
+        "nookku cannot write the sealed refusal record: refusal-link.json is a symbolic link. "
+        "Use a regular file or folder\n"
+    )
+    [folder] = state.tests_dir(tmp_path).iterdir()
+    assert not (folder / seal.SEAL).exists()
+    assert not seal.copy_path(folder.name).exists()
+    [row] = [
+        json.loads(line)
+        for line in (tmp_path / ".nookku" / "refusals.jsonl").read_text().splitlines()
+    ]
+    assert row["record"] is None
+    assert not kit.is_on(tmp_path)
+
+
 def _write(root: Path, path: Path) -> tuple[str, str] | None:
     return kit.state_write({"cwd": str(root)}, root, "Write", {"file_path": str(path)}, False)
 

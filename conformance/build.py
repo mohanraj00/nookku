@@ -8836,10 +8836,16 @@ def seal_of(files: dict[str, str], copy: bool) -> dict:
     return {"v": 1, "test": SEAL_TEST, "sealed": SEALED_AT, "files": sealed, "copy": copy}
 
 
-def verified(intact: bool, copy: str, sealed: bool = True, **lists: list[str]) -> dict:
+def verified(
+    intact: bool, copy: str, sealed: bool = True, *, error: str | None = None, **lists: list[str]
+) -> dict:
     out = {"test": SEAL_TEST, "sealed": sealed, "intact": intact, "copy": copy}
+    if error is not None:
+        out["error"] = error
     return {**out, **{k: lists.get(k, []) for k in ("changed", "missing", "added")}}
 
+
+SEAL_LINK_ERROR = "tap-link.jsonl is a symbolic link. Use a regular file or folder"
 
 SEAL_CASES: dict[str, dict] = {
     "intact": {"verify": verified(True, "same")},
@@ -8912,6 +8918,16 @@ SEAL_CASES: dict[str, dict] = {
         "no_copy_file": True,
         "verify": verified(False, "none", sealed=False),
     },
+    "symbolic_link": {
+        "links": {"tap-link.jsonl": "tap.jsonl"},
+        "verify": verified(False, "same", error=SEAL_LINK_ERROR),
+    },
+    "symbolic_link_no_seal": {
+        "links": {"tap-link.jsonl": "tap.jsonl"},
+        "no_seal_file": True,
+        "no_copy_file": True,
+        "verify": verified(False, "none", sealed=False, error=SEAL_LINK_ERROR),
+    },
 }
 
 
@@ -8923,6 +8939,8 @@ def write_seal_case(d: Path, case: dict) -> None:
     for rel, text in files.items():
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
         (folder / rel).write_text(text, encoding="utf-8")
+    for rel, target in case.get("links", {}).items():
+        (folder / rel).symlink_to(target)
     seal = seal_of({**SEAL_FILES, **case.get("seal_files", {})}, case.get("copy", True))
     if not case.get("no_seal_file"):
         (folder / "seal.json").write_text(json.dumps(seal, indent=1, sort_keys=True) + "\n")
@@ -9446,6 +9464,11 @@ GUARD_CASES: dict[str, dict] = {
         "event": bash("nookku gate run gate.json --subject sha256:ab12"),
         "answer": drives("nookku gate"),
     },
+    "shell_runs_a_gate_release": {
+        "policy_text": '{"scripts": "model"}\n',
+        "event": bash("nookku gate release gates/release.json --gate gate-1 --gate gate-2"),
+        "answer": drives("nookku gate"),
+    },
     "shell_runs_a_differential": {
         "policy_text": '{"scripts": "model"}\n',
         "event": bash(
@@ -9744,6 +9767,18 @@ GUARD_CASES: dict[str, dict] = {
     "shell_verifies_a_gate": {
         "event": bash("nookku gate verify --json"),
         "answer": None,
+    },
+    "shell_verifies_a_gate_release": {
+        "event": bash("nookku gate release verify --json"),
+        "answer": None,
+    },
+    "other_tool_writes_a_release_record": {
+        "event": pevent(
+            "mcp__files__write",
+            path=f"{STATE}/releases/release-1/record.json",
+            content="{}",
+        ),
+        "answer": records(f"{STATE}/releases/release-1/record.json"),
     },
     "shell_verifies_a_differential": {
         "event": bash("nookku differential verify --json"),

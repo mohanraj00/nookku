@@ -1,0 +1,26 @@
+{
+ "named": [
+  "gate-1",
+  "gate-2"
+ ],
+ "gates": {
+  "gate-1": {
+   "result": {
+    "subject": "sha256:ab12cd34",
+    "gate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "verdict": "pass"
+   },
+   "error": null,
+   "result_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "gate-2": {
+   "result": {
+    "subject": "sha256:ab12cd34",
+    "gate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "verdict": "pass"
+   },
+   "error": null,
+   "result_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  }
+ }
+}

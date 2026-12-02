@@ -115,7 +115,8 @@ def run(
 ) -> tuple[Path, list[str]]:
     """Run the case set on each subject, (entry, digest) of a and then of b, write the result
     folder, and return it with the lines of each test. Raise DifferentialError if an argument is
-    not valid or no egress answer exists. Then no test runs and no folder is written."""
+    not valid or no egress answer exists. Then no test runs and no folder is written. Raise
+    seal.WriteError if the result cannot be sealed."""
     for side, (_, subject) in zip(SIDES, subjects, strict=True):
         problem = subject_problem(subject)
         if problem:
@@ -162,7 +163,10 @@ def run(
     _put(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
     result = compute(folder.name, data, ledger, read_evidence(ledger))
     _put(folder / RESULT, (json_text(result, indent=1) + "\n").encode("utf-8"))
-    seal.write(folder)
+    try:
+        seal.write(folder)
+    except OSError as e:
+        raise seal.WriteError(f"Cannot seal the differential result. {e}") from e
     return folder, lines
 
 
