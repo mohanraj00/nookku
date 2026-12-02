@@ -206,7 +206,7 @@ The audit fails closed. If a record is missing or invalid, it exits with 2 and r
 
 ## The seal
 
-At the end of a test, the bridge writes the SHA-256 of each file of the test folder to `seal.json`. It also writes a copy outside the project ([SPEC.md section 7.4](../SPEC.md#74-seal)). `nookku verify` shows each file that changed after the end. The seal does not stop a change. It makes a change visible.
+At the end of a test, the bridge writes the SHA-256 of each sealed file to `seal.json`. It also writes a copy outside the project. The seal accepts only regular files and folders. `nookku verify` shows changed files and reports symbolic links and special files. [SPEC.md section 7.4](../SPEC.md#74-seal)
 
 ## The trace and the findings
 

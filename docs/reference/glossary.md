@@ -122,7 +122,7 @@ SPEC.md: [section 7.10](../../SPEC.md#710-scripted-tests).
 
 ## Seal
 
-`seal.json` in the test folder: the SHA-256 of each file of the test at the end of the test. The bridge also writes a copy outside the project. `nookku verify` shows each file that changed after the end. The seal does not stop a change. It makes a change visible. The files that change after the end, for example `report.md`, are not in the seal.
+`seal.json` in the test folder holds the SHA-256 of each sealed file at the end of the test. The bridge also writes a copy outside the project. `nookku verify` shows each file that changed after the end. The seal accepts only regular files and folders. The files that change after the end, for example `report.md`, are not in the seal.
 
 SPEC.md: [section 7.4](../../SPEC.md#74-seal).
 

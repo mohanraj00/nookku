@@ -50,7 +50,7 @@ Each test is a new conversation, with a new test id and a new entry process. The
 | `performance.json` | The time, the model calls and the input and output tokens of each turn. A value that the records do not hold is `null`. | [SPEC.md section 8.7](../../SPEC.md#87-performance) |
 | `verdict.json` | `pass` or `fail` for each class of findings, with its count and the limit of the `Verdict` table of the [app spec](app-spec.md#verdict). | [SPEC.md section 7.14](../../SPEC.md#714-verdict) |
 | `audit.json` | The audit of the two records, as `nookku audit --json` prints it. | [SPEC.md section 3](../../SPEC.md#3-audit) |
-| `seal.json` | The SHA-256 of each other file at the end of the test. `nookku verify` shows if a file changed after the end. | [SPEC.md section 7.4](../../SPEC.md#74-seal) |
+| `seal.json` | The SHA-256 of each sealed file at the end of the test. `nookku verify` shows if a file changed after the end. | [SPEC.md section 7.4](../../SPEC.md#74-seal) |
 | `report.md` | The model's [evaluation](glossary.md#evaluation), if it ran. | [SPEC.md section 9.3](../../SPEC.md#93-report) |
 | `denied.jsonl` | The model tool calls that the relay denied after the end. | `blocked_call` rows of [SPEC.md section 2.2](../../SPEC.md#22-relay-record) |
 | `backend.jsonl` | The calls of your app to its backends. | [SPEC.md section 7.6](../../SPEC.md#76-backend-proxies) |
@@ -63,6 +63,7 @@ Each test is a new conversation, with a new test id and a new entry process. The
 | `ingress.jsonl` | The ingress spans of your app for the test, if you gave them to `nookku trace --ingress`. | [SPEC.md section 8.12](../../SPEC.md#812-ingress-spans) |
 
 The seal does not contain `report.md`, `bridge.log`, `seal.json` and `denied.jsonl`, because these files change after the end.
+The seal accepts only regular files and folders. `nookku verify` reports symbolic links and special files.
 
 ## Versions of the formats
 

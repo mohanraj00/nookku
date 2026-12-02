@@ -1,10 +1,12 @@
 # `nookku gate`
 
-Release: nookku 1.0.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`.
+Release: nookku 1.0.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. Not in a release yet: the command `nookku gate release` comes in the next release.
 
 ```text
 nookku gate run FILE --subject DIGEST [--root PATH] [--tests-dir PATH] [--json]
 nookku gate verify [GATE] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
+nookku gate release verify [RECORD] [--root PATH] [--json]
 ```
 
 `nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run)). Each test runs as `nookku run --script --verdict` does. A test with `"recorded": true` in its `replay` object runs as `nookku replay --recorded --verdict` does, with the recorded responses of its base test. The result folder is `.nookku/gates/<gate id>/`. The command then verifies the result as `nookku gate verify` does. Only a person runs `nookku gate run`: the [relay](../glossary.md#relay) denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md) shows the steps.
@@ -13,7 +15,7 @@ nookku gate verify [GATE] [--root PATH] [--tests-dir PATH] [--json]
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `COMMAND` | required | `run` or `verify`. |
+| `COMMAND` | required | `run`, `verify` or `release`. The section [`nookku gate release`](#nookku-gate-release) gives `release`. |
 
 The flags of `run` and `verify`:
 
@@ -27,7 +29,7 @@ The flags of `run` and `verify`:
 | Command | Exit code | Meaning |
 |---|---|---|
 | `run` | 0 | The verified aggregate verdict is `pass`. |
-| | 1 | The aggregate verdict is `fail`, or the result cannot be verified. |
+| | 1 | The aggregate verdict is `fail`, or the result cannot be sealed or verified. |
 | | 3 | The aggregate verdict is `inconclusive`: a call of a test failed for a provider limit or a refused service, and no good call followed it ([SPEC.md section 8.13](../../../SPEC.md#813-outside-failures)). Run the gate again. |
 | | 2 | The gate file, the subject, the tests folder or the egress answer is not valid. No test ran. |
 | `verify` | 0 | The result can be used, and its verdict is `pass`. |
@@ -67,4 +69,61 @@ nookku gate verify gate-20261127-194230-d1edf94f
 Gate gate-20261127-194230-d1edf94f: ~/shop/.nookku/gates/gate-20261127-194230-d1edf94f
 stock-questions (20261127-194230-d0db): pass.
 Gate verdict: pass. Subject: sha256:ab12cd34
+```
+
+## `nookku gate release`
+
+`nookku gate release` writes one sealed release record for the gate results of one subject ([SPEC.md section 7.20](../../../SPEC.md#720-release-record)). A release file declares the release ID, the subject digest and the required gate files, each by path and by SHA-256. You name each gate result with `--gate`. The command never selects a gate result by time. It verifies each named gate result as `nookku gate verify` does, and checks its subject and the SHA-256 of its gate file. The record folder is `.nookku/releases/<record id>/`. The command then verifies the record as `nookku gate release verify` does. Only a person runs `nookku gate release`: the relay denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md#bind-the-gate-results-of-a-release) shows the steps.
+
+`nookku gate release verify` checks a record against its seal, verifies each named gate result again, and computes the record again. The relay lets the model run it, because it only reads. The relay denies it if a flag is between `release` and `verify`.
+
+The arguments of `release`:
+
+- `FILE`: the release file. It is required. With the word `verify` in its place, the command verifies a record. To name a release file with the name `verify`, write `./verify`.
+- `--gate ID`: a gate ID in `.nookku/gates/`, one time for each gate result. It is required. A path is not a gate ID.
+- `RECORD`, for `verify` only: a record ID or a record folder. The default is the newest record folder.
+- `--root PATH`: the project. The default is the current folder.
+- `--json`: print one JSON object on one line, with the form of `nookku gate verify --json`: `{"gate": ..., "result": ...}`, or `{"gate": ..., "error": ...}`. `gate` is the path of the record folder, `result` is the object of `record.json`, and `error` is the reason. An object with `error` has no `gate` if the command stops before it has a record folder.
+
+| Command | Exit code | Meaning |
+|---|---|---|
+| `release` | 0 | The verified release verdict is `pass`: each required gate file has one gate result with the verdict `pass`. |
+| | 1 | The release verdict is `fail`, or the record cannot be verified. |
+| | 3 | The release verdict is `inconclusive`: no gate result fails, and one is `inconclusive`. Run that gate again. |
+| | 2 | The release file or a gate ID is not valid. No record is written. |
+| `verify` | 0 | The record can be used, and its verdict is `pass`. |
+| | 1 | The record can be used, and its verdict is `fail`. |
+| | 3 | The record can be used, and its verdict is `inconclusive`. |
+| | 2 | No record folder is found, or the record cannot be used. The output gives the reason. |
+
+The exit codes and the keys of the JSON output are a part of the contract of the release record. [tests/test_gate_release.py](../../../tests/test_gate_release.py) pins them with [the pin file](../../../conformance/compat/gate_release_v1.json).
+
+### Example of a release record
+
+In the toy shop project `~/shop`, the gate files `gates/stock.json` and `gates/refusals.json` ran on the subject `sha256:ab12cd34`. The release file `gates/release.json` requires the 2 gate files:
+
+```bash
+nookku gate release gates/release.json --gate gate-20261130-101500-1a2b3c4d --gate gate-20261130-102200-5e6f7a8b
+```
+
+```text
+Release record release-20261130-103000-0c1e9d8c: ~/shop/.nookku/releases/release-20261130-103000-0c1e9d8c
+Gate file gates/stock.json: pass (gate-20261130-101500-1a2b3c4d).
+Gate file gates/refusals.json: pass (gate-20261130-102200-5e6f7a8b).
+Release verdict: pass. Release: shop-2.4.0. Subject: sha256:ab12cd34
+```
+
+A gate result of `refusals.json` on the subject `sha256:ffff0000` is refused:
+
+```text
+Gate file gates/stock.json: pass (gate-20261130-101500-1a2b3c4d).
+Gate file gates/refusals.json: no gate result.
+Refused gate-20261130-104000-9c0d1e2f: other_subject. The gate result has the subject "sha256:ffff0000".
+Release verdict: fail. Release: shop-2.4.0. Subject: sha256:ab12cd34
+```
+
+Check the record later, for example in the release job:
+
+```bash
+nookku gate release verify release-20261130-103000-0c1e9d8c
 ```
