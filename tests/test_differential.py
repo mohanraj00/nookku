@@ -46,10 +46,8 @@ def _project(tmp_path: Path, offline: dict[str, str], missing: bool = False) -> 
     return root
 
 
-def _run(
-    root: Path, capsys: pytest.CaptureFixture[str], *rule: str, entry_b: str = "offline"
-) -> tuple[int, dict]:
-    argv = [
+def _run_args(root: Path, *rule: str, entry_b: str = "offline") -> list[str]:
+    return [
         "differential",
         "run",
         "--script",
@@ -67,7 +65,12 @@ def _run(
         str(root),
         "--json",
     ]
-    code = main(argv)
+
+
+def _run(
+    root: Path, capsys: pytest.CaptureFixture[str], *rule: str, entry_b: str = "offline"
+) -> tuple[int, dict]:
+    code = main(_run_args(root, *rule, entry_b=entry_b))
     return code, json.loads(capsys.readouterr().out)
 
 
@@ -92,6 +95,32 @@ def test_2_subjects_that_agree_pass(tmp_path: Path, capsys: pytest.CaptureFixtur
     sealed = json.loads((folder / seal.SEAL).read_text())["files"]
     assert {differential.RUN, differential.RESULT, "script.jsonl"} <= set(sealed)
     assert all(isinstance(s["test"], str) for s in result["subjects"])
+
+
+def test_differential_run_reports_a_link_in_the_result_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _project(tmp_path, HOSTED)
+
+    def run_script(*args, **kwargs):
+        [folder] = differential.folder_of(root).iterdir()
+        link = folder / "run-link.json"
+        if not link.is_symlink():
+            link.symlink_to(differential.RUN)
+        return 1, [], None
+
+    monkeypatch.setattr(differential.bridge, "run_script", run_script)
+    assert main(_run_args(root, "--match", "exact")) == 1
+    out, err = capsys.readouterr()
+    error = (
+        "Cannot seal the differential result. run-link.json is a symbolic link. "
+        "Use a regular file or folder"
+    )
+    assert err == f"nookku: {error}\n"
+    assert json.loads(out) == {"error": error}
+    [folder] = differential.folder_of(root).iterdir()
+    assert not (folder / seal.SEAL).exists()
+    assert not seal.copy_path(folder.name).exists()
 
 
 def test_one_mismatch_is_a_finding_with_both_values(
