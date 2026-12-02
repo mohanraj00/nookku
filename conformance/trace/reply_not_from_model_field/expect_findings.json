@@ -27,6 +27,7 @@
   "reply_not_from_model": 1,
   "citation_not_read": 0,
   "citation_out_of_scope": 0,
+  "citation_missing": 0,
   "answer_key_mismatch": 0,
   "answer_key_missing": 0,
   "tool_error": 0,

@@ -23,6 +23,7 @@ LIST_KEYS = {
     "spec",
     "egress_ignore",
     "citation_scope",
+    "citation_required",
     "replay_ignore",
     "persona_runner",
 }

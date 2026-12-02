@@ -7,6 +7,10 @@
   {
    "check": "citation_not_read",
    "turn": 4
+  },
+  {
+   "check": "citation_missing",
+   "turn": 4
   }
  ]
 }
