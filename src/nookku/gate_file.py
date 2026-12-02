@@ -21,6 +21,8 @@ MAX_PROOFS = 200
 MAX_FIELD = 32
 PROOF_KEYS = {"path", "max_age", "bound"}
 KEYS = {"name", "script", "entry", "limits", "persona", "replay"}
+# The keys of the replay check of a test. `recorded` is optional (#758).
+REPLAY_KEYS = {"base", "changed", "recorded"}
 # The declared files of a test, and their names in inputs/<test name>/. The script name gets
 # the extension of its form, as the copy in the test folder (SPEC.md section 7.10).
 FILE_KEYS = ("script", "persona")
@@ -172,13 +174,18 @@ def is_number(value: Any) -> bool:
 
 
 def _replay(value: Any, where: str) -> dict[str, Any]:
-    """The replay check of a test: the id of the base test and the most changed turns."""
-    if not isinstance(value, dict) or set(value) != {"base", "changed"}:
+    """The replay check of a test: the id of the base test, the most changed turns, and if the
+    test runs with the recorded backends of the base test (SPEC.md section 7.15)."""
+    if not isinstance(value, dict) or not {"base", "changed"} <= set(value) <= REPLAY_KEYS:
         raise GateError(
-            f'{where}: replay must be an object with only the keys "base" and "changed"'
+            f'{where}: replay must be an object with the keys "base" and "changed", and optional '
+            '"recorded"'
         )
     if not isinstance(value["base"], str) or not state.is_test_id(value["base"]):
         raise GateError(f"{where}: the replay base must be a test id")
     if not _is_count(value["changed"]):
         raise GateError(f"{where}: the replay changed must be a whole number")
-    return {"base": value["base"], "changed": value["changed"]}
+    recorded = value.get("recorded", False)
+    if not isinstance(recorded, bool):
+        raise GateError(f"{where}: the replay recorded must be true or false")
+    return {"base": value["base"], "changed": value["changed"], "recorded": recorded}
