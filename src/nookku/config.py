@@ -119,6 +119,9 @@ class Config:
     # prefix that the check removes from a locator (SPEC.md section 8.6, citation_not_read).
     citation_field: str = ""
     citation_prefix: str = ""
+    # The locators and the prefixes (with `*` at the end) that a reply can cite, or empty for no
+    # check (SPEC.md section 8.6, citation_out_of_scope).
+    citation_scope: list[str] = field(default_factory=list)
     # True: nookku transcript --trace shows a repeated text one time (SPEC.md section 9.2).
     transcript_compact: bool = False
     # False: start does not start the chat page with the test (SPEC.md section 5, #328).
@@ -238,6 +241,15 @@ def is_host_list(value: Any) -> bool:
     )
 
 
+def is_scope(value: Any) -> bool:
+    """True if value is a citation scope (SPEC.md section 7.1, citation_scope): a list of
+    strings, each with a character that is not white space and no lone surrogate. A string
+    that ends with `*` is a prefix."""
+    return isinstance(value, list) and all(
+        isinstance(s, str) and s.strip() and lone_surrogate(s) is None for s in value
+    )
+
+
 # The most strings of one list of the config key replay_ignore. This is a chosen value.
 MAX_RULES = 50
 RULES_ERROR = (
@@ -316,6 +328,8 @@ def check(data: Any) -> dict[str, Any]:
         raise ConfigError(f"{FILE}: 'citation_field' must be empty or a dot path such as sources")
     if not is_host_list(data.get("egress_ignore", [])):
         raise ConfigError(f"{FILE}: 'egress_ignore' must be a list of host names")
+    if not is_scope(data.get("citation_scope", [])):
+        raise ConfigError(f"{FILE}: 'citation_scope' must be a list of locators")
     if not is_rules(data.get("replay_ignore", {})):
         raise ConfigError(RULES_ERROR)
     if not is_runner(data.get("persona_runner", "claude-code")):

@@ -1165,6 +1165,7 @@ def counts(**n: int) -> dict:
         "repeated_reply",
         "reply_not_from_model",
         "citation_not_read",
+        "citation_out_of_scope",
         "answer_key_mismatch",
         "answer_key_missing",
         "tool_error",
@@ -2322,6 +2323,200 @@ RULES_TURNS = [
 
 def key_text(key: dict) -> str:
     return json.dumps(key, indent=1) + "\n"
+
+
+# The citation scope (SPEC.md section 8.6, citation_out_of_scope) of a library help desk. Each
+# turn reads a page that has each locator that it cites, so citation_not_read gives no finding.
+# The test scope has 1 locator and 1 prefix. In the case citation_scope, turn 1 cites the
+# locator, turn 2 cites a locator of the prefix and a locator of another branch, and turn 3
+# cites a locator that only starts with the locator of the scope. In the case
+# citation_scope_question, the answer key gives turn 1 a scope of its own, and turn 2 uses the
+# test scope. In the cases citation_scope_unusable and citation_scope_no_field, the check
+# cannot use the scope.
+SCOPE = ["faq/return", "hours/north/*"]
+SCOPE_TURNS: list[tuple[str, str]] = [
+    ("Can I return a book late?", '{"text": "Yes, for a fee.", "sources": ["kb:faq/return"]}'),
+    (
+        "When does the north branch open in 2027?",
+        '{"text": "At 9.", "sources": ["kb:hours/north/2027", "kb:hours/south/2027"]}',
+    ),
+    ("How do I return a book?", '{"text": "At the desk.", "sources": ["faq/returns"]}'),
+]
+SCOPE_KEY = {
+    "source": "the hours table of the library, 2026-11-01",
+    "version": "1",
+    "answers": [
+        {
+            "question": "When does the north branch open in 2027?",
+            "answer": "At 9.",
+            "match": "exact",
+            "scope": ["hours/north/2027"],
+        },
+    ],
+}
+SCOPE_QUESTION_TURNS: list[tuple[str, str]] = [
+    (
+        "When does the north branch open in 2027?",
+        '{"text": "At 9.", "sources": ["kb:hours/north/2027", "kb:hours/north/2026"]}',
+    ),
+    (
+        "When does the north branch open in 2026?",
+        '{"text": "At 10.", "sources": ["kb:hours/north/2026"]}',
+    ),
+]
+
+
+def out_of_scope(turn: int | None, detail: str) -> dict:
+    return {"check": "citation_out_of_scope", "turn": turn, "detail": detail}
+
+
+def scope_case(
+    test: str,
+    keys: dict,
+    turns: list[tuple[str, str]],
+    found: list[dict],
+    key: dict | None = None,
+    answers: list[dict] | None = None,
+) -> dict:
+    tap, lines, rows = [], [], []
+    for n, (question, text) in enumerate(turns, 1):
+        t = 20.0 * n - 9
+        row = ex(question, text, v="0.2")
+        row["ts"], row["started"] = T0 + 20 * n, T0 + 20 * n - 10
+        tap.append(row)
+        lines.append(cc_line("user", t, question))
+        rows.append(item(n, "claude-code", t, "message", len(lines), role="user", output=question))
+        page = " ".join(s.removeprefix("kb:") for s in json.loads(text)["sources"])
+        args = {"page": "index"}
+        lines.append(cc_line("assistant", t + 1, [use(f"k{n}", "mcp__kb__read", args)]))
+        lines.append(cc_line("user", t + 2, [cc_result(f"k{n}", page)]))
+        rows.append(
+            item(
+                n,
+                "claude-code",
+                t + 1,
+                "tool_call",
+                len(lines) - 1,
+                server="kb",
+                name="read",
+                input=args,
+                output=page,
+                result_line=len(lines),
+            )
+        )
+        lines.append(cc_line("assistant", t + 3, [cc_text(text)]))
+        rows.append(
+            item(n, "claude-code", t + 3, "message", len(lines), role="assistant", output=text)
+        )
+    manifest: dict[str, Any] = {"test": test, "model_sessions": [CC_SESSION], "trace": keys}
+    files = {}
+    if key is not None:
+        text = key_text(key)
+        manifest["answer_key"] = {
+            "file": "keys/hours.json",
+            "sha256": sha(text),
+            "source": key["source"],
+            "version": key["version"],
+            "field": "text",
+            "match": "exact",
+            "tolerance": None,
+        }
+        files["answer_key.json"] = text
+    findings: dict[str, Any] = {
+        "v": "0.2",
+        "test": test,
+        "turns": len(turns),
+        "items": len(rows),
+        "sessions": [
+            {
+                "harness": "claude-code",
+                "session": CC,
+                "file": CC_FILE,
+                "inferred": False,
+                "version": "2.1.286",
+                "items": len(rows),
+                "ignored": {},
+            }
+        ],
+        "otel": None,
+        "backend": None,
+        "model_api": None,
+        "mcp": None,
+        "database": None,
+        "counts": counts(citation_out_of_scope=len(found)),
+        "findings": found,
+    }
+    if key is not None:
+        findings["answers"] = answers
+    return {
+        "tap": tap,
+        "manifest": manifest,
+        "sessions": {CC_FILE: lines},
+        "files": files,
+        "trace": rows,
+        "findings": findings,
+    }
+
+
+SCOPE_KEYS = {"citation_field": "sources", "citation_prefix": "kb:", "citation_scope": SCOPE}
+SCOPE_SHOWN = '["faq/return", "hours/north/*"]'
+CITATION_SCOPE_CASE = scope_case(
+    "20261130-080000-cs01",
+    SCOPE_KEYS,
+    SCOPE_TURNS,
+    [
+        out_of_scope(
+            2, f'"kb:hours/south/2027": not in the citation scope of the test: {SCOPE_SHOWN}'
+        ),
+        out_of_scope(3, f'"faq/returns": not in the citation scope of the test: {SCOPE_SHOWN}'),
+    ],
+)
+CITATION_SCOPE_QUESTION_CASE = scope_case(
+    "20261130-080000-cs02",
+    {**SCOPE_KEYS, "citation_scope": ["hours/*"]},
+    SCOPE_QUESTION_TURNS,
+    [
+        out_of_scope(
+            1,
+            '"kb:hours/north/2026": not in the citation scope of the question: '
+            '["hours/north/2027"]',
+        ),
+    ],
+    SCOPE_KEY,
+    [
+        {
+            "turn": 1,
+            "question": SCOPE_QUESTION_TURNS[0][0],
+            "match": "exact",
+            "tolerance": None,
+            "answer": '"At 9."',
+            "value": '"At 9."',
+            "result": "match",
+        }
+    ],
+)
+CITATION_SCOPE_UNUSABLE_CASE = scope_case(
+    "20261130-080000-cs03",
+    {**SCOPE_KEYS, "citation_scope": "hours/north/*"},
+    SCOPE_TURNS,
+    [
+        out_of_scope(
+            None,
+            "the citation scope cannot be used: the key citation_scope of manifest.json is not "
+            "valid",
+        )
+    ],
+)
+CITATION_SCOPE_NO_FIELD_CASE = scope_case(
+    "20261130-080000-cs04",
+    {"citation_scope": SCOPE},
+    SCOPE_TURNS,
+    [
+        out_of_scope(
+            None, "the citation scope cannot be used: the config key citation_field is not set"
+        )
+    ],
+)
 
 
 def answer_row(
@@ -8481,6 +8676,10 @@ TRACE_CASES = {
     "reply_not_from_model_field": REPLY_FIELD_CASE,
     "citation_not_read": CITATION_CASE,
     "citation_not_read_off": CITATION_OFF_CASE,
+    "citation_scope": CITATION_SCOPE_CASE,
+    "citation_scope_question": CITATION_SCOPE_QUESTION_CASE,
+    "citation_scope_unusable": CITATION_SCOPE_UNUSABLE_CASE,
+    "citation_scope_no_field": CITATION_SCOPE_NO_FIELD_CASE,
     "answer_key": ANSWER_KEY_CASE,
     "answer_key_rules": ANSWER_KEY_RULES_CASE,
     "approvals_elicitation": APPROVALS_ELICITATION_CASE,

@@ -32,6 +32,12 @@
    "verdict": "pass"
   },
   {
+   "check": "citation_out_of_scope",
+   "count": null,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "answer_key_mismatch",
    "count": null,
    "most": null,

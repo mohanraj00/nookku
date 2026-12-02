@@ -1,0 +1,28 @@
+{
+ "test": "20261130-080000-cs02",
+ "model_sessions": [
+  {
+   "harness": "claude-code",
+   "session": "4f1c2a7e-0d3b-4c55-9a61-2b8e5d7c9f10",
+   "pid": 4471,
+   "inferred": false,
+   "file": "sessions/claude-code/4f1c2a7e-0d3b-4c55-9a61-2b8e5d7c9f10.jsonl"
+  }
+ ],
+ "trace": {
+  "citation_field": "sources",
+  "citation_prefix": "kb:",
+  "citation_scope": [
+   "hours/*"
+  ]
+ },
+ "answer_key": {
+  "file": "keys/hours.json",
+  "sha256": "6877069434a0b7ebc874cecf643841ddae74aad510b7b295438c2d5a14b7edd8",
+  "source": "the hours table of the library, 2026-11-01",
+  "version": "1",
+  "field": "text",
+  "match": "exact",
+  "tolerance": null
+ }
+}

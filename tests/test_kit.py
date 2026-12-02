@@ -749,6 +749,9 @@ def test_model_reply_field_must_be_empty_or_a_dot_path(tmp_path, value):
         ("citation_field", "a..b", "'citation_field' must be empty or a dot path"),
         ("citation_field", ["sources"], "'citation_field' must be empty or a dot path"),
         ("citation_prefix", 7, "'citation_prefix'"),
+        ("citation_scope", "faq/*", "'citation_scope' must be a list of locators"),
+        ("citation_scope", ["faq/*", ""], "'citation_scope' must be a list of locators"),
+        ("citation_scope", [7], "'citation_scope' must be a list of locators"),
     ],
 )
 def test_the_citation_keys_have_a_type(tmp_path, key, value, error):

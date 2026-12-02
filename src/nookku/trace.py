@@ -32,7 +32,15 @@ from . import (
     otlp,
 )
 from .adapters import AdapterError, pick
-from .config import MATCHES, is_host_list
+
+# The public names of the citation checks, which moved to citations.py.
+from .citations import RESULT_KINDS as RESULT_KINDS
+from .citations import SCOPE_UNUSABLE as SCOPE_UNUSABLE
+from .citations import citations_not_read as citations_not_read
+from .citations import citations_out_of_scope as citations_out_of_scope
+from .citations import locators as locators
+from .citations import succeeded as _succeeded
+from .config import MATCHES, is_host_list, is_scope
 from .discovery import db_system, driver_address
 from .record import VERSION, json_text, read_manifest, read_rows
 from .structured import loads as _loads
@@ -66,6 +74,7 @@ CHECKS = (
     "repeated_reply",
     "reply_not_from_model",
     "citation_not_read",
+    "citation_out_of_scope",
     "answer_key_mismatch",
     "answer_key_missing",
     "tool_error",
@@ -108,6 +117,9 @@ TRACE_KEYS: dict[str, Any] = {
     # citation_not_read check removes from a locator (SPEC.md section 8.6). Empty: no check.
     "citation_field": "",
     "citation_prefix": "",
+    # The locators and the prefixes that a reply can cite (citation_out_of_scope). Empty: no
+    # scope for the test.
+    "citation_scope": [],
     # The hosts that the checks of the egress spans skip (SPEC.md section 8.8).
     "egress_ignore": [],
 }
@@ -1644,75 +1656,6 @@ def not_from_model(
     return out
 
 
-# The kinds of the items whose output is a tool result for the citation_not_read check.
-RESULT_KINDS = ("tool_call", "command", "http", "query")
-
-
-def locators(reply: str, field: str) -> list[str] | None:
-    """The source locators at the dot path `field` in the JSON of a reply (SPEC.md section 8.6),
-    each one time, in their order. A string is one locator, and a list gives each string in it. A
-    locator with only white space does not count. No JSON or no value at the path gives no
-    locators. None if the value is not a string or a list of strings, also a JSON null."""
-    try:
-        value = pick(_structured(reply), field)
-    except AdapterError:
-        return []
-    values = [value] if isinstance(value, str) else value
-    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
-        return None
-    return list(dict.fromkeys(v for v in values if v.strip()))
-
-
-def _succeeded(it: dict[str, Any]) -> bool:
-    """True if a call has no error, a command has the exit code 0 or none, and an HTTP call has
-    a status below 400. The output of a failed call can repeat its input, for example the file
-    name in the error of `cat`, so it does not resolve a locator."""
-    code = it.get("exit_code")
-    if it.get("error") is not None:
-        return False
-    if it["kind"] == "command":
-        return code in (0, None)
-    if it["kind"] == "http":
-        return not isinstance(code, int) or code < 400
-    return True
-
-
-def citations_not_read(
-    exchanges: list[dict[str, Any]], items: list[dict[str, Any]], field: str, prefix: str
-) -> list[dict[str, Any]]:
-    """One citation_not_read finding for each locator of a reply that no tool result of its
-    turn contains, byte for byte. A locator loses `prefix` at its start before the match. An
-    empty field turns the check off."""
-    out: list[dict[str, Any]] = []
-    if not field:
-        return out
-    for i, r in enumerate(exchanges, 1):
-        reply = r.get("reply")
-        if not isinstance(reply, str):
-            continue
-        found = locators(reply, field)
-        if found is None:
-            detail = f"the value of {field} in the reply is not a locator or a list of locators"
-            out.append(_finding("citation_not_read", i, detail))
-            continue
-        results = [
-            it["output"]
-            for it in items
-            if it["turn"] == i
-            and it["kind"] in RESULT_KINDS
-            and not it["harness_internal"]
-            and isinstance(it["output"], str)
-            and _succeeded(it)
-        ]
-        for locator in found:
-            key = locator[len(prefix) :] if prefix and locator.startswith(prefix) else locator
-            # A locator that is only the prefix resolves in no result.
-            if not key.strip() or not any(key in text for text in results):
-                detail = f"{json.dumps(locator)}: no tool result of this turn contains it"
-                out.append(_finding("citation_not_read", i, detail))
-    return out
-
-
 # The detail of the action_without_approval finding for approvals that the check cannot use.
 APPROVALS_UNUSABLE = "the approvals cannot be used: the key approvals of manifest.json is not valid"
 
@@ -2089,6 +2032,7 @@ def check(
     out += repeated(exchanges, keys["repeated_reply"])
     out += not_from_model(exchanges, items, keys["model_reply_field"], keys["model_reply_match"])
     out += citations_not_read(exchanges, items, keys["citation_field"], keys["citation_prefix"])
+    out += citations_out_of_scope(exchanges, keys, key)
     out += answers_not_in_key(exchanges, key)
     # The lines of otel.jsonl with a driver query (with_driver_queries).
     driven = {it["source"]["line"] for it in items if it["harness"] == "driver"}
@@ -2445,6 +2389,10 @@ def trace_keys(manifest: dict[str, Any]) -> dict[str, Any]:
         out["citation_field"] = field
     if isinstance(keys.get("citation_prefix"), str):
         out["citation_prefix"] = keys["citation_prefix"]
+    if "citation_scope" in keys:
+        # A scope that the check cannot use is None, so the check fails closed.
+        scope = keys["citation_scope"]
+        out["citation_scope"] = scope if is_scope(scope) else None
     ignore = keys.get("egress_ignore")
     if is_host_list(ignore):
         out["egress_ignore"] = ignore

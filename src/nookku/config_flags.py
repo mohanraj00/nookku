@@ -22,6 +22,7 @@ LIST_KEYS = {
     "body_limit",
     "spec",
     "egress_ignore",
+    "citation_scope",
     "replay_ignore",
     "persona_runner",
 }
