@@ -1,0 +1,103 @@
+{
+ "v": 1,
+ "file": "record.json",
+ "fields": {
+  "v": {
+   "type": "integer",
+   "values": [
+    1
+   ]
+  },
+  "record": {
+   "type": "string"
+  },
+  "release": {
+   "type": "string"
+  },
+  "subject": {
+   "type": "string"
+  },
+  "release_sha256": {
+   "type": "string"
+  },
+  "verdict": {
+   "type": "string",
+   "values": [
+    "pass",
+    "fail",
+    "inconclusive"
+   ]
+  },
+  "named": {
+   "type": "list",
+   "items": "string"
+  },
+  "gates": {
+   "type": "list",
+   "items": "object"
+  },
+  "refused": {
+   "type": "list",
+   "items": "object"
+  }
+ },
+ "gate_keys": [
+  "path",
+  "sha256",
+  "gate",
+  "result_sha256",
+  "verdict"
+ ],
+ "refused_keys": [
+  "gate",
+  "result_sha256",
+  "reason",
+  "text"
+ ],
+ "reasons": [
+  "not_verified",
+  "other_subject",
+  "other_gate_file",
+  "same_gate_file"
+ ],
+ "verify_json": {
+  "result": {
+   "keys": {
+    "gate": "string",
+    "result": "object"
+   },
+   "exit_codes": [
+    0,
+    1,
+    3
+   ]
+  },
+  "error": {
+   "keys": {
+    "error": "string"
+   },
+   "optional": {
+    "gate": "string"
+   },
+   "exit_codes": [
+    2
+   ]
+  }
+ },
+ "exit_codes": {
+  "release": {
+   "pass": 0,
+   "fail": 1,
+   "not verified": 1,
+   "not valid": 2,
+   "inconclusive": 3
+  },
+  "verify": {
+   "pass": 0,
+   "fail": 1,
+   "not usable": 2,
+   "no record": 2,
+   "inconclusive": 3
+  }
+ }
+}

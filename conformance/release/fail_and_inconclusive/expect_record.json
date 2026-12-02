@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "record": "release-case",
+ "release": "shop-2.4.0",
+ "subject": "sha256:ab12cd34",
+ "verdict": "fail",
+ "named": [
+  "gate-1",
+  "gate-2"
+ ],
+ "gates": [
+  {
+   "path": "gates/stock.json",
+   "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "gate": "gate-1",
+   "result_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "verdict": "fail"
+  },
+  {
+   "path": "gates/refusals.json",
+   "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "gate": "gate-2",
+   "result_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+   "verdict": "inconclusive"
+  }
+ ],
+ "refused": []
+}
