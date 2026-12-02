@@ -1,0 +1,152 @@
+# ADR 0003: A gate mode that does not trust the tested code
+
+Status: accepted on 2026-12-02, with option A. Date: 2026-12-02. Issue: [#747](https://github.com/mohanraj00/nookku/issues/747). The SPEC claim and the tests of the mode are in [#784](https://github.com/mohanraj00/nookku/issues/784).
+
+## Context
+
+Today the gate trusts the tested code ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run), "Known limit: the gate trusts the tested code", and [the trust model](../../reference/gate-result.md#the-trust-model)). The [entry](../../reference/glossary.md#entry) runs with the account that runs the gate. Thus the entry can do these things:
+
+- write the [test folder](../../reference/glossary.md#test-folder), the gate folder and `$NOOKKU_HOME` before the [seal](../../reference/glossary.md#seal);
+- write the checkout, and thus change the code or the config of a later test;
+- write `.nookku/`, for example the [relay](../../reference/glossary.md#relay) `mode` file and `current.json`;
+- write a proof file that the gate file names;
+- read the environment of the [bridge](../../reference/glossary.md#bridge), for example a login token in a Workspace.
+
+The 1.0 security review ([#714](https://github.com/mohanraj00/nookku/issues/714)) found these items. Each one is P3 under the trusted model:
+
+- [#743](https://github.com/mohanraj00/nookku/issues/743) item 1: gate writes follow links.
+- #743 item 2: [tap](../../reference/glossary.md#tap) writes follow a linked record file or a linked attachment folder.
+- #743 item 3: the [relay mode](../../reference/glossary.md#relay-mode) check reads only the `mode` file.
+- [#744](https://github.com/mohanraj00/nookku/issues/744) item 1: a pass proves nothing against a hostile entry.
+- #744 item 2: a proof file has the trust of the process that wrote it.
+- #744 item 3: in a Workspace, the entry gets the environment of the bridge.
+
+The 6 items have one root cause: the entry and the collectors use one account. This record selects one optional mode that removes that cause. The trusted mode stays the default, with no change.
+
+## What each option must do
+
+All options use the same 2 trust domains:
+
+- **Trusted:** the gate, the bridge, the tap, the backend, model API, MCP and Postgres proxies, the OTLP receiver and the seal.
+- **Untrusted:** the entry, each other process that a test starts from the project (a stdio MCP server, a verifier entry), and each child of these processes.
+
+Each option must give these 7 properties:
+
+1. The untrusted domain cannot write the checkout, `.nookku/`, the tests folder, the gate folder, `$NOOKKU_HOME` or the [harness](../../reference/glossary.md#harness) state of the [tester](../../reference/glossary.md#tester).
+2. Each test gets a new, empty scratch folder. The entry gets it as its working folder, as `HOME` and as `TMPDIR`.
+3. At the end of a test, the bridge copies `app-state/` and the model session files from the scratch folder into the test folder. The copy refuses links and special files, as the seal does. The seal covers the copy, and the record marks these files as entry-supplied.
+4. The entry gets only an explicit list of variables: the 2 variables of [SPEC.md section 6.1](../../../SPEC.md#61-environment-of-the-entry), the proxy variables of section 7, the variables that the config names, and the credentials of the test. It does not get the environment of the bridge.
+5. At the end of each test, the trusted domain stops each process of the untrusted domain. Thus an earlier test cannot leave a process that changes a later test.
+6. The gate reads a proof file only if the untrusted domain cannot write the file or a folder of its path. Else the proof check fails.
+7. The result names the mode, so a reader can tell the 2 claims apart. #784 gives the field and its SPEC text.
+
+The claim of the mode: the [tap records](../../reference/glossary.md#tap-record), the proxy records, the [audit](../../reference/glossary.md#audit), the [findings](../../reference/glossary.md#findings) of these records and the verdict come only from bytes that the trusted domain wrote. A change of these bytes by the entry before the seal is not possible, and a change after the seal makes `nookku gate verify` fail.
+
+The mode does not cover these items, with each option:
+
+- The entry-supplied files: OTLP spans, model session files and `app-state/`. A check that reads them, for example a [trace](../../reference/glossary.md#trace) point, keeps the trust of the trusted mode.
+- A call of the entry that does not go through a proxy. It is in no record, as today ([limits.md](../../limits.md)). Only option B can block it.
+- A fault of the kernel, the container runtime or the sandbox.
+- A denial of service, for example a full disk. Then a record write fails, and the test fails closed.
+
+## Option A: a second account
+
+The owner of the machine makes one account for the entry, for example `nookku-entry`, one time. One sudo rule lets the gate account run commands as that account. The bridge starts each untrusted process with `sudo -n -u nookku-entry`, with a clean environment. At the end of a test, it stops each process of that account with one `kill` as that account. One gate run at a time can use the account, and a lock file enforces this.
+
+The scratch folder is in a folder that the entry account owns, and the gate account can read it through a shared group. If the bridge cannot read a file of the scratch folder, the test fails. The tap token stays in `current.json` with mode `0600`, so the entry cannot read it.
+
+The trust claim comes from the user IDs of the operating system. The entry account cannot write a file of the gate account, cannot send a signal to its processes and cannot attach a debugger to them.
+
+This option also gives one more control. The gate can refuse an answer key that the entry account can read. [limits.md](../../limits.md) recommends this control today, as a manual step.
+
+Platforms:
+
+- **Local Linux:** yes. Setup: `useradd` and one sudoers line, one time, with root.
+- **Local macOS:** yes. Setup: `sysadminctl -addUser` and one sudoers line, one time, with an admin account. The entry account has no login of the harness, so the test gives the credential of the test as a variable.
+- **CI:** yes on GitHub-hosted Linux and macOS runners, because they give sudo with no password. The job adds 2 setup steps. A self-hosted runner needs the same setup by its owner.
+- **Workspace pod with no root:** no. A process in such a pod cannot change its user ID. In a pod, the gate refuses the mode and gives the reason.
+
+The checkout and each folder of its path must be readable by the entry account, and not writable by it. A folder in the home folder of a user can fail this. The gate checks it at the start and refuses with the path.
+
+Cost:
+
+- **Setup for the user:** 2 steps, one time, with admin rights.
+- **Run time:** one sudo start for each untrusted process and one stop for each test. I did not measure it. #784 measures it.
+- **Code:** one runner function that all places that start an untrusted process use (`stdio.py`, `bridge.py`, `mcp_proxy.py`, `verifier.py`), the scratch folder and its copy, the variable list, the checks of the account and the paths at the start, and the owner check of a proof file. No new dependency. This is the smallest option.
+
+Items that it closes: the root cause of #743 items 1 to 3, because the entry cannot make a link or write a file in the folders of the gate. The code fixes of #743 stay useful for the trusted mode, and they stay in #743. It closes #744 item 1 for the records of the trusted domain, #744 item 2 with property 6, and #744 item 3 with property 4.
+
+## Option B: a container or a sandbox of the operating system
+
+The bridge starts each untrusted process in a container (Docker or Podman), or in a sandbox of the operating system (bubblewrap on Linux, `sandbox-exec` on macOS). The checkout is a read-only mount. The scratch folder is the only writable mount. The network can be limited to the proxies.
+
+The trust claim is the claim of option A, plus one item: with the network limit, a call around the proxies is not possible. The claim depends on the container runtime or the sandbox.
+
+Platforms:
+
+- **Local Linux:** yes, with Docker or Podman. Bubblewrap needs user namespaces with no privileges, and some distributions limit them.
+- **Local macOS:** only in part. A container runs in a Linux VM (Docker Desktop or Colima), so the entry runs on Linux and reaches the proxies of the host through the VM network. Apple marks `sandbox-exec` as deprecated.
+- **CI:** yes on GitHub-hosted Linux runners, which have Docker. No on GitHub-hosted macOS runners, which do not have Docker.
+- **Workspace pod with no root:** no. The pod has no container runtime, and a pod with no privileges usually cannot make a user namespace.
+
+Cost:
+
+- **Setup for the user:** an image with the runtime of the app and its harness, pinned by digest, and a container runtime.
+- **Run time:** one container start for each test, and the pull or the build of the image. I did not measure it.
+- **Code:** a runner for each backend, the mounts, the change of the proxy addresses for the container network, the image pin in the gate file, and a test matrix for each backend. This is the largest option on a local machine.
+
+Items that it closes: the same items as option A.
+
+## Option C: the collectors in a separate pod
+
+The trusted domain leaves the machine or the container of the entry. The gate, the bridge, the tap and the proxies run in a separate container or pod, with a volume that the entry cannot mount. The entry runs in the Workspace container. The 2 sides share only the network and the scratch volume. A small runner in the entry container starts the entry on a request and carries its stdin and stdout over the network. The runner is in the untrusted domain, as the entry is. The tap records the bytes at the trusted side, so this changes no claim.
+
+The trust claim is the claim of option A. The platform gives the boundary: separate containers with separate file systems.
+
+Platforms:
+
+- **Workspace pod with no root:** yes. It needs a Koodam change: a collector container or pod next to the Workspace, a volume that the Workspace container does not mount, and a network policy.
+- **CI:** yes on Linux, with a service container.
+- **Local:** only with a container runtime, thus with the limits of option B.
+
+Cost:
+
+- **Setup for the user:** a Workspace option in Koodam, or a service container in CI.
+- **Run time:** one more network hop for each message. I did not measure it.
+- **Code:** the runner and its protocol, the remote start and stop, the transfer of the records, and a new deploy form. It also needs a Koodam issue. This is the largest option.
+
+Items that it closes: the same items as option A.
+
+## Comparison
+
+| | A: second account | B: container or sandbox | C: separate collector pod |
+|---|---|---|---|
+| Local Linux | yes | yes | with a container runtime |
+| Local macOS | yes | only in part | with a Linux VM |
+| GitHub-hosted Linux runner | yes | yes | yes |
+| GitHub-hosted macOS runner | yes | no | no |
+| Workspace pod with no root | no | no | yes, with a Koodam change |
+| Setup for the user | 1 account, 1 sudo rule | 1 image, 1 runtime | 1 Koodam option or 1 CI service |
+| Code | smallest | large | largest |
+| Blocks calls around the proxies | no | yes, with the network limit | no |
+
+## Recommendation
+
+I recommend option A, for these reasons:
+
+1. It has the smallest code and no new dependency.
+2. The boundary is the user ID of the operating system, which is a well-known control.
+3. It is the only option for both local macOS and local Linux, and for both GitHub-hosted runner systems.
+4. It closes the same 6 items as the other options.
+
+A Workspace pod with no root does not get the mode in the first version. The gate refuses the mode there and gives the reason. The runner function is the one place that starts an untrusted process. Thus option C can come later for a Workspace, with the same claim, if a user needs it.
+
+## What the owner decided
+
+The owner accepted this record on 2026-12-02, with option A. Option C is the planned later step for a Workspace pod with no root.
+
+## Consequences
+
+- #784 gives the name of the mode, the field of the result, the SPEC claim of each mode and the tests. The tests show that the entry cannot change a record, the gate folder, `current.json` or a proof file in this mode.
+- Option C is the planned later step for a Workspace pod with no root, in [#788](https://github.com/mohanraj00/nookku/issues/788). It uses the same runner function as #784.
+- The trusted mode stays the default, with its current claim.
