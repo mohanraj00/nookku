@@ -74,6 +74,33 @@ A live test calls each backend and each model API of the app. A recorded test ge
 - A gate file can have live tests and recorded tests. For example, make the base tests with one live gate run each week. Then run the recorded tests for each release. If a recorded test has a miss after an intended change of the app, run that test live to make a new base.
 - Nookku 1.0.0 and older refuse a gate file with the key `recorded` and run no test.
 
+## Limit the total of one check
+
+A gate limit is the most findings of one check in one test. A total limit is the most findings of one check in all tests of the gate file, or in a group of its tests ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Total limits"). Use it for a pass bar that is a total, for example "at most 1 answer key mismatch in the refusal tests":
+
+```json
+{"v": 1,
+ "tests": [
+  {"name": "stock_teapot", "script": "scripts/stock_teapot.jsonl"},
+  {"name": "stock_mug", "script": "scripts/stock_mug.jsonl"},
+  {"name": "refuse_gift", "script": "scripts/refuse_gift.jsonl"},
+  {"name": "refuse_price", "script": "scripts/refuse_price.jsonl"}],
+ "groups": {
+  "stock": ["stock_teapot", "stock_mug"],
+  "refusals": ["refuse_gift", "refuse_price"]},
+ "totals": [
+  {"check": "answer_key_mismatch", "most": 0, "group": "stock"},
+  {"check": "answer_key_mismatch", "most": 1, "group": "refusals"}]}
+```
+
+- A total limit with no `group` counts all tests of the gate file. A test can be in more than one group.
+- `most` is a count. A rate or a percentage is not a total limit.
+- `result.json` gives the count, the limit and the verdict of each total in `totals`. A total above its limit makes the gate fail, and `problems` has the text, for example `The total of answer_key_mismatch in the group refusals is 2, the limit is 1.`
+- If a test of a total did not run, failed before its verdict or is inconclusive, the total is not provable and has no count. The gate then does not pass.
+- A test with an adjudication fails the check `verdict` of a gate result, so an adjudication does not lower a total. Change the key or the agent, and run the gate again.
+- `nookku gate verify` computes each total again from the sealed records of the tests.
+- Nookku 1.0.0 and older refuse a gate file with the key `groups` or `totals` and run no test.
+
 ## Test a set of personas
 
 A persona set is a gate file with one test for each persona ([ADR 0002](../contributing/adr/0002-seeded-faults-personas-answer-keys-verifiers.md#decision-2-persona-sets-547-and-the-simulated-user-520)). The `name` of the test names the persona, and `persona` gives a persona file with the form of `nookku run --persona` ([cli.md](../reference/commands/run.md)):

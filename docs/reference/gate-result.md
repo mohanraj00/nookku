@@ -20,9 +20,9 @@ A controller reads these 6 fields. Each of them is always in the result.
 | `subject` | string or null | The digest that the caller gave to `nookku gate run --subject`: 1 to 512 characters. `null` only if the ledger has no valid subject. Then the verdict is `fail`. |
 | `gate` | string | The gate id. It is the name of the gate folder and of the copy of the seal. |
 | `reasons` | list of objects | Empty if the verdict is not `fail`. Each object is `{"test": string, "check": string}` for a check of a test that fails, or `{"proof": string, "check": string}` for a failure of a proof file. |
-| `problems` | list of strings | Empty if the verdict is not `fail`. Each string is a problem of the ledger of the run. |
+| `problems` | list of strings | Empty if the verdict is not `fail`. Each string is a problem of the ledger of the run or of a total limit. |
 
-The result has 4 more fields. The contract fixes their names and their types. Their items can get new optional fields, and SPEC.md section 7.15 gives the items.
+The result has 5 more fields. The contract fixes their names and their types. Their items can get new optional fields, and SPEC.md section 7.15 gives the items.
 
 | Field | Type | In the result |
 |---|---|---|
@@ -30,6 +30,7 @@ The result has 4 more fields. The contract fixes their names and their types. Th
 | `tests` | list of objects | Always. One object for each declared test. |
 | `proofs` | list of objects | Only if the gate file has the key `proofs`. |
 | `inconclusive` | list of objects | Only if a test is inconclusive. |
+| `totals` | list of objects | Only if the gate file has the key `totals`. |
 
 ## The field of the copy of the seal
 
@@ -113,6 +114,10 @@ These additions came after 1.0.0. Each one is a change of the first list, so `v`
 |---|---|---|
 | `recorded` | An optional field of `replay` in an object of `tests`, with the value `true`. | The test ran with the recorded responses of its base test, and called no backend. A test with no such field is a live test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Recorded tests", [#758](https://github.com/mohanraj00/nookku/issues/758)). |
 | `recorded` | A new value of `check`, in `reasons` and in the checks of a test. | A recorded test did not use the pinned records of its base test. |
+| `totals` | An optional field of `result.json`, a list of objects. | The count, the limit and the verdict of each total limit of the gate file: the most [findings](glossary.md#findings) of one check in all tests or in a group of tests ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Total limits", [#757](https://github.com/mohanraj00/nookku/issues/757)). |
+| Total limit texts | New texts in `problems`. | A total limit is above its limit, or a test with the verdict `pass` gives no count for it. |
+
+A total above its limit makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`, so `reasons` keeps its 2 forms, and the schema of 1.0.0 accepts the result. Thus `reasons` can be empty in a result with the verdict `fail`, as for a problem of the ledger.
 
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.
 

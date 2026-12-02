@@ -17,6 +17,11 @@ from nookku.trace import CHECKS
 VERSION = 1
 MAX_TESTS = 200
 MAX_PROOFS = 200
+# The most groups and the most total limits of a gate file. These are chosen values (#757).
+MAX_GROUPS = 200
+MAX_TOTALS = 200
+TOP_KEYS = {"v", "tests", "proofs", "groups", "totals"}
+TOTAL_KEYS = {"check", "most", "group"}
 # The most keys in the field path of a bound. This is a chosen value.
 MAX_FIELD = 32
 PROOF_KEYS = {"path", "max_age", "bound"}
@@ -69,9 +74,10 @@ def read_top(data: bytes) -> dict[str, Any]:
         raise
     except ValueError as e:
         raise GateError(f"the gate file is not JSON: {e}") from None
-    if not isinstance(top, dict) or not {"v", "tests"} <= set(top) <= {"v", "tests", "proofs"}:
+    if not isinstance(top, dict) or not {"v", "tests"} <= set(top) <= TOP_KEYS:
         raise GateError(
-            'the gate file must be an object with the keys "v" and "tests", and optional "proofs"'
+            'the gate file must be an object with the keys "v" and "tests", and optional "proofs", '
+            '"groups" and "totals"'
         )
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise GateError(f"the gate file version must be {VERSION}")
@@ -122,6 +128,62 @@ def parse(data: bytes) -> list[dict[str, Any]]:
         row["limits"] = dict(limits)
         row["replay"] = _replay(test["replay"], where) if "replay" in test else None
         out.append(row)
+    _totals(top, [row["name"] for row in out])
+    return out
+
+
+def parse_totals(data: bytes) -> list[dict[str, Any]]:
+    """The declared total limits of the bytes of a gate file, in order: the check, the name of
+    the group or None for all the tests, the most findings, and the names of the tests of the
+    total, in the order of the gate file (SPEC.md section 7.15, #757). Raise GateError."""
+    return _totals(read_top(data), [test["name"] for test in parse(data)])
+
+
+def _groups(top: dict[str, Any], names: list[str]) -> dict[str, list[str]]:
+    """The declared groups of a gate file: for each group, the names of its tests in the order
+    of the gate file."""
+    groups = top.get("groups", {})
+    if not isinstance(groups, dict) or len(groups) > MAX_GROUPS:
+        raise GateError(f'"groups" must be an object with 0 to {MAX_GROUPS} groups')
+    out: dict[str, list[str]] = {}
+    for group, tests in groups.items():
+        where = f"group {json_text(group)}"
+        if not state.is_test_id(group):
+            raise GateError(f"{where}: the name of a group must have the form of a test id")
+        if not isinstance(tests, list) or not tests:
+            raise GateError(f"{where} must be a list of 1 or more test names")
+        for name in tests:
+            if not isinstance(name, str) or name not in names:
+                raise GateError(f"{where}: {json_text(name)} is not the name of a test")
+        if len(set(tests)) != len(tests):
+            raise GateError(f"{where} names one test 2 times")
+        out[group] = [name for name in names if name in tests]
+    return out
+
+
+def _totals(top: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
+    groups = _groups(top, names)
+    totals = top.get("totals", [])
+    if not isinstance(totals, list) or len(totals) > MAX_TOTALS:
+        raise GateError(f'"totals" must be a list of 0 to {MAX_TOTALS} total limits')
+    out: list[dict[str, Any]] = []
+    for n, total in enumerate(totals, 1):
+        where = f"total limit {n}"
+        if not isinstance(total, dict) or not {"check", "most"} <= set(total) <= TOTAL_KEYS:
+            raise GateError(
+                f'{where} must be an object with the keys "check" and "most", and optional "group"'
+            )
+        check, most, group = total["check"], total["most"], total.get("group")
+        if not isinstance(check, str) or check not in CHECKS:
+            raise GateError(f"{where}: {json_text(check)} is not a check of the trace")
+        if not _is_count(most):
+            raise GateError(f"{where}: most is not a whole number")
+        if "group" in total and (not isinstance(group, str) or group not in groups):
+            raise GateError(f"{where}: {json_text(group)} is not the name of a group")
+        if any(t["check"] == check and t["group"] == group for t in out):
+            raise GateError(f"{where}: an earlier total limit has this check and this group")
+        tests = list(names) if group is None else groups[group]
+        out.append({"check": check, "group": group, "most": most, "tests": tests})
     return out
 
 
