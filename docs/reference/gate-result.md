@@ -48,6 +48,8 @@ The gate trusts the tested code ([SPEC.md section 7.15](../../SPEC.md#715-gate-r
 
 A pass shows that the sealed records of the declared tests meet the checks of the gate file. It does not show that the tested code did not change these records. Nookku is not a security boundary ([limits.md](../limits.md)).
 
+The gate result and its seal show only what the [bridge](glossary.md#bridge) collected from the tested entry. The entry is trusted code. A pass proves nothing against a hostile entry, also if the entry cannot write `$NOOKKU_HOME`. A [proof file](../how-to/gate-a-release.md#check-a-proof-file) has the trust of the process that wrote it, and the read of the file follows links.
+
 The seal and its copy show a change to the gate folder after the seal. They do not show a change by the tested code before the seal. The copy shows a later change only if the tested code and the later steps cannot write the place of the copy.
 
 In a CI job, the tested entry and the later steps of the job run with an account that can write `$NOOKKU_HOME`. Thus keep the copy where the later steps cannot change it. For example, upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then run `nookku gate verify` in a later job that only verifies. Nookku does not protect the copy from the account that runs the gate.
@@ -78,11 +80,25 @@ Only the exit code 0 is a pass. [The page of `nookku gate`](commands/gate.md) gi
 
 ## The JSON output of `nookku gate verify`
 
-A controller that can run a command uses this form. It has no gate id, so it reads the newest gate folder of the project `<dir>`:
+A controller that can run a command uses this form. With no gate id, it reads the newest gate folder of the project `<dir>`:
 
 ```bash
 nookku gate verify --root <dir> --json
 ```
+
+The newest gate folder is the folder in `.nookku/gates/` with the latest modification time. It is not always the folder of the last gate run:
+
+- A gate run that exits with 2 writes no gate folder.
+- A CI cache or a copy can keep the gate folders of an earlier job.
+- A change in an old gate folder gives that folder a new modification time.
+
+Thus the form with no gate id can read an older result of the same subject, and that result can be a pass. Give the gate id that the current `nookku gate run` printed, in its line `Gate <gate id>: <path>`. With `--json`, `nookku gate run` gives the path of the gate folder in `gate`, and `nookku gate verify` also accepts this path:
+
+```bash
+nookku gate verify <gate id> --root <dir> --json
+```
+
+Then compare `subject` with the digest of the new version (step 3 of [the rule](#the-rule-of-the-controller)). If the current gate run printed no gate id, stop the rollout.
 
 The command prints one JSON object on one line of stdout. The object has one of 2 forms:
 
@@ -141,4 +157,5 @@ A version 1 controller stops the rollout if `v` is not 1.
 
 - The 3 schemas check the form only. They do not check a rule that compares 2 fields, and they do not check the seal.
 - Step 2 of the rule shows only that `result.json` did not change after the seal. It does not check the [test folders](glossary.md#test-folder). Only `nookku gate verify` does the full check.
+- An inconclusive test keeps each of its checks, but a check that fails is not in `reasons` ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Inconclusive tests"). Thus read `tests[].checks` for each failed check.
 - `nookku gate verify` computes the result again and compares it with `result.json`. An older Nookku version does not compute a field that a later version added, so it can refuse a result of the later version. Thus run `nookku gate verify` with the Nookku version that made the gate run.
