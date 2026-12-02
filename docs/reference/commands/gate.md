@@ -21,7 +21,7 @@ The flags of `run` and `verify`:
 
 - `FILE`, for `run` only: the gate file. It is required.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.
-- `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder.
+- `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder: the folder in `.nookku/gates/` with the latest modification time. That can be the folder of an earlier gate run, so a controller gives the gate id that the current `nookku gate run` printed ([the gate result contract](../gate-result.md#the-json-output-of-nookku-gate-verify)).
 - `--root PATH`: the project. The default is the current folder.
 - `--tests-dir PATH`: the [tests folder](../cli.md#the-tests-folder). The default is `$NOOKKU_TESTS_DIR`, else `.nookku/tests`.
 - `--json`: print one JSON object on one line: `{"gate": ..., "result": ...}`, or `{"gate": ..., "error": ...}`. `gate` is the path of the gate folder, `result` is the object of `result.json`, and `error` is the reason. An object with `error` has no `gate` if the command stops before it has a gate folder: no gate folder is found, the tests folder is not valid, or `run` refuses its input.

@@ -272,6 +272,8 @@ koodam login claude-code -n dev-shop
 
 Kubernetes updates a mounted Secret after a short time ([Kubernetes docs](https://kubernetes.io/docs/concepts/configuration/secret/#using-secrets-as-files-from-a-pod)). A new login shell in the pod then has `CLAUDE_CODE_OAUTH_TOKEN`. The login shell also has the env of the gateway, and Claude Code uses the gateway env first. Thus step 9 removes the gateway env before it starts `claude`.
 
+**CAUTION:** Run a test in this pod only with an entry that you trust. The entry gets the environment of the bridge, thus this token and the gateway env ([Limits](#limits)).
+
 ## 6. Make the project
 
 In the pod, make the project and copy the entry into it. The entry `service_entry.py` sends each message to the Service URL in `TOY_SHOP_URL`. It starts no server:
@@ -475,4 +477,5 @@ If S1 fails for a tag that did not change, do not change the pin. A release does
 - This page does not cover Codex. The last Codex proof used Koodam 0.3.0. It passed W1 to W3, and Codex wrote no report ([data](../proofs/cluster/plugin-codex.json), [method of that run](https://github.com/mohanraj00/nookku/blob/3d4d6945/scripts/proof_cluster.py), [koodam#243](https://github.com/mohanraj00/koodam/issues/243)).
 - The egress spans show the hosts of the connections, not each call ([limits.md](limits.md)). The calls to the Service and the calls inside the pod have no span.
 - The export of the spans runs outside the pod, because the Workspace has no access to the logs of the proxy pods.
+- In a Workspace, the [entry](reference/glossary.md#entry) gets the environment of the [bridge](reference/glossary.md#bridge), thus of the shell that starts the test. An entry that runs an agent in the pod thus gets `CLAUDE_CODE_OAUTH_TOKEN` of step 5 and the gateway env of the login shell. Give a test only an entry that you trust with these values.
 - The proof uses a kind cluster.

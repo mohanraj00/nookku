@@ -131,6 +131,7 @@ A gate run can also check a file that a test or an analysis made, for example a 
 - `max_age` is the most age of the file in seconds. An older file fails with the reason `stale`.
 - `bound` is optional. `field` gives the keys of a number in the JSON file. A value above `most` fails with the reason `above_limit`.
 - A file that the run cannot read fails with the reason `missing`.
+- A proof file has the trust of the process that wrote it. The check shows only the bytes at `path` at the time of the read, and the read follows links. Thus let only a trusted step write the file and each folder of its path.
 
 ## Run the set
 
