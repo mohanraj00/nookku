@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from itertools import pairwise
 from pathlib import Path
@@ -54,6 +55,33 @@ def test_the_rows_follow_the_releases() -> None:
         assert {k: v for k, v in before.items() if k not in ("from", "to")} != {
             k: v for k, v in after.items() if k not in ("from", "to")
         }
+
+
+def test_an_unreleased_row_follows_a_closed_row() -> None:
+    if ROWS[-1]["from"] == compat_matrix.UNRELEASED:
+        assert len(ROWS) > 1 and ROWS[-2]["to"] is not None, FIX
+
+
+@pytest.mark.parametrize(("version", "first"), [("0.7.0", "unreleased"), ("0.8.0", "0.8.0")])
+def test_a_new_value_in_the_working_tree_closes_the_last_released_row(
+    monkeypatch: pytest.MonkeyPatch, version: str, first: str
+) -> None:
+    def run(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, stdout="v0.6.0\nv0.7.0\n")
+
+    def cells(read: Any) -> dict[str, Any]:
+        spec = "1.1" if read is compat_matrix.tree else "1.0"
+        return {"package": "nookku", "spec": spec, "writes": [], "reads": [], "verdict": None}
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(compat_matrix, "_at", lambda tag: tag)
+    monkeypatch.setattr(compat_matrix, "cells", cells)
+    monkeypatch.setattr(compat_matrix, "tree", lambda path: f'__version__ = "{version}"\n')
+    rows = compat_matrix.matrix()
+    assert [(r["from"], r["to"]) for r in rows] == [("0.6.0", "0.7.0"), (first, None)]
+    shown = compat_matrix.table(rows)
+    assert "| 0.6.0 to 0.7.0 |" in shown
+    assert "0.7.0 and later" not in shown
 
 
 def test_each_reader_reads_each_older_row() -> None:

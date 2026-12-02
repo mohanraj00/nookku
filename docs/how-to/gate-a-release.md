@@ -146,8 +146,41 @@ nookku gate verify <gate id>
 
 It exits with 0 if the result can be used and its verdict is `pass`, with 1 for `fail`, with 3 for `inconclusive`, and with 2 if the result cannot be used. For an inconclusive result, the output gives the count of the inconclusive tests. A later `nookku trace` of a test of the gate changes the seal of the test, so the gate result then cannot be used.
 
+## Bind the gate results of a release
+
+A release often needs more than one gate file for the same subject, for example `gates/stock.json` for the answers and `gates/refusals.json` for the refusals. Each gate run gives its own result. A release record binds them, so that a later step can show 3 facts: each required gate ran on the same subject, no gate result was left out, and no gate result changed after the record ([SPEC.md section 7.20](../../SPEC.md#720-release-record)).
+
+1. Run each gate file on the subject, and keep each gate ID that the command prints.
+2. Write the release file `gates/release.json`. Give each required gate file by its path and its SHA-256:
+
+   ```bash
+   shasum -a 256 gates/stock.json gates/refusals.json
+   ```
+
+   ```json
+   {"release": "shop-2.4.0", "subject": "sha256:ab12cd34",
+    "gates": [{"path": "gates/stock.json", "sha256": "<sha256 of stock.json>"},
+              {"path": "gates/refusals.json", "sha256": "<sha256 of refusals.json>"}]}
+   ```
+
+3. Write the release record. Name each gate result with `--gate`:
+
+   ```bash
+   nookku gate release gates/release.json --gate <gate id of stock> --gate <gate id of refusals>
+   ```
+
+The command never selects a gate result by time, so name the gate result of the last run of each gate file. It refuses a gate result that `nookku gate verify` cannot use, a gate result of another subject, a gate result of a gate file that the release file does not require, and a second gate result of one gate file. The release verdict is `pass` only if each required gate file has one gate result with the verdict `pass`. A refused gate result or a required gate file with no gate result makes the verdict `fail`. An `inconclusive` gate result with no `fail` makes it `inconclusive`. The command exits with 0 for `pass`, with 1 for `fail`, with 3 for `inconclusive`, and with 2 if the release file or a gate ID is not valid.
+
+The record folder is `.nookku/releases/<record id>/`. Upload it with the gate folders, the tests folder and `$NOOKKU_HOME/seals/`. In the later job, check the record:
+
+```bash
+nookku gate release verify <record id>
+```
+
+It verifies each named gate result again and computes the record again. If a `result.json` of a named gate result changed after the record, the record cannot be used, and the command exits with 2.
+
 ## Limits
 
-- Only a person or CI runs `nookku gate run`. The relay denies it from the model, with each policy.
+- Only a person or CI runs `nookku gate run` and `nookku gate release`. The relay denies them from the model, with each policy.
 - The gate trusts the tested code. A tested [entry](../reference/glossary.md#entry) runs with the permissions of the account, so it can change a record before the seal. Run a gate only on code that you trust ([the trust model](../reference/gate-result.md#the-trust-model)).
 - In 0.7.0, `nookku gate verify` cannot use a gate folder of Nookku 0.6.2 or older whose `gate.json` has the key `answer_key`. It exits with 2. Run the gate again with 0.7.0.

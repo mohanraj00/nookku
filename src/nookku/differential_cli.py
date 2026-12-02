@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, differential
+from nookku import bridge, differential, seal
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_dir: str) -> None:
@@ -57,6 +58,11 @@ def command(
         try:
             rule = differential.rule_of(args.field, args.match, args.tolerance)
             folder, lines = differential.run(root, path, subjects, rule)
+        except seal.WriteError as e:
+            print(f"nookku: {e}", file=sys.stderr)
+            if args.json:
+                say(str(e), {"error": str(e)})
+            return 1
         except (differential.DifferentialError, bridge.BridgeError) as e:
             say(f"nookku: {e}", {"error": str(e)})
             return 2

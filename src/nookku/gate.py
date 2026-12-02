@@ -122,9 +122,13 @@ def folder_of(root: Path) -> Path:
 
 
 def _new_folder(root: Path) -> Path:
-    parent = folder_of(root)
+    return new_folder(folder_of(root), PREFIX)
+
+
+def new_folder(parent: Path, prefix: str) -> Path:
+    """A new folder <prefix><date>-<time>-<8 hex digits> in parent, with no seal copy yet."""
     parent.mkdir(parents=True, exist_ok=True)
-    stamp = PREFIX + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = prefix + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     # The seal copy is $NOOKKU_HOME/seals/<gate id>.json, and other projects
     # can share NOOKKU_HOME. Thus the id has a random part, as a test id has.
     for _ in range(100):
@@ -136,7 +140,7 @@ def _new_folder(root: Path) -> Path:
         except FileExistsError:
             continue
         return folder
-    raise GateError(f"cannot make a new gate folder in {parent}")
+    raise GateError(f"cannot make a new folder in {parent}")
 
 
 def _input_name(key: str, form: str | None) -> str:
@@ -194,7 +198,8 @@ def ledger_row(
 def run(root: Path, gate_path: Path, subject: str) -> tuple[Path, list[str]]:
     """Run each declared test, write the result folder, and return it with the lines of each
     test run. Raise GateError if the gate file or the subject is not valid or no egress answer
-    exists. Then no test runs and no folder is written."""
+    exists. Then no test runs and no folder is written. Raise seal.WriteError if the result
+    cannot be sealed."""
     problem = subject_problem(subject)
     if problem:
         raise GateError(problem)
@@ -302,7 +307,10 @@ def run(root: Path, gate_path: Path, subject: str) -> tuple[Path, list[str]]:
     (folder / RUN).write_text(json_text(ledger, indent=1) + "\n", encoding="utf-8")
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
     (folder / RESULT).write_text(json_text(result, indent=1) + "\n", encoding="utf-8")
-    seal.write(folder)
+    try:
+        seal.write(folder)
+    except OSError as e:
+        raise seal.WriteError(f"Cannot seal the gate result. {e}") from e
     return folder, lines
 
 
@@ -809,21 +817,9 @@ def verify(folder: Path) -> tuple[dict[str, Any] | None, str | None]:
     folder one time, and its SHA-256 must be the SHA-256 in the copy of the seal. Each pinned
     file of each test must have its pinned SHA-256. The result that the process computes again
     from these bytes must be result.json."""
-    result = seal.verify(folder)
-    if not result["intact"] or result["copy"] != "same":
-        return None, f"The seal of the gate is not intact with a copy. {seal.summary(result)}"
-    files = seal.copy_files(folder.name) or {}
-    data: dict[str, bytes] = {}
-    for name, sha in sorted(files.items()):
-        try:
-            data[name] = (folder / name).read_bytes()
-        except OSError:
-            return None, f"{name} cannot be read."
-        if seal.sha256_of(data[name]) != sha:
-            return None, f"{name} is not the file of the seal."
-    for name in (GATE_FILE, RUN, RESULT):
-        if name not in data:
-            return None, f"The copy of the seal does not cover {name}."
+    data, why = sealed_files(folder, "gate", (GATE_FILE, RUN, RESULT))
+    if data is None:
+        return None, why
     ledger, stored = _json(data[RUN]), _json(data[RESULT])
     if not isinstance(ledger, dict):
         return None, f"{RUN} is not a JSON object."
@@ -860,15 +856,43 @@ def verify(folder: Path) -> tuple[dict[str, Any] | None, str | None]:
     return report, None
 
 
+def sealed_files(
+    folder: Path, kind: str, names: tuple[str, ...]
+) -> tuple[dict[str, bytes] | None, str | None]:
+    """The bytes of each file of the copy of the seal, from one read each, or None and the
+    reason. The seal must be intact with a same copy, each SHA-256 must be the one of the copy,
+    and the copy must cover each of names."""
+    result = seal.verify(folder)
+    if not result["intact"] or result["copy"] != "same":
+        return None, f"The seal of the {kind} is not intact with a copy. {seal.summary(result)}"
+    files = seal.copy_files(folder.name) or {}
+    data: dict[str, bytes] = {}
+    for name, sha in sorted(files.items()):
+        try:
+            data[name] = (folder / name).read_bytes()
+        except OSError:
+            return None, f"{name} cannot be read."
+        if seal.sha256_of(data[name]) != sha:
+            return None, f"{name} is not the file of the seal."
+    for name in names:
+        if name not in data:
+            return None, f"The copy of the seal does not cover {name}."
+    return data, None
+
+
 def find(root: Path, gate: str | None) -> Path | None:
     """The gate folder of a gate id or a path, else the newest gate folder."""
-    if gate is not None:
-        path = Path(gate)
+    return find_in(folder_of(root), gate)
+
+
+def find_in(top: Path, name: str | None) -> Path | None:
+    """The folder of an id in top or a path, else the newest folder in top."""
+    if name is not None:
+        path = Path(name)
         if path.is_dir():
             return path
-        found = folder_of(root) / gate
-        return found if state.is_test_id(gate) and found.is_dir() else None
-    top = folder_of(root)
+        found = top / name
+        return found if state.is_test_id(name) and found.is_dir() else None
     folders = [p for p in top.iterdir() if p.is_dir()] if top.is_dir() else []
     return max(folders, key=lambda p: (p.stat().st_mtime_ns, p.name)) if folders else None
 

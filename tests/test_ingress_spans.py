@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from nookku import ingress_spans, seal, trace
+from nookku import egress_spans, ingress_spans, seal, trace
 from nookku.cli import main
 from nookku.record import RecordError
 
@@ -96,16 +96,24 @@ def test_a_missing_spans_file_stops_the_trace(
     assert not (f / ingress_spans.FILE).exists()
 
 
-def test_the_copy_replaces_a_symlink_and_not_its_target(tmp_path: Path) -> None:
+def test_the_ingress_copy_replaces_a_symlink_that_appears_after_verify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     f = folder(tmp_path)
     target = tmp_path / "target.jsonl"
     target.write_text("keep\n")
-    (f / ingress_spans.FILE).symlink_to(target)
-    seal.write(f)
+    copy_in = egress_spans.copy_in
+
+    def link_then_copy(data: bytes, folder: Path, name: str) -> None:
+        (folder / name).symlink_to(target)
+        copy_in(data, folder, name)
+
+    monkeypatch.setattr(egress_spans, "copy_in", link_then_copy)
     spans = spans_file(tmp_path)
     assert main(["trace", TEST, "--root", str(tmp_path), "--ingress", str(spans)]) == 0
     assert target.read_text() == "keep\n"
     assert not (f / ingress_spans.FILE).is_symlink()
+    assert seal.verify(f)["intact"]
 
 
 def test_a_span_with_no_version_is_version_1() -> None:
