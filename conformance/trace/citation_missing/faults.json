@@ -1,6 +1,10 @@
 {
  "faults": [
   {
+   "check": "citation_not_read",
+   "turn": 6
+  },
+  {
    "check": "citation_missing",
    "turn": 2
   },
@@ -11,6 +15,10 @@
   {
    "check": "citation_missing",
    "turn": 5
+  },
+  {
+   "check": "citation_missing",
+   "turn": 6
   }
  ]
 }

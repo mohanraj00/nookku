@@ -1,8 +1,8 @@
 {
  "v": "0.2",
  "test": "20261201-080000-cm01",
- "turns": 5,
- "items": 15,
+ "turns": 6,
+ "items": 18,
  "sessions": [
   {
    "harness": "claude-code",
@@ -10,7 +10,7 @@
    "file": "sessions/claude-code/4f1c2a7e-0d3b-4c55-9a61-2b8e5d7c9f10.jsonl",
    "inferred": false,
    "version": "2.1.286",
-   "items": 15,
+   "items": 18,
    "ignored": {}
   }
  ],
@@ -25,9 +25,9 @@
   "agent_error": 0,
   "repeated_reply": 0,
   "reply_not_from_model": 0,
-  "citation_not_read": 0,
+  "citation_not_read": 1,
   "citation_out_of_scope": 0,
-  "citation_missing": 3,
+  "citation_missing": 4,
   "answer_key_mismatch": 0,
   "answer_key_missing": 0,
   "tool_error": 0,
@@ -60,6 +60,11 @@
  },
  "findings": [
   {
+   "check": "citation_not_read",
+   "turn": 6,
+   "detail": "the value of sources in the reply is not a locator or a list of locators"
+  },
+  {
    "check": "citation_missing",
    "turn": 2,
    "detail": "the reply has no source locator at sources"
@@ -72,6 +77,11 @@
   {
    "check": "citation_missing",
    "turn": 5,
+   "detail": "the reply has no source locator at sources"
+  },
+  {
+   "check": "citation_missing",
+   "turn": 6,
    "detail": "the reply has no source locator at sources"
   }
  ]

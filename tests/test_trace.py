@@ -659,7 +659,7 @@ def test_a_reply_that_the_rule_takes_must_have_a_locator() -> None:
         {"input": "Q?", "reply": None},
     ]
     found = trace.citations_missing(turns, "sources", {"kind": "answer"})
-    assert [f["turn"] for f in found] == [2, 3, 5, 6]
+    assert [f["turn"] for f in found] == [2, 3, 5, 6, 7, 8]
     assert found[0] == {
         "check": "citation_missing",
         "turn": 2,

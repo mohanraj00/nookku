@@ -154,8 +154,9 @@ def citations_missing(
     exchanges: list[dict[str, Any]], field: str, rule: dict[str, Any]
 ) -> list[dict[str, Any]]:
     """One citation_missing finding for each reply that must have a source locator and has
-    none: an empty list, an empty string or no value at `field`. A value that is not a locator,
-    also a JSON null, gives its citation_not_read finding. An empty field turns the check off."""
+    none: an empty list, an empty string, no value at `field`, or a value that is not a locator,
+    also a JSON null. Such a value also gives its citation_not_read finding. An empty field
+    turns the check off."""
     out: list[dict[str, Any]] = []
     if not field:
         return out
@@ -163,7 +164,7 @@ def citations_missing(
         reply = r.get("reply")
         if not isinstance(reply, str) or not must_cite(_structured(reply), rule):
             continue
-        if locators(reply, field) == []:
+        if not locators(reply, field):
             detail = f"the reply has no source locator at {field}"
             out.append(_found("citation_missing", i, detail))
     return out

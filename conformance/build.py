@@ -2171,7 +2171,8 @@ REPLY_FIELD_CASE = reply_case(
 # Source locators of a reply (SPEC.md section 8.6, citation_not_read), with citation_field
 # `sources`. Turn 1 cites the one page that it read. Turn 2 cites 2 pages and read only 1, and it
 # cites the page that it read 2 times. Turn 3 has a reply with no locators. Turn 4 has a value
-# that is not a list of strings. With no citation_field, the same turns give no finding.
+# that is not a list of strings, so it also has no locator (citation_missing). With no
+# citation_field, the same turns give no finding.
 KB_PAGE = "policy/returns#4: You can return a mug in 30 days."
 CITE_TURNS: list[tuple[str, str | None]] = [
     ('{"reply": "You can return it in 30 days.", "sources": ["policy/returns#4"]}', KB_PAGE),
@@ -2193,6 +2194,11 @@ CITED_BAD_VALUE = {
     "check": "citation_not_read",
     "turn": 4,
     "detail": "the value of sources in the reply is not a locator or a list of locators",
+}
+CITED_BAD_MISSING = {
+    "check": "citation_missing",
+    "turn": 4,
+    "detail": "the reply has no source locator at sources",
 }
 
 
@@ -2254,14 +2260,16 @@ def citation_case(test: str, keys: dict | None, found: list[dict]) -> dict:
             "model_api": None,
             "mcp": None,
             "database": None,
-            "counts": counts(citation_not_read=len(found)),
+            "counts": counts(**Counter(f["check"] for f in found)),
             "findings": found,
         },
     }
 
 
 CITATION_CASE = citation_case(
-    "20261113-080000-ci01", {"citation_field": "sources"}, [CITED_SHIPPING, CITED_BAD_VALUE]
+    "20261113-080000-ci01",
+    {"citation_field": "sources"},
+    [CITED_SHIPPING, CITED_BAD_VALUE, CITED_BAD_MISSING],
 )
 CITATION_OFF_CASE = citation_case("20261113-080000-ci02", None, [])
 
@@ -2528,6 +2536,7 @@ MISSING_TURNS: list[tuple[str, str]] = [
     ("When does the east branch open?", '{"kind": "answer", "text": "At 8."}'),
     ("Can you renew my card?", '{"kind": "refusal", "text": "Ask at the desk."}'),
     ("Where is the west branch?", '{"kind": "answer", "text": "On Elm Road.", "sources": ""}'),
+    ("When does the main branch open?", '{"kind": "answer", "text": "At 7.", "sources": null}'),
 ]
 MISSING_ANY_TURNS: list[tuple[str, str]] = [
     MISSING_TURNS[0],
@@ -2547,7 +2556,20 @@ def missing(turn: int) -> dict:
 
 
 CITATION_MISSING_CASE = scope_case(
-    "20261201-080000-cm01", MISSING_KEYS, MISSING_TURNS, [missing(2), missing(3), missing(5)]
+    "20261201-080000-cm01",
+    MISSING_KEYS,
+    MISSING_TURNS,
+    [
+        {
+            "check": "citation_not_read",
+            "turn": 6,
+            "detail": "the value of sources in the reply is not a locator or a list of locators",
+        },
+        missing(2),
+        missing(3),
+        missing(5),
+        missing(6),
+    ],
 )
 CITATION_MISSING_ANY_REPLY_CASE = scope_case(
     "20261201-080000-cm02",
