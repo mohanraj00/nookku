@@ -459,7 +459,8 @@ def _test_checks(
     """The checks of one declared test. The first check that cannot use its records stops the
     list, so that no later check reads bytes that the seal does not cover. `record` gets the
     changed turns of a replay check. `counted` gets the count of each class that the verdict of
-    the test uses, only if verdict.json is the verdict that the check computes again."""
+    the test uses, only if each check before `verdict` passed and verdict.json is the verdict
+    that the check computes again."""
     name = declared["name"]
     if row is None or row.get("name") != name:
         return [_check("missing_test", False, "The ledger has no row for the test.")]
@@ -509,8 +510,11 @@ def _test_checks(
         text = f"{verdict.FILE} is not the verdict of {verdict.MANIFEST} and {verdict.FINDINGS}."
         checks.append(_check("verdict", False, text))
     else:
+        # A failed check before `verdict` gives no count: the findings can then be those of
+        # another script or another entry (SPEC.md section 7.15, #780).
+        if all(c["verdict"] == PASS for c in checks):
+            counted.update(_counted(report))
         checks.append(_check("verdict", report["verdict"] == PASS, verdict.summary(report)))
-        counted.update(_counted(report))
     counts = {c["check"]: c["count"] for c in report["classes"]}
     over = [
         f"{c}: {'no valid count' if counts.get(c) is None else counts[c]}, the limit is {most}"

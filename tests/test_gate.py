@@ -1267,6 +1267,29 @@ def test_a_passing_test_with_no_count_fails_its_total(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("check", ["script", "entry"])
+def test_a_test_with_a_failed_check_before_its_verdict_gives_no_count(
+    check: str, tmp_path: Path
+) -> None:
+    # verdict.json of the test mug is the computed verdict, but the test is not the declared
+    # one: the findings can be those of another script or another entry (#780).
+    case = tmp_path / "case"
+    shutil.copytree(ROOT / "conformance" / "gate" / "total_at_limit", case)
+    data, inputs, ledger, copies = _case_run(case, tmp_path)
+    if check == "script":
+        inputs["mug"]["script.jsonl"] = b'{"said": "What is the price of product mug?"}\n'
+    else:
+        ledger["tests"][1]["entry"] = ["python", "other.py"]
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+    # Another script also fails the check `turns`.
+    assert result["reasons"][0] == {"test": "mug", "check": check}
+    total = result["totals"][0]
+    assert total["count"] is None and total["verdict"] is None
+    assert total["unproved"] == ["mug"]
+    # The failed test is the reason. The total adds no problem.
+    assert result["problems"] == []
+
+
 def test_a_gate_file_with_no_totals_has_no_key_totals_in_the_result(tmp_path: Path) -> None:
     case = ROOT / "conformance" / "gate" / "pass"
     data, inputs, ledger, copies = _case_run(case, tmp_path)
