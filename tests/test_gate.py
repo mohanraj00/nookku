@@ -313,7 +313,9 @@ def test_a_base_that_changes_after_the_run_fails_missing_base(
 
 def test_a_replay_that_breaks_a_rule_is_refused() -> None:
     for replay, error in (
-        ({"base": "t-1"}, 'only the keys "base" and "changed"'),
+        ({"base": "t-1"}, 'the keys "base" and "changed", and optional "recorded"'),
+        ({"base": "t-1", "changed": 0, "live": True}, 'and optional "recorded"'),
+        ({"base": "t-1", "changed": 0, "recorded": 1}, "the replay recorded must be true or false"),
         ({"base": "../t", "changed": 0}, "the replay base must be a test id"),
         ({"base": "t-1", "changed": -1}, "the replay changed must be a whole number"),
     ):
@@ -465,6 +467,16 @@ def _case_test(folder: Path, given: dict) -> bytes:
         "script": {"source": None, "file": "script.jsonl", "sha256": script.sha256(body)},
         "verdict": {"limits": given["limits"], "unread": []},
     }
+    if "recorded" in given:
+        # A test with the recorded backends of a base: the manifest key of SPEC.md section 7.10,
+        # with the SHA-256 of each record of the base folder that the bridge copies.
+        base = folder.parent / given["recorded"]
+        files = {
+            n: seal.sha256_of((base / n).read_bytes())
+            for n in gate.replay.COPIED
+            if (base / n).is_file()
+        }
+        manifest["replay"] = {"base": given["recorded"], "files": files, "ignore": {}}
     (folder / "manifest.json").write_text(json.dumps(manifest))
     findings = {"counts": given["counts"]}
     for key in ("second_messages", "outside_failures"):
@@ -493,10 +505,21 @@ def _records(folder: Path, messages: list, oks: list, tap: list | None) -> None:
 
 
 def _case_base(folder: Path, given: dict) -> None:
-    """A sealed base test of a replay check, with only its relay and tap records."""
+    """A sealed base test of a replay check, with its relay and tap records. If the case gives
+    `backend`, the rows of its backend record, the base also has `manifest.json` and
+    `backend.jsonl`: the files of a test with the recorded backends. If the case gives `change`,
+    a file name, that file changes after the seal, so the seal is not intact."""
     folder.mkdir(parents=True)
     _records(folder, given["messages"], [True] * len(given["messages"]), given["tap"])
+    if "backend" in given:
+        (folder / "manifest.json").write_text(json.dumps({"test": folder.name}))
+        rows = record.Writer(folder / "backend.jsonl")
+        for row in given["backend"]:
+            rows.append(row)
     seal.write(folder)
+    if "change" in given:
+        with (folder / given["change"]).open("a") as fh:
+            fh.write("\n")
 
 
 def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
@@ -510,7 +533,8 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     inputs, rows = {}, []
     for test in gate.parse(data):
         name = test["name"]
-        pin = None if test["replay"] is None else gate.base_pin(tests_dir, test["replay"]["base"])
+        want = test["replay"]
+        pin = None if want is None else gate.base_pin(tests_dir, want["base"], want["recorded"])
         if name not in given["tests"]:
             rows.append(gate.ledger_row(name, None, given["errors"][name], None, pin))
             continue
@@ -947,3 +971,224 @@ def test_a_gate_checks_each_field_of_an_answer(
     assert limits["text"] == "answer_key_mismatch: 1, the limit is 0."
     assert gate.verify(_folder(root, out))[1] is None
     assert main(["gate", "verify", "--root", str(root)]) == 1
+
+
+# A toy shop app that asks its stock service for each message. TOY_WORD plants a changed reply,
+# and TOY_SKU plants a request that the base test did not make.
+STOCK_APP = """
+import json, os, sys, urllib.request
+
+sku = os.environ.get("TOY_SKU", "teapot-set")
+for raw in sys.stdin.buffer:
+    request = json.loads(raw)
+    try:
+        with urllib.request.urlopen(os.environ["STOCK_URL"] + "/stock?sku=" + sku, timeout=5) as r:
+            left = json.loads(r.read())["left"]
+    except OSError:
+        left = "No"
+    word = os.environ.get("TOY_WORD", "left")
+    out = {"v": 1, "id": request["id"], "reply": f"{left} teapot sets {word}."}
+    sys.stdout.write(json.dumps(out) + "\\n")
+    sys.stdout.flush()
+"""
+
+
+def _stock_shop(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[Path, Path, str]:
+    """A toy shop project with a stock service, and the base test of one live gate run. The
+    service stops before the return, so a later live call fails."""
+    from toy_stock_server import StockServer
+
+    from nookku import discovery
+
+    root = tmp_path / "shop"
+    (root / ".nookku").mkdir(parents=True)
+    conf = {"entry": [sys.executable, "-c", STOCK_APP], "models": []}
+    (root / ".nookku" / "config.json").write_text(json.dumps(conf))
+    (root / "gates" / "scripts").mkdir(parents=True)
+    text = '{"said": "Do you have the teapot set?"}\n{"said": "And now?"}\n'
+    (root / "gates" / "scripts" / "stock.jsonl").write_text(text)
+    path = root / "gates" / "gate.json"
+    path.write_text(
+        json.dumps({"v": 1, "tests": [{"name": "stock", "script": "scripts/stock.jsonl"}]})
+    )
+    with StockServer() as stock:
+        backends = [{"name": "stock", "env": "STOCK_URL", "url": stock.url}]
+        discovery.register(root, discovery.make(backends=backends))
+        code, out = _run(root, path, capsys)
+    assert code == 0, out
+    return root, path, out["result"]["tests"][0]["test"]
+
+
+def _recorded(path: Path, base: str, **more: object) -> None:
+    replay = {"base": base, "changed": 0, "recorded": True}
+    test = {"name": "stock", "script": "scripts/stock.jsonl", "replay": replay, **more}
+    path.write_text(json.dumps({"v": 1, "tests": [test]}))
+
+
+def test_a_recorded_test_calls_no_backend_and_the_result_names_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path, base = _stock_shop(tmp_path, capsys)
+    _recorded(path, base)
+    code, out = _run(root, path, capsys)
+    assert code == 0, out
+    test = out["result"]["tests"][0]
+    assert test["replay"] == {
+        "base": base,
+        "test": test["test"],
+        "most": 0,
+        "changed": 0,
+        "turns": [],
+        "recorded": True,
+    }
+    assert [c["check"] for c in test["checks"]][-3:] == [
+        "missing_base",
+        "recorded",
+        "changed_turns",
+    ]
+    folder = _folder(root, out)
+    # The ledger pins the manifest and each record of the base that the players use.
+    pin = json.loads((folder / gate.RUN).read_text())["tests"][0]["replay"]
+    assert pin["recorded"] is True
+    assert set(pin["files"]) == {"manifest.json", "relay.jsonl", "tap.jsonl", "backend.jsonl"}
+    manifest = json.loads((root / ".nookku" / "tests" / test["test"] / "manifest.json").read_text())
+    assert manifest["replay"]["base"] == base
+    assert manifest["replay"]["files"] == {
+        n: sha for n, sha in pin["files"].items() if n != "manifest.json"
+    }
+    assert main(["gate", "verify", "--root", str(root)]) == 0
+    assert f"recorded backends of {base}): pass." in capsys.readouterr().out
+
+
+def test_a_changed_reply_or_a_miss_of_a_recorded_test_fails_the_gate(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, path, base = _stock_shop(tmp_path, capsys)
+    _recorded(path, base)
+    # The planted change: the app uses another word in each reply.
+    monkeypatch.setenv("TOY_WORD", "in stock")
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    reasons = [{"test": "stock", "check": c} for c in ("verdict", "changed_turns")]
+    assert out["result"]["reasons"] == reasons
+    checks = {c["check"]: c["text"] for c in out["result"]["tests"][0]["checks"]}
+    assert checks["verdict"] == "Verdict: fail. replay_changed: 2, the limit is 0."
+    assert out["result"]["tests"][0]["replay"]["turns"] == [1, 2]
+    assert gate.verify(_folder(root, out))[1] is None
+    # The planted miss: the app asks for a product that the base test did not ask for.
+    monkeypatch.delenv("TOY_WORD")
+    monkeypatch.setenv("TOY_SKU", "blue-mug")
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    checks = {c["check"]: c["text"] for c in out["result"]["tests"][0]["checks"]}
+    assert "replay_miss: 2, the limit is 0." in checks["verdict"]
+    assert gate.verify(_folder(root, out))[1] is None
+
+
+def test_a_recorded_test_with_a_base_that_is_not_sealed_does_not_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path, base = _stock_shop(tmp_path, capsys)
+    _recorded(path, base)
+    code, out = _run(root, path, capsys)
+    assert code == 0, out
+    passed = _folder(root, out)
+    with (root / ".nookku" / "tests" / base / "backend.jsonl").open("a") as fh:
+        fh.write("\n")
+    # The result of the earlier run cannot be used: the base is not the pinned base.
+    _, problem = gate.verify(passed)
+    assert problem is not None and "missing_base" in problem
+    # A new run refuses the start of the test, and no test folder is made.
+    before = sorted(p.name for p in (root / ".nookku" / "tests").iterdir())
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    test = out["result"]["tests"][0]
+    assert test["test"] is None
+    assert test["checks"] == [
+        {
+            "check": "missing_test",
+            "verdict": "fail",
+            "text": f"the test did not start: the seal of the base test {base} is not intact "
+            "with a same copy (SPEC.md section 7.4), so the replay cannot trust its records",
+        }
+    ]
+    assert test["replay"]["recorded"] is True and test["replay"]["changed"] is None
+    assert sorted(p.name for p in (root / ".nookku" / "tests").iterdir()) == before
+    assert gate.verify(_folder(root, out))[1] is None
+
+
+def test_a_recorded_test_with_no_base_does_not_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path = _shop(tmp_path, TWO[:1])
+    replay = {"base": "20261101-101500-3f2a", "changed": 0, "recorded": True}
+    path.write_text(json.dumps({"v": 1, "tests": [{**TWO[0], "replay": replay}]}))
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    assert out["result"]["reasons"] == [{"test": "refund", "check": "missing_test"}]
+    assert "20261101-101500-3f2a" in out["result"]["tests"][0]["checks"][0]["text"]
+
+
+def _changed_case(tmp_path: Path, change: object) -> dict:
+    """The result of the case recorded_pass after `change` changed its case data."""
+    source = ROOT / "conformance" / "gate" / "recorded_pass"
+    case = tmp_path / "case"
+    shutil.copytree(source, case)
+    given = json.loads((case / "case.json").read_text())
+    change(given)  # type: ignore[operator]
+    (case / "case.json").write_text(json.dumps(given))
+    data, inputs, ledger, copies = _case_run(case, tmp_path)
+    return gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+
+
+def test_a_test_that_used_the_records_of_another_base_fails_the_check_recorded(
+    tmp_path: Path,
+) -> None:
+    def other_base(given: dict) -> None:
+        # The manifest of the test names another base test, with another backend record.
+        other = json.loads(json.dumps(given["bases"]["t-base"]))
+        other["backend"][0]["status"] = 500
+        given["bases"]["t-other"] = other
+        given["tests"]["stock"]["recorded"] = "t-other"
+
+    result = _changed_case(tmp_path, other_base)
+    assert result["reasons"] == [{"test": "stock", "check": "recorded"}]
+    checks = {c["check"]: c["text"] for c in result["tests"][0]["checks"]}
+    assert checks["recorded"] == (
+        "The manifest of the test does not name the pinned records of the base test t-base as "
+        "the source of its recorded backends."
+    )
+    # The test still has the check changed_turns.
+    assert checks["changed_turns"] is None
+
+
+def test_a_live_test_does_not_pass_as_a_recorded_test(tmp_path: Path) -> None:
+    def live(given: dict) -> None:
+        del given["tests"]["stock"]["recorded"]
+
+    result = _changed_case(tmp_path, live)
+    assert result["reasons"] == [{"test": "stock", "check": "recorded"}]
+
+
+def test_a_ledger_that_does_not_record_the_recorded_backends_fails_missing_base(
+    tmp_path: Path,
+) -> None:
+    case = ROOT / "conformance" / "gate" / "recorded_pass"
+    data, inputs, ledger, copies = _case_run(case, tmp_path)
+    del ledger["tests"][0]["replay"]["recorded"]
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+    checks = {c["check"]: c["text"] for c in result["tests"][0]["checks"]}
+    assert checks["missing_base"] == (
+        "The ledger does not record the declared use of the recorded backends."
+    )
+    assert "recorded" not in checks and "changed_turns" not in checks
+
+
+def test_a_gate_file_with_no_recorded_key_gives_the_result_and_the_ledger_of_before() -> None:
+    replay = {"base": "t-base", "changed": 0}
+    test = {"name": "a", "script": "s.jsonl", "replay": replay}
+    for value in (replay, {**replay, "recorded": False}):
+        parsed = gate.parse(json.dumps({"v": 1, "tests": [{**test, "replay": value}]}).encode())
+        assert parsed[0]["replay"] == {**replay, "recorded": False}
+    # The pin of a test with no recorded backends has no key `recorded` and only 2 files.
+    assert gate.base_pin(Path("no-tests"), "t-base") == {"base": "t-base", "files": {}}

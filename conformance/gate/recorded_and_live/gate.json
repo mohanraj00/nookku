@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock",
+   "script": "scripts/stock.jsonl",
+   "replay": {
+    "base": "t-base",
+    "changed": 0,
+    "recorded": true
+   }
+  },
+  {
+   "name": "stock_live",
+   "script": "scripts/stock_live.jsonl"
+  },
+  {
+   "name": "stock_compare",
+   "script": "scripts/stock_compare.jsonl",
+   "replay": {
+    "base": "t-base",
+    "changed": 0
+   }
+  }
+ ]
+}
