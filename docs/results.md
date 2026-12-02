@@ -451,6 +451,8 @@ Thus the proof of 0.5.7 recorded a test in a Workspace with each harness, and on
 
 [scripts/proof_setup.py](../scripts/proof_setup.py) runs the setup guide ([setup.md](../src/nookku/setup.md)) in Claude Code on a copy of the [full toy shop](../examples/toy-shop-full/README.md) with no `entry.py`, no `APP_SPEC.md` and no `README.md`. It gives 3 prompts in one session: the guide with the prompt of [test-your-app.md](how-to/test-your-app.md#2-run-the-setup-in-the-harness), the answers of the tester, and a yes. The model can read and write files and run `nookku check` with no question. Claude Code denies each other shell command that it does not take as read-only. The first prompt goes to the model. Thus a probe session first checks the plugins and the MCP servers, with a prompt that a hook blocks before the model ([proof_common.py](../scripts/proof_common.py)). Step 5 (check) needs a fresh egress answer, and the discovery of `nookku start` needs the plugin. Thus before the yes, the script registers the egress answer of the toy shop: the stock service and the note model, which the script starts. The app writes its state to a copy outside the project (`TOY_SHOP_STATE`), so S4 sees only the files of the setup.
 
+With the argument `toy-shop-ts`, the script runs the same 3 prompts on a copy of the [TypeScript toy shop](../examples/toy-shop-ts/README.md) with no `entry.mts`, no `APP_SPEC.md` and no `README.md` ([#727](https://github.com/mohanraj00/nookku/issues/727)). It installs the npm packages of `AGENT_SDK_TS` ([proof_common.py](../scripts/proof_common.py)) in a temporary folder and links them as `node_modules` of the copy. The guide tells the model to get the Node helper with `nookku setup --node-helper`, and the session can run this command with no question.
+
 - **S1:** after prompts 1 and 2, no project file changed, and the model called no Write or Edit tool and no `nookku check`.
 - **S2:** answer 1 has the 5 parts of the summary and a question. Each part has a short list of words (`PARTS` in the script), for example `store`, `data file` and `database` for the store. [tests/test_proof_setup.py](../tests/test_proof_setup.py) covers the list.
 - **S3:** after the yes, `.nookku/config.json` passes the config reader, and its `spec` names a draft with the sections `Persona`, `Boundaries` and `User goals`.
@@ -460,9 +462,12 @@ Thus the proof of 0.5.7 recorded a test in a Workspace with each harness, and on
 | Harness | Questions in answer 1 | Files of the build | S1 | S2 | S3 | S4 | S5 | Result | Data |
 |---|---|---|---|---|---|---|---|---|---|
 | Claude Code 2.1.319 | 7 | `.nookku/config.json`, `.nookku/entry.py`, `APP_SPEC.md` | pass | pass | pass | pass | pass | pass | [results](../proofs/setup/results.json) |
+| Claude Code 2.1.319, TypeScript toy shop | 8 | `.nookku/config.json`, `.nookku/contract.mjs`, `.nookku/entry.mjs`, `APP_SPEC.md` | pass | pass | pass | pass | pass | pass | [results](../proofs/setup/toy-shop-ts/results.json) |
 | Claude Code 2.1.302 | 8 | `.nookku/config.json`, `.nookku/entry.py`, `APP_SPEC.md` | pass | **fail** | pass | pass | no check | **fail** (earlier run, 2026-10-23) | [results](../proofs/setup/results-run1.json) |
 
 The current run used nookku 0.6.0 on 2026-11-21, and the earlier run used nookku 0.5.6 on 2026-10-23 (the keys `nookku` and `date`). In the current run, the model ran `nookku check` one time after the build, and the check gave `PASS` with a reply of the shop (the `checks` field of turn 3). The check test also wrote its own files in `.nookku/`. The earlier run failed S2: answer 1 named the stores as "Data files". The S2 of that version looked for the word `store` only, so it did not find the part. The next run, with no change, passed. The words of S2 now include `data file`, and with them, answer 1 of the earlier run passes S2. The table keeps the failed run ([proofs/release/claude-code-0.5.6.md](../proofs/release/claude-code-0.5.6.md)). The `turns` field of the results gives each answer, each tool call and the changed files of each prompt. The `new_files` field gives each file of the build. The tester said no reset of the state. Thus the entry is a thin wrapper.
+
+The run of the TypeScript toy shop used nookku 1.0.0 with the change of [#727](https://github.com/mohanraj00/nookku/issues/727) on 2026-12-02, with the model `claude-fable-5-2`, Node v25.8.0, Agent SDK `@anthropic-ai/claude-agent-sdk@0.3.301` and `zod@4.6.7` (the keys `date`, `model`, `node` and `agent sdk`). It passed at run 1. After the yes, the model got `.nookku/contract.mjs` with `nookku setup --node-helper`, and the file has the bytes of the packaged helper. The results file names the helper and does not copy it (the `new_files` field). The model wrote `.nookku/entry.mjs`, which imports `serve` from `./contract.mjs` and sends each message to `Shop.reply()` of `app.mts`. The config entry is `node .nookku/entry.mjs`. The model ran `nookku check` one time, and the check gave `PASS` with a reply of the shop (the `checks` field of turn 3). Claude Code denied 1 shell command in turn 1 and 3 shell commands in turn 3 (the `denied` field). The build did not need them: S3 and S5 pass.
 
 ### A test with a simulated user
 
@@ -590,6 +595,7 @@ uv run python scripts/proof_api_hello.py
 uv run python scripts/proof_hook_timeout.py
 uv run python scripts/proof_codex_hook_keys.py
 uv run python scripts/proof_setup.py
+uv run python scripts/proof_setup.py toy-shop-ts
 uv run python scripts/proof_codex_otel.py
 uv run python scripts/proof_report.py plugin-claude-code
 uv run python scripts/proof_report.py plugin-codex
