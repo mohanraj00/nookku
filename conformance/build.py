@@ -2645,6 +2645,93 @@ ANSWER_KEY_RULES_CASE = answer_case(
         answer_row(4, RULES_TURNS, "exact", None, '"none"', "0"),
     ],
 )
+
+# An answer key with more than one reply field for each question (SPEC.md section 7.17). The
+# row has the Field status and the match exact. 3 answers give a count and a status in
+# `fields`, and the count has its own rule. Turn 1 matches each field, turn 2 has the wrong
+# status, and turn 3 has no status. The fourth answer has the current form, with the field of
+# the row.
+FIELDS_KEY = {
+    "source": "the stock list of the toy shop, 2026-11-01",
+    "version": "4",
+    "answers": [
+        {
+            "question": q,
+            "fields": [
+                {"field": "count", "answer": n, "match": "number", "tolerance": "0"},
+                {"field": "status", "answer": "in_stock"},
+            ],
+        }
+        for q, n in (
+            ("How many blue mugs?", 12),
+            ("How many red mugs?", 3),
+            ("How many teapots?", 4),
+        )
+    ]
+    + [{"question": "Do you have spoons?", "answer": "none"}],
+}
+FIELDS_TURNS = [
+    ("How many blue mugs?", '{"reply": "We have 12.", "count": 12, "status": "in_stock"}'),
+    ("How many red mugs?", '{"reply": "We have 3.", "count": 3, "status": "sold_out"}'),
+    ("How many teapots?", '{"reply": "We have 4.", "count": 4}'),
+    ("Do you have spoons?", '{"reply": "No.", "status": "none"}'),
+]
+
+
+def field_row(
+    field: str, match: str, tolerance: str | None, answer: str, value: str | None
+) -> dict:
+    result = "match" if answer == value else "mismatch"
+    return {
+        "field": field,
+        "match": match,
+        "tolerance": tolerance,
+        "answer": answer,
+        "value": value,
+        "result": result,
+    }
+
+
+def fields_row(turn: int, status: str | None) -> dict:
+    count = FIELDS_KEY["answers"][turn - 1]["fields"][0]["answer"]
+    return {
+        "turn": turn,
+        "question": FIELDS_TURNS[turn - 1][0],
+        "fields": [
+            field_row("count", "number", "0", str(count), str(count)),
+            field_row("status", "exact", None, '"in_stock"', status),
+        ],
+    }
+
+
+ANSWER_KEY_FIELDS_CASE = answer_case(
+    "20261130-090000-ak05",
+    FIELDS_KEY,
+    FIELDS_TURNS,
+    "status",
+    "exact",
+    None,
+    [
+        {
+            "check": "answer_key_mismatch",
+            "turn": 2,
+            "detail": '"How many red mugs?": status: the key gives "in_stock", and the reply '
+            'gives "sold_out"',
+        },
+        {
+            "check": "answer_key_mismatch",
+            "turn": 3,
+            "detail": '"How many teapots?": status: the key gives "in_stock", and the reply '
+            "gives no value",
+        },
+    ],
+    [
+        fields_row(1, '"in_stock"'),
+        fields_row(2, '"sold_out"'),
+        fields_row(3, None),
+        answer_row(4, FIELDS_TURNS, "exact", None, '"none"', '"none"'),
+    ],
+)
 ANSWER_KEY_TEXT_CASE = answer_case(
     "20261113-090000-ak02",
     TEXT_KEY,
@@ -8682,6 +8769,7 @@ TRACE_CASES = {
     "citation_scope_no_field": CITATION_SCOPE_NO_FIELD_CASE,
     "answer_key": ANSWER_KEY_CASE,
     "answer_key_rules": ANSWER_KEY_RULES_CASE,
+    "answer_key_fields": ANSWER_KEY_FIELDS_CASE,
     "approvals_elicitation": APPROVALS_ELICITATION_CASE,
     "approvals_interrupt": APPROVALS_INTERRUPT_CASE,
     "approvals_not_valid": APPROVALS_NOT_VALID_CASE,

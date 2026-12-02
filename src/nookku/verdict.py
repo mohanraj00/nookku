@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from nookku import answer_key, app_spec, issues, seal
+from nookku.answer_check import KEY_UNUSABLE
 from nookku.citations import SCOPE_UNUSABLE
 from nookku.record import RecordError, json_text, loads, read_manifest
-from nookku.trace import CHECKS, KEY_UNUSABLE, one_line
+from nookku.trace import CHECKS, one_line
 
 FILE = "verdict.json"
 FINDINGS = "findings.json"

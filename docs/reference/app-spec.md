@@ -141,6 +141,15 @@ An answer can have its own rule. Give it `match`, and for `number` a `tolerance`
 {"question": "How many teapots?", "answer": 4, "match": "number", "tolerance": "0"}
 ```
 
+An answer can check more than one field of the reply. Give it `fields` in place of `answer`: a list with the dot path of each field, its `answer` and, if necessary, its own rule. A turn matches only if each field matches. A field with no value in the reply is a mismatch, and the finding names each field that does not match:
+
+```json
+{"question": "How many blue mugs?", "fields": [
+ {"field": "count", "answer": 12, "match": "number", "tolerance": "0"},
+ {"field": "status", "answer": "in_stock", "match": "exact"}
+]}
+```
+
 An answer can also have `scope`, the source locators that a reply to its question can cite. A string that ends with `*` is a prefix. In a turn that asks the question, the `citation_out_of_scope` check uses this scope in place of the config key [`citation_scope`](config.md#test-keys):
 
 ```json

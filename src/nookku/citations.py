@@ -9,16 +9,12 @@ from typing import Any
 
 from . import answer_key
 from .adapters import AdapterError, pick
+from .findings import finding as _found
 from .structured import structured as _structured
 
 # The start of the detail of the citation_out_of_scope finding for a scope that the check cannot
 # use (SPEC.md section 8.6).
 SCOPE_UNUSABLE = "the citation scope cannot be used: "
-
-
-def _found(check: str, turn: int | None, detail: str) -> dict[str, Any]:
-    """A finding with the form of the findings of the trace."""
-    return {"check": check, "turn": turn, "detail": detail}
 
 
 # The kinds of the items whose output is a tool result for the citation_not_read check.

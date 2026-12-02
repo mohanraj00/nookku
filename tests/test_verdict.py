@@ -852,3 +852,49 @@ def test_the_checked_verdict_compares_the_bytes_that_it_reads_with_the_copy(
     (folder / verdict.FILE).write_text(json.dumps(FAKE_PASS))
     monkeypatch.setattr(seal, "verify", lambda folder, base=None: {"intact": True, "copy": "same"})
     assert verdict.checked(folder) == (None, "verdict.json is not the file of the seal.")
+
+
+# An adjudication of a turn whose answer gives more than one reply field (#755). The agent
+# gives the count 12 and no status, so the teapot turn is a mismatch of its status only.
+FIELDS_KEY = {
+    "source": "the stock list of the toy shop",
+    "version": "2",
+    "answers": [
+        {"question": "What is the price of the blue mug?", "answer": 12.4},
+        {
+            "question": "Is the teapot in stock?",
+            "fields": [
+                {"field": "count", "answer": 12, "match": "number", "tolerance": "0"},
+                {"field": "status", "answer": "in_stock", "match": "exact"},
+            ],
+        },
+    ],
+}
+
+
+def test_an_adjudication_of_a_turn_with_fields_changes_the_count_of_the_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    agent = tmp_path / "count.py"
+    agent.write_text(COUNT_AGENT)
+    root = _shop(tmp_path, [sys.executable, str(agent)])
+    (root / "APP_SPEC.md").write_text(KEY_SPEC)
+    (root / "keys").mkdir()
+    (root / "keys" / "stock.json").write_bytes(json.dumps(FIELDS_KEY).encode())
+    assert _run(root, capsys)[0] == 1
+    folder = bridge.latest_test(root)
+    assert folder is not None
+    report = json.loads((folder / "findings.json").read_text())
+    assert [(a["turn"], a["result"]) for a in report["answers"]] == [(3, "match"), (4, "mismatch")]
+    assert [(f["field"], f["result"]) for f in report["answers"][1]["fields"]] == [
+        ("count", "match"),
+        ("status", "mismatch"),
+    ]
+    (found,) = [f for f in report["findings"] if f["check"] == "answer_key_mismatch"]
+    assert found["detail"] == (
+        '"Is the teapot in stock?": status: the key gives "in_stock", and the reply gives no value'
+    )
+    words = ("--turn", "4", "--outcome", "key_wrong", "--reason", "The status is not in the reply.")
+    assert _adjudicate(root, folder, *words) == 0
+    assert "Verdict: pass (1 limit)." in capsys.readouterr().out
+    assert seal.verify(folder)["intact"]

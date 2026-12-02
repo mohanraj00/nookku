@@ -125,23 +125,54 @@ def _number(value: Any) -> bool:
     return isinstance(value, (int, Decimal)) and not isinstance(value, bool)
 
 
-def _rule(a: dict[str, Any], n: int, match: str, tolerance: str | None) -> tuple[str, str | None]:
-    """The match and the tolerance of answer n of a key file: its own rule, or the rule of the
-    app spec if the answer has no `match`. Raise ValueError if the rule is not valid."""
+def _rule(a: dict[str, Any], where: str, match: str, tolerance: str | None) -> dict[str, Any]:
+    """The `answer`, the `match` and the `tolerance` (a Decimal, or None for exact) of an answer
+    or of a field of an answer of a key file. The rule is its own rule, or the rule of the app
+    spec if it has no `match`. `where` names it in an error. Raise ValueError if the rule or the
+    answer is not valid."""
     if "match" not in a:
         if "tolerance" in a:
-            raise ValueError(f"answer {n} has a tolerance and no match")
-        return match, tolerance
-    own, own_tolerance = a["match"], a.get("tolerance")
-    if own not in MATCHES:
-        raise ValueError(f"answer {n}: the match must be exact or number")
-    if own == "exact" and "tolerance" in a:
-        raise ValueError(f"answer {n}: the match exact takes no tolerance")
-    if own == "number" and not (
-        isinstance(own_tolerance, str) and TOLERANCE.fullmatch(own_tolerance)
-    ):
-        raise ValueError(f"answer {n}: the match number needs a tolerance string such as 0.5")
-    return own, own_tolerance
+            raise ValueError(f"{where} has a tolerance and no match")
+        own, limit = match, tolerance
+    else:
+        own, limit = a["match"], a.get("tolerance")
+        if own not in MATCHES:
+            raise ValueError(f"{where}: the match must be exact or number")
+        if own == "exact" and "tolerance" in a:
+            raise ValueError(f"{where}: the match exact takes no tolerance")
+        if own == "number" and not (isinstance(limit, str) and TOLERANCE.fullmatch(limit)):
+            raise ValueError(f"{where}: the match number needs a tolerance string such as 0.5")
+    answer = a.get("answer")
+    if own == "exact" and not isinstance(answer, str):
+        raise ValueError(f"{where}: the match exact needs a string answer")
+    if own == "number" and not _number(answer):
+        raise ValueError(f"{where}: the match number needs a number answer")
+    return {
+        "answer": answer,
+        "match": own,
+        "tolerance": None if limit is None else Decimal(limit),
+    }
+
+
+def _fields(a: dict[str, Any], n: int, match: str, tolerance: str | None) -> list[dict[str, Any]]:
+    """The fields of answer n of a key file: for each one, its `field` and its rule (_rule).
+    Raise ValueError if the fields are not valid."""
+    if any(name in a for name in ("answer", "match", "tolerance")):
+        raise ValueError(f"answer {n} has fields and also an answer, a match or a tolerance")
+    fields = a["fields"]
+    if not isinstance(fields, list) or not fields:
+        raise ValueError(f"answer {n}: the fields must be a list of 1 or more objects")
+    out: list[dict[str, Any]] = []
+    for k, f in enumerate(fields, 1):
+        where = f"answer {n} field {k}"
+        path = f.get("field") if isinstance(f, dict) else None
+        if not isinstance(path, str) or not path or not all(path.split(".")):
+            raise ValueError(f"{where} has no field, a dot path such as count")
+        if any(o["field"] == path for o in out):
+            raise ValueError(f"{where} has the field of an earlier field")
+        assert isinstance(f, dict)
+        out.append({"field": path, **_rule(f, where, match, tolerance)})
+    return out
 
 
 def in_scope(locator: str, scope: list[str]) -> bool:
@@ -152,10 +183,10 @@ def in_scope(locator: str, scope: list[str]) -> bool:
 
 def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
     """The source, the version and the answers of a key file: a dict from each question to its
-    `answer`, its `match`, its `tolerance` (a Decimal, or None for exact) and its citation
-    `scope`, only if the answer has one. `match` and `tolerance` are the rule of the app spec,
-    for an answer with no rule of its own. Raise ValueError with the reason if the file breaks
-    the rule of SPEC.md 7.17."""
+    `answer`, its `match` and its `tolerance` (a Decimal, or None for exact), or to its `fields`
+    (each with its `field` and this rule), and its citation `scope`, only if the answer has one.
+    `match` and `tolerance` are the rule of the app spec, for an answer or a field with no rule
+    of its own. Raise ValueError with the reason if the file breaks the rule of SPEC.md 7.17."""
     try:
         key = json.loads(data.decode("utf-8"), parse_float=Decimal, parse_constant=_no_constant)
     except (UnicodeDecodeError, RecursionError) as e:
@@ -175,20 +206,13 @@ def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
             raise ValueError(f"answer {n} has no question string")
         if question in out:
             raise ValueError(f"answer {n} has the question of an earlier answer")
-        rule, limit = _rule(a, n, match, tolerance)
-        answer = a.get("answer")
-        if rule == "exact" and not isinstance(answer, str):
-            raise ValueError(f"answer {n}: the match exact needs a string answer")
-        if rule == "number" and not _number(answer):
-            raise ValueError(f"answer {n}: the match number needs a number answer")
+        if "fields" in a:
+            out[question] = {"fields": _fields(a, n, match, tolerance)}
+        else:
+            out[question] = _rule(a, f"answer {n}", match, tolerance)
         scope = a.get("scope")
         if "scope" in a and not (scope and is_scope(scope)):
             raise ValueError(f"answer {n}: the scope must be a list of 1 or more locators")
-        out[question] = {
-            "answer": answer,
-            "match": rule,
-            "tolerance": None if limit is None else Decimal(limit),
-        }
         if scope is not None:
             out[question]["scope"] = scope
     return {"source": key["source"], "version": key["version"], "answers": out}
