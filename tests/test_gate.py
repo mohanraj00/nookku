@@ -1241,6 +1241,42 @@ def test_a_gate_file_with_no_recorded_key_gives_the_result_and_the_ledger_of_bef
     assert gate.base_pin(Path("no-tests"), "t-base") == {"base": "t-base", "files": {}}
 
 
+# A help desk agent that answers with no source locator (SPEC.md section 8.6, citation_missing).
+UNCITED_AGENT = f"""
+import json, runpy, sys
+answer = runpy.run_path({str(TOY_SHOP)!r})["answer"]
+for raw in sys.stdin.buffer:
+    request = json.loads(raw)
+    text = json.dumps({{"kind": "answer", "text": answer(request["message"]), "sources": []}})
+    sys.stdout.write(json.dumps({{"v": 1, "id": request["id"], "reply": text}}) + "\\n")
+    sys.stdout.flush()
+"""
+
+
+def test_a_gate_limit_counts_the_replies_with_no_locator(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tests = [{"name": "price", "script": "scripts/price.jsonl"}]
+    root, path = _shop(tmp_path, tests)
+    agent = tmp_path / "uncited.py"
+    agent.write_text(UNCITED_AGENT)
+    conf = json.loads((root / ".nookku" / "config.json").read_text())
+    conf["entry"] = [sys.executable, str(agent)]
+    conf["citation_field"] = "sources"
+    conf["citation_required"] = {"kind": "answer"}
+    (root / ".nookku" / "config.json").write_text(json.dumps(conf))
+    tests[0]["limits"] = {"citation_missing": 0}
+    path.write_text(json.dumps({"v": 1, "tests": tests}))
+    code, out = _run(root, path, capsys)
+    assert code == 1, out
+    result = out["result"]
+    assert result["reasons"] == [{"test": "price", "check": "limits"}]
+    limits = next(c for c in result["tests"][0]["checks"] if c["check"] == "limits")
+    assert limits["text"] == f"citation_missing: {len(PRICE)}, the limit is 0."
+    assert gate.verify(_folder(root, out))[1] is None
+    assert main(["gate", "verify", "--root", str(root)]) == 1
+
+
 def _totals(path: Path, tests: list[dict], totals: list[dict], groups: dict | None = None) -> None:
     data: dict = {"v": 1, "tests": tests, "totals": totals}
     if groups is not None:

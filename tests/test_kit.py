@@ -752,6 +752,36 @@ def test_model_reply_field_must_be_empty_or_a_dot_path(tmp_path, value):
         ("citation_scope", "faq/*", "'citation_scope' must be a list of locators"),
         ("citation_scope", ["faq/*", ""], "'citation_scope' must be a list of locators"),
         ("citation_scope", [7], "'citation_scope' must be a list of locators"),
+        (
+            "citation_required",
+            ["kind"],
+            "'citation_required' must be an object of 20 dot paths or fewer",
+        ),
+        (
+            "citation_required",
+            {"kind": None},
+            "'citation_required' must be an object of 20 dot paths or fewer",
+        ),
+        (
+            "citation_required",
+            {"kind": ["answer"]},
+            "'citation_required' must be an object of 20 dot paths or fewer",
+        ),
+        (
+            "citation_required",
+            {"a..b": "answer"},
+            "'citation_required' must be an object of 20 dot paths or fewer",
+        ),
+        (
+            "citation_required",
+            {"": "answer"},
+            "'citation_required' must be an object of 20 dot paths or fewer",
+        ),
+        (
+            "citation_required",
+            {f"k{n}": 1 for n in range(21)},
+            "'citation_required' must be an object of 20 dot paths or fewer",
+        ),
     ],
 )
 def test_the_citation_keys_have_a_type(tmp_path, key, value, error):

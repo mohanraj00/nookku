@@ -37,15 +37,18 @@ from .adapters import AdapterError, pick
 from .answer_check import KEY_UNUSABLE as KEY_UNUSABLE
 from .answer_check import answer_results as answer_results
 from .answer_check import answers_not_in_key as answers_not_in_key
+from .check_keys import REPEATED_REPLY as REPEATED_REPLY
+from .check_keys import TRACE_KEYS as TRACE_KEYS
+from .check_keys import trace_keys as trace_keys
 
 # The public names of the citation checks, which moved to citations.py.
 from .citations import RESULT_KINDS as RESULT_KINDS
 from .citations import SCOPE_UNUSABLE as SCOPE_UNUSABLE
+from .citations import citations_missing as citations_missing
 from .citations import citations_not_read as citations_not_read
 from .citations import citations_out_of_scope as citations_out_of_scope
 from .citations import locators as locators
 from .citations import succeeded as _succeeded
-from .config import MATCHES, is_host_list, is_scope
 from .discovery import db_system, driver_address
 from .findings import finding as _finding
 from .record import VERSION, json_text, read_manifest, read_rows
@@ -78,6 +81,7 @@ CHECKS = (
     "reply_not_from_model",
     "citation_not_read",
     "citation_out_of_scope",
+    "citation_missing",
     "answer_key_mismatch",
     "answer_key_missing",
     "tool_error",
@@ -108,24 +112,6 @@ CHECKS = (
     "action_without_approval",
     "call_cut",
 )
-# The default of the config key repeated_reply: the count of consecutive turns with the same
-# reply that gives a repeated_reply finding (SPEC.md section 8.6).
-REPEATED_REPLY = 2
-# The config keys of the checks, with their defaults. The manifest records their values.
-TRACE_KEYS: dict[str, Any] = {
-    "repeated_reply": REPEATED_REPLY,
-    "model_reply_field": "",
-    "model_reply_match": "normalized",
-    # The dot path of the source locators in the JSON of a reply, and the prefix that the
-    # citation_not_read check removes from a locator (SPEC.md section 8.6). Empty: no check.
-    "citation_field": "",
-    "citation_prefix": "",
-    # The locators and the prefixes that a reply can cite (citation_out_of_scope). Empty: no
-    # scope for the test.
-    "citation_scope": [],
-    # The hosts that the checks of the egress spans skip (SPEC.md section 8.8).
-    "egress_ignore": [],
-}
 # The harnesses of the items that hold a model output: the session files and the model APIs.
 MODEL_HARNESSES = ("claude-code", "codex", "model_api", "gateway")
 # The length of the excerpt of a reply in the detail of a finding.
@@ -1969,6 +1955,7 @@ def check(
     out += not_from_model(exchanges, items, keys["model_reply_field"], keys["model_reply_match"])
     out += citations_not_read(exchanges, items, keys["citation_field"], keys["citation_prefix"])
     out += citations_out_of_scope(exchanges, keys, key)
+    out += citations_missing(exchanges, keys["citation_field"], keys["citation_required"])
     out += answers_not_in_key(exchanges, key)
     # The lines of otel.jsonl with a driver query (with_driver_queries).
     driven = {it["source"]["line"] for it in items if it["harness"] == "driver"}
@@ -2304,35 +2291,6 @@ def ingress_counts(
         return None
     start, end = manifest.get("started"), manifest.get("ended")
     return ingress_spans.read(path, start, end, lambda ts: _turn(ts, spans), len(spans))
-
-
-def trace_keys(manifest: dict[str, Any]) -> dict[str, Any]:
-    """The config keys of the checks that the manifest records. A key that a manifest from
-    before the key does not have, or a value that config.check refuses, gives the default."""
-    keys = manifest.get("trace")
-    keys = keys if isinstance(keys, dict) else {}
-    out = dict(TRACE_KEYS)
-    count = keys.get("repeated_reply")
-    if isinstance(count, int) and not isinstance(count, bool) and (count == 0 or count >= 2):
-        out["repeated_reply"] = count
-    field = keys.get("model_reply_field")
-    if isinstance(field, str) and (field == "" or all(field.split("."))):
-        out["model_reply_field"] = field
-    if keys.get("model_reply_match") in MATCHES:
-        out["model_reply_match"] = keys["model_reply_match"]
-    field = keys.get("citation_field")
-    if isinstance(field, str) and (field == "" or all(field.split("."))):
-        out["citation_field"] = field
-    if isinstance(keys.get("citation_prefix"), str):
-        out["citation_prefix"] = keys["citation_prefix"]
-    if "citation_scope" in keys:
-        # A scope that the check cannot use is None, so the check fails closed.
-        scope = keys["citation_scope"]
-        out["citation_scope"] = scope if is_scope(scope) else None
-    ignore = keys.get("egress_ignore")
-    if is_host_list(ignore):
-        out["egress_ignore"] = ignore
-    return out
 
 
 def summary(report: dict[str, Any]) -> str:

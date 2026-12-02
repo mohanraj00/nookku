@@ -638,3 +638,61 @@ def test_a_scope_that_the_check_cannot_use_gives_one_finding(keys: dict, reason:
 def test_the_manifest_scope_that_is_not_valid_cannot_be_used(value: object) -> None:
     assert trace.trace_keys({"trace": {"citation_scope": value}})["citation_scope"] is None
     assert trace.trace_keys({"trace": {}})["citation_scope"] == []
+
+
+# A reply with no source locator (SPEC.md section 8.6, citation_missing).
+def _reply(**body: object) -> dict:
+    return {"input": "Q?", "reply": json.dumps(body)}
+
+
+def test_a_reply_that_the_rule_takes_must_have_a_locator() -> None:
+    turns = [
+        _reply(kind="answer", sources=["kb:hours/north"]),
+        _reply(kind="answer", sources=[]),
+        _reply(kind="answer"),
+        _reply(kind="refusal"),
+        _reply(kind="answer", sources=""),
+        _reply(kind="answer", sources=[" ", ""]),
+        _reply(kind="answer", sources=None),
+        _reply(kind="answer", sources=7),
+        {"input": "Q?", "reply": "At 9."},
+        {"input": "Q?", "reply": None},
+    ]
+    found = trace.citations_missing(turns, "sources", {"kind": "answer"})
+    assert [f["turn"] for f in found] == [2, 3, 5, 6, 7, 8]
+    assert found[0] == {
+        "check": "citation_missing",
+        "turn": 2,
+        "detail": "the reply has no source locator at sources",
+    }
+
+
+def test_with_no_rule_each_reply_with_a_json_object_must_have_a_locator() -> None:
+    turns = [_reply(kind="refusal"), {"reply": "[]"}, {"reply": "42"}, {"reply": "Hello."}]
+    assert [f["turn"] for f in trace.citations_missing(turns, "sources", {})] == [1]
+    assert trace.citations_missing(turns, "", {}) == []
+
+
+@pytest.mark.parametrize(
+    ("rule", "taken"),
+    [
+        ({"meta.kind": "answer"}, True),
+        ({"meta.kind": "answer", "meta.rank": 1}, True),
+        ({"meta.rank": 1.0}, True),
+        ({"meta.rank": True}, False),
+        ({"meta.cited": True}, True),
+        ({"meta.cited": 1}, False),
+        ({"meta.rank": "1"}, False),
+        ({"meta.other": "answer"}, False),
+    ],
+)
+def test_the_rule_compares_each_value_with_its_json_type(rule: dict, taken: bool) -> None:
+    turns = [_reply(meta={"kind": "answer", "rank": 1, "cited": True})]
+    assert len(trace.citations_missing(turns, "sources", rule)) == int(taken)
+
+
+@pytest.mark.parametrize("value", [["kind"], {"kind": None}, {"a..b": "x"}, "kind"])
+def test_a_manifest_rule_that_is_not_valid_gives_the_default(value: object) -> None:
+    assert trace.trace_keys({"trace": {"citation_required": value}})["citation_required"] == {}
+    rule = {"kind": "answer"}
+    assert trace.trace_keys({"trace": {"citation_required": rule}})["citation_required"] == rule
