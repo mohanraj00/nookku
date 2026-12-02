@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from nookku import commands, gate, gate_file, record, script, seal, verdict
+from nookku import commands, gate, gate_file, gate_proofs, record, script, seal, verdict
 from nookku.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -915,7 +915,7 @@ def test_a_very_large_integer_gives_a_compare_and_not_an_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     big = 10**400
-    assert gate._field(json.dumps({"e": big}).encode(), ["e"]) == (big, None)
+    assert gate_proofs.field_value(json.dumps({"e": big}).encode(), ["e"]) == (big, None)
     root, path = _shop(tmp_path, TWO[1:])
     file = root / "gates" / MEASURE
     file.parent.mkdir(parents=True)

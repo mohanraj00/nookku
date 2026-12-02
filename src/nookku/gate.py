@@ -11,23 +11,37 @@ and needs no model.
 from __future__ import annotations
 
 import datetime
-import os
 import secrets
 import shutil
-import stat
 import time
 from pathlib import Path
-from typing import Any, TypeGuard
+from typing import Any
 
 import nookku.outside_failures as outside_failures
-from nookku import bridge, discovery, replay, script, seal, simulated_user, state, verdict
+from nookku import (
+    bridge,
+    discovery,
+    gate_proofs,
+    gate_totals,
+    replay,
+    script,
+    seal,
+    simulated_user,
+    state,
+    verdict,
+)
 from nookku.gate_file import FILE_KEYS as FILE_KEYS
 from nookku.gate_file import VERSION as VERSION
 from nookku.gate_file import GateError as GateError
-from nookku.gate_file import is_number, no_duplicates, read_top
 from nookku.gate_file import parse as parse
 from nookku.gate_file import parse_proofs as parse_proofs
 from nookku.gate_file import parse_totals as parse_totals
+from nookku.gate_file import read_top
+from nookku.gate_proofs import ABOVE_LIMIT as ABOVE_LIMIT
+from nookku.gate_proofs import MISSING as MISSING
+from nookku.gate_proofs import STALE as STALE
+from nookku.gate_proofs import proof_row as proof_row
+from nookku.gate_proofs import read_proof as read_proof
 from nookku.record import RecordError, json_text, loads
 
 GATES = "gates"
@@ -37,8 +51,6 @@ RESULT = "result.json"
 INPUTS = "inputs"
 # The copies of the declared proof files in the gate folder: proofs/<n>, from 1 (#572).
 PROOFS = "proofs"
-# The reasons of a proof file that fails (SPEC.md section 7.15).
-MISSING, STALE, ABOVE_LIMIT = "missing", "stale", "above_limit"
 PREFIX = "gate-"
 SUBJECT_MAX = 512
 AUDIT, RELAY, TAP = "audit.json", "relay.jsonl", "tap.jsonl"
@@ -56,40 +68,6 @@ INCONCLUSIVE_EXIT = 3
 # The format version of result.json. It is not the gate file version: a change of the gate file
 # does not change the contract of the result (docs/reference/gate-result.md, #713).
 RESULT_VERSION = 1
-
-
-def read_proof(path: Path) -> tuple[bytes | None, int | None, str | None]:
-    """The bytes and the modified time (whole Unix seconds) of a proof file, or the error.
-    It reads only a regular file, and it does not wait on a pipe."""
-    try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
-    except OSError as e:
-        return None, None, f"cannot read the file: {e.strerror or e}"
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
-            return None, None, "the path is not a regular file"
-        with os.fdopen(fd, "rb", closefd=False) as f:
-            body = f.read()
-    except OSError as e:
-        return None, None, f"cannot read the file: {e.strerror or e}"
-    finally:
-        os.close(fd)
-    return body, info.st_mtime_ns // 1_000_000_000, None
-
-
-def proof_row(
-    path: str, body: bytes | None, modified: int | None, checked: int, error: str | None
-) -> dict[str, Any]:
-    """The ledger row of a proof file: its SHA-256 and its modified time when the run read it,
-    the time of the read, and why the read failed, or None."""
-    return {
-        "path": path,
-        "sha256": None if body is None else seal.sha256_of(body),
-        "modified": modified,
-        "checked": checked,
-        "error": error,
-    }
 
 
 def base_pin(tests_dir: Path, base: str, recorded: bool = False) -> dict[str, Any]:
@@ -513,7 +491,7 @@ def _test_checks(
         # A failed check before `verdict` gives no count: the findings can then be those of
         # another script or another entry (SPEC.md section 7.15, #780).
         if all(c["verdict"] == PASS for c in checks):
-            counted.update(_counted(report))
+            counted.update(gate_totals.counted(report))
         checks.append(_check("verdict", report["verdict"] == PASS, verdict.summary(report)))
     counts = {c["check"]: c["count"] for c in report["classes"]}
     over = [
@@ -552,67 +530,6 @@ def _test_checks(
     if declared["replay"] is not None:
         checks += _replay_checks(declared["replay"], row, proof, data, record, manifest)
     return checks
-
-
-def _counted(report: dict[str, Any]) -> dict[str, int | None]:
-    """The count of each class that a verdict uses for its limits (SPEC.md section 7.14). With
-    adjudications, the class answer_key_mismatch uses the count after them (section 7.17)."""
-    counts: dict[str, int | None] = {c["check"]: c["count"] for c in report["classes"]}
-    tally = report.get("adjudications")
-    if isinstance(tally, dict):
-        counts[verdict.MISMATCH] = tally.get("counted")
-    return counts
-
-
-def _scope(total: dict[str, Any]) -> str:
-    return "all tests" if total["group"] is None else f"the group {total['group']}"
-
-
-def _total_results(
-    declared: list[dict[str, Any]],
-    tests: list[dict[str, Any]],
-    counted: dict[str, dict[str, int | None]],
-    problems: list[str],
-) -> list[dict[str, Any]]:
-    """The result of each declared total limit (SPEC.md section 7.15, #757). The count of a
-    total is the sum of the counts that the verdicts of its tests use. A test with the verdict
-    `inconclusive`, or with no count, makes the total not provable: its count is None. A total
-    above its limit adds a problem. So does a total that is not provable for a test with the
-    verdict `pass`, so that the gate never passes with a total that it did not show."""
-    verdicts = {t["name"]: t["verdict"] for t in tests}
-    out = []
-    for total in declared:
-        check = total["check"]
-        counts = {
-            name: None if verdicts[name] == INCONCLUSIVE else counted.get(name, {}).get(check)
-            for name in total["tests"]
-        }
-        unproved = [name for name, count in counts.items() if count is None]
-        result: dict[str, Any] = {
-            "check": check,
-            "group": total["group"],
-            "most": total["most"],
-            "tests": len(total["tests"]),
-            "count": None,
-            "verdict": None,
-            "unproved": unproved,
-            "text": None,
-        }
-        where = f"The total of {check} in {_scope(total)}"
-        if unproved:
-            names = ", ".join(unproved)
-            result["text"] = f"{where} is not provable. These tests give no count: {names}."
-            if any(verdicts[name] == PASS for name in unproved):
-                problems.append(result["text"])
-        else:
-            count = sum(c for c in counts.values() if c is not None)
-            result["count"] = count
-            result["verdict"] = PASS if count <= total["most"] else FAIL
-            if count > total["most"]:
-                result["text"] = f"{where} is {count}, the limit is {total['most']}."
-                problems.append(result["text"])
-        out.append(result)
-    return out
 
 
 def _late_messages(snapshot: bytes | None, findings: bytes | None) -> list[int] | None:
@@ -776,9 +693,9 @@ def compute(
         # The checks of an inconclusive test are not reasons (outside_failures.judge).
         if c["verdict"] == FAIL and t["verdict"] == FAIL
     ]
-    checked = _proof_results(parse_proofs(data), ledger, proofs or {}, problems)
+    checked = gate_proofs.proof_results(parse_proofs(data), ledger, proofs or {}, problems)
     reasons += [{"proof": p["path"], "check": f["reason"]} for p in checked for f in p["failures"]]
-    totals = _total_results(parse_totals(data), tests, counted, problems)
+    totals = gate_totals.total_results(parse_totals(data), tests, counted, problems)
     passed = not problems and not reasons
     waiting = outside_failures.waiting(tests)
     result = {
@@ -802,87 +719,6 @@ def compute(
     if "totals" in read_top(data):
         result["totals"] = totals
     return result
-
-
-def _proof_results(
-    declared: list[dict[str, Any]],
-    ledger: dict[str, Any],
-    copies: dict[int, bytes],
-    problems: list[str],
-) -> list[dict[str, Any]]:
-    """The result of each declared proof file, from its ledger row and its copy. A ledger that
-    does not pin each copy adds a problem."""
-    rows = ledger.get("proofs", [])
-    if not isinstance(rows, list) or len(rows) != len(declared):
-        problems.append("run.json does not have one row for each declared proof file.")
-        rows = []
-    out = []
-    for n, proof in enumerate(declared, 1):
-        row = rows[n - 1] if n <= len(rows) and isinstance(rows[n - 1], dict) else {}
-        body = copies.get(n)
-        sha = None if body is None else seal.sha256_of(body)
-        checked, modified = row.get("checked"), row.get("modified")
-        if (
-            row.get("path") != proof["path"]
-            or row.get("sha256") != sha
-            or not _is_whole(checked)
-            or (body is None) != (modified is None)
-            or (modified is not None and not _is_whole(modified))
-        ):
-            problems.append(f"run.json does not pin the copy of the proof file {proof['path']}.")
-        result: dict[str, Any] = {
-            "path": proof["path"],
-            "sha256": sha,
-            "age": None,
-            "value": None,
-            "verdict": FAIL,
-            "failures": [],
-        }
-        if body is None or not _is_whole(checked) or not _is_whole(modified):
-            error = row.get("error") if isinstance(row.get("error"), str) else "no copy"
-            result["failures"].append({"reason": MISSING, "text": f"The file is missing: {error}."})
-            out.append(result)
-            continue
-        age = checked - modified
-        result["age"] = age
-        if not 0 <= age <= proof["max_age"]:
-            result["failures"].append(
-                {
-                    "reason": STALE,
-                    "text": f"The file is {age} seconds old, the limit is {proof['max_age']}.",
-                }
-            )
-        if proof["bound"] is not None:
-            value, why = _field(body, proof["bound"]["field"])
-            result["value"] = value
-            most = proof["bound"]["most"]
-            if why is None and value is not None and value > most:
-                why = f"The value is {json_text(value)}, the limit is {json_text(most)}."
-            if why is not None:
-                result["failures"].append({"reason": ABOVE_LIMIT, "text": why})
-        result["verdict"] = FAIL if result["failures"] else PASS
-        out.append(result)
-    return out
-
-
-def _is_whole(value: Any) -> TypeGuard[int]:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _field(body: bytes, field: list[str]) -> tuple[Any, str | None]:
-    """The number at the field path of a JSON proof file, or None and why the bound cannot be
-    shown to hold."""
-    try:
-        value = loads(body.decode("utf-8"), object_pairs_hook=no_duplicates)
-    except (UnicodeDecodeError, ValueError):
-        return None, "The file is not UTF-8 JSON with no repeated key."
-    for key in field:
-        if not isinstance(value, dict) or key not in value:
-            return None, f"The file has no field {json_text(field)}."
-        value = value[key]
-    if not is_number(value):
-        return None, f"The field {json_text(field)} is not a number."
-    return value, None
 
 
 def verify(folder: Path) -> tuple[dict[str, Any] | None, str | None]:
@@ -996,9 +832,8 @@ def summary(report: dict[str, Any]) -> list[str]:
         lines.append(f"Proof file {proof['path']}: {proof['verdict']}. {text}")
     for total in report.get("totals", []):
         got = "not provable" if total["count"] is None else f"{total['count']}, {total['verdict']}"
-        lines.append(
-            f"Total {total['check']} in {_scope(total)}: {got}. The limit is {total['most']}."
-        )
+        where = gate_totals.scope(total)
+        lines.append(f"Total {total['check']} in {where}: {got}. The limit is {total['most']}.")
     lines += [f"Problem: {p}" for p in report["problems"]]
     lines += outside_failures.summary(report)
     lines.append(f"Gate verdict: {report['verdict']}. Subject: {report['subject']}")
