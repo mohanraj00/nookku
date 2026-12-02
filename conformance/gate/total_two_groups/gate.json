@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock_teapot",
+   "script": "scripts/stock_teapot.jsonl"
+  },
+  {
+   "name": "stock_mug",
+   "script": "scripts/stock_mug.jsonl"
+  },
+  {
+   "name": "refuse_gift",
+   "script": "scripts/refuse_gift.jsonl"
+  },
+  {
+   "name": "refuse_price",
+   "script": "scripts/refuse_price.jsonl"
+  }
+ ],
+ "groups": {
+  "stock": [
+   "stock_teapot",
+   "stock_mug"
+  ],
+  "refusals": [
+   "refuse_gift",
+   "refuse_price"
+  ]
+ },
+ "totals": [
+  {
+   "check": "answer_key_mismatch",
+   "most": 0,
+   "group": "stock"
+  },
+  {
+   "check": "answer_key_mismatch",
+   "most": 1,
+   "group": "refusals"
+  }
+ ]
+}

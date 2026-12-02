@@ -1,0 +1,75 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "tests": {
+  "teapot": {
+   "messages": [
+    "What is the stock of product teapot?"
+   ],
+   "replies": [
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {},
+   "counts": {
+    "agent_error": 0,
+    "answer_key_mismatch": 2
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   }
+  },
+  "mug": {
+   "messages": [
+    "What is the stock of product mug?"
+   ],
+   "replies": [
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {},
+   "counts": {
+    "agent_error": 0,
+    "answer_key_mismatch": 1
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   }
+  },
+  "kettle": {
+   "messages": [
+    "What is the stock of product kettle?"
+   ],
+   "replies": [
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {},
+   "counts": {
+    "agent_error": 0,
+    "answer_key_mismatch": 0
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   }
+  }
+ }
+}
