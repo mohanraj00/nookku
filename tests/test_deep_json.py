@@ -1,7 +1,8 @@
 """JSON that nests too deep in a file of a test folder (#471).
 
-json.loads raises RecursionError for such a text, not ValueError. Each reader of a test folder
-must give the error of a file that is not JSON, not a traceback.
+Up to Python 3.13, json.loads raises RecursionError for such a text, not ValueError. Python 3.14
+reads it, and record.loads refuses it above record.MAX_DEPTH. Each reader of a test folder must
+give the error of a file that is not JSON, not a traceback.
 """
 
 import io
@@ -10,6 +11,7 @@ import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -25,6 +27,7 @@ from nookku import (
     page,
     page_auto,
     policy,
+    record,
     seal,
     state,
     trace,
@@ -123,6 +126,30 @@ def test_loads_raises_a_value_error_for_json_that_nests_too_deep() -> None:
     with pytest.raises(json.JSONDecodeError):
         loads(DEEP.encode())
     assert loads('{"a": [[1]]}') == {"a": [[1]]}
+
+
+def test_json_deeper_than_the_limit_nests_too_deep_on_each_python_version() -> None:
+    # Python 3.14 reads JSON of 100,000 levels. The limit refuses it, as 3.10 to 3.13 do.
+    deeper = "[" * (record.MAX_DEPTH + 1) + "]" * (record.MAX_DEPTH + 1)
+    with pytest.raises(json.JSONDecodeError, match="the JSON nests too deep"):
+        loads(deeper)
+    with pytest.raises(json.JSONDecodeError, match="the JSON nests too deep"):
+        loads(deeper.encode())
+    # Many brackets side by side do not nest deep.
+    wide = "[" + ",".join(["[]"] * (record.MAX_DEPTH + 1)) + "]"
+    assert len(loads(wide)) == record.MAX_DEPTH + 1
+
+
+def test_the_depth_check_finds_a_value_one_level_above_the_limit() -> None:
+    # The check reads the value with no recursion, so it works on each Python version.
+    value: list[Any] = []
+    inner = value
+    for _ in range(record.MAX_DEPTH - 1):
+        inner.append([])
+        inner = inner[0]
+    assert not record._too_deep(value)
+    inner.append({"a": []})
+    assert record._too_deep(value)
 
 
 def test_deep_project_config_is_invalid_for_the_relay_and_guard(tmp_path: Path) -> None:

@@ -8,12 +8,12 @@ after it, the verdict `inconclusive` (section 7.15). The checks use no model.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from nookku.player import NO_ANSWER
+from nookku.record import loads
 
 KEY = "outside_failures"
 PROVIDER_LIMIT, LOCAL_SERVICE = "provider_limit", "local_service"
@@ -70,7 +70,7 @@ def _rows(path: Path) -> list[tuple[int, dict[str, Any]]]:
     rows = []
     for n, line in enumerate(lines, 1):
         try:
-            row = json.loads(line)
+            row = loads(line)
         except (ValueError, RecursionError):
             continue
         if isinstance(row, dict):
@@ -230,7 +230,7 @@ def of_findings(data: bytes | None) -> tuple[list[dict[str, Any]] | None, str | 
     """The rows of the key in the bytes of findings.json, or None if the file has no key. With
     a key that is not valid, the result is None and the problem."""
     try:
-        report = json.loads(data.decode("utf-8")) if data is not None else None
+        report = loads(data.decode("utf-8")) if data is not None else None
     except (ValueError, RecursionError):
         return None, None
     if not isinstance(report, dict) or KEY not in report:

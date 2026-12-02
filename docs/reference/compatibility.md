@@ -4,6 +4,10 @@ Release: nookku 1.0.0.
 
 This page tells which Nookku versions read which records. It also gives the rule for a change of the format, the freeze of `verdict.json` version 1, and the upgrade path of an older record ([#579](https://github.com/mohanraj00/nookku/issues/579)).
 
+## Python versions
+
+Nookku supports CPython 3.10 to 3.14 ([pyproject.toml](../../pyproject.toml)). CI runs the tests on each of these versions on Ubuntu, and on 3.10 and 3.14 on macOS. With each version, a reader refuses JSON that nests too deep: the parser of Python 3.10 and 3.11 refuses it from about 1,000 levels, and Nookku refuses it above 10,000 levels on 3.12 to 3.14 ([SPEC.md section 2](../../SPEC.md#2-record-format)).
+
 ## The version numbers
 
 Nookku has 5 version numbers:

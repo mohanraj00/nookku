@@ -61,7 +61,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.10", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         # GitHub has few macOS runners. Ubuntu covers each Python version, and macOS covers the
         # oldest and the newest. macOS found defects that Ubuntu did not (#17).
         exclude:
@@ -69,6 +69,8 @@ jobs:
             python: "3.11"
           - os: macos-latest
             python: "3.12"
+          - os: macos-latest
+            python: "3.13"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     permissions:

@@ -188,7 +188,7 @@ def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
     `match` and `tolerance` are the rule of the app spec, for an answer or a field with no rule
     of its own. Raise ValueError with the reason if the file breaks the rule of SPEC.md 7.17."""
     try:
-        key = json.loads(data.decode("utf-8"), parse_float=Decimal, parse_constant=_no_constant)
+        key = loads(data.decode("utf-8"), parse_float=Decimal, parse_constant=_no_constant)
     except (UnicodeDecodeError, RecursionError) as e:
         raise ValueError(f"it is not UTF-8 JSON ({e})") from None
     if not isinstance(key, dict):

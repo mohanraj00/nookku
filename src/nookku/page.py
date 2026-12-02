@@ -44,7 +44,17 @@ from types import MappingProxyType
 from typing import Any, BinaryIO, TextIO
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from nookku import dashboard, kit, notes, page_end, page_trace, replay, script_save, state
+from nookku import (
+    dashboard,
+    kit,
+    notes,
+    page_body,
+    page_end,
+    page_trace,
+    replay,
+    script_save,
+    state,
+)
 from nookku.record import RecordError, Writer, finite, id_problem, loads, turns
 
 # The harness of a turn that the page sent (SPEC.md section 2.2).
@@ -133,8 +143,6 @@ HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
-# A tester message is text. 1 MiB is much more than a chat message.
-MAX_BODY = 1 << 20
 # The wait for each read or write on a connection of the browser. The page answers each request
 # at once, except a send, and a send does not use the connection while it waits for the tap.
 SOCKET_TIMEOUT = 30
@@ -630,10 +638,6 @@ class PageServer(ThreadingHTTPServer):
         return f"{self.cookie_name}={self.session}; Path={SESSION_PATH}; HttpOnly; SameSite=Strict"
 
 
-# The value of _Handler._body after a refusal. JSON gives no value that is this object.
-_REFUSED = object()
-
-
 class _Handler(BaseHTTPRequestHandler):
     server: PageServer
     server_version = "nookku-page"
@@ -833,26 +837,6 @@ class _Handler(BaseHTTPRequestHandler):
         self.overrides = {"Content-Disposition": f'attachment; filename="{name}"'}
         self._answer(status, body, "text/html; charset=utf-8")
 
-    def _body(self) -> Any:
-        """The JSON body of a POST, or _REFUSED after a refusal."""
-        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if kind != "application/json":
-            self._refuse(415, "the Content-Type must be application/json")
-            return _REFUSED
-        try:
-            size = int(self.headers.get("Content-Length") or "")
-        except ValueError:
-            self._refuse(411, "the request needs a Content-Length")
-            return _REFUSED
-        if size < 0 or size > MAX_BODY:
-            self._refuse(413, "the message is too large")
-            return _REFUSED
-        try:
-            return json.loads(self.rfile.read(size))
-        except (ValueError, RecursionError):
-            self._refuse(400, "the body is not JSON")
-            return _REFUSED
-
     def do_POST(self) -> None:
         rest = self._route()
         if rest is None:
@@ -860,8 +844,8 @@ class _Handler(BaseHTTPRequestHandler):
         if rest not in ("api/send", script_save.ROUTE, notes.ADD_ROUTE, "api/open", page_end.ROUTE):
             self._refuse(404, "not found")
             return
-        data = self._body()
-        if data is _REFUSED:
+        data = page_body.read(self.headers, self.rfile, self._refuse)
+        if data is page_body.REFUSED:
             return
         if rest == script_save.ROUTE:
             self._json(*script_save.answer(self.server.root, data))

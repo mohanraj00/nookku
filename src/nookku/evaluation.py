@@ -101,7 +101,7 @@ def _items(path: Path) -> list[dict[str, Any]]:
     out = []
     for n, raw in enumerate(lines, 1):
         try:
-            item = json.loads(raw)
+            item = loads(raw)
         except (ValueError, RecursionError):  # RecursionError: JSON that nests too deep
             raise RecordError("record_invalid", path, f"line {n}: not JSON") from None
         if not isinstance(item, dict):

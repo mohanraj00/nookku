@@ -172,7 +172,7 @@ def _json_body(row: dict[str, Any]) -> Any:
     if not isinstance(text, str):
         return _NOT_JSON
     try:
-        return json.loads(text)
+        return loads(text)
     except (ValueError, RecursionError):
         return _NOT_JSON
 
