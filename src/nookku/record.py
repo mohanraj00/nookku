@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
+import fcntl
 import json
 import math
 import os
@@ -316,10 +318,23 @@ class AttachmentFileError(ValueError):
         self.size = size
 
 
-def read_attachment(path: Path, size: int) -> bytes:
-    """Read a side file only if it is a regular file of the expected size."""
+def _attachment_folder(path: Path) -> int:
+    """Open the folder of a side file. Raise AttachmentFileError if it is a symlink or not a
+    folder, and OSError if it cannot be opened."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        return os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise AttachmentFileError("its folder is a symlink or not a folder") from None
+        raise
+
+
+def read_attachment(path: Path, size: int) -> bytes:
+    """Read a side file only if it and its folder are not symlinks, and it is a regular file of
+    the expected size."""
+    folder = _attachment_folder(path)
+    try:
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
     except OSError as e:
         if e.errno == errno.ELOOP:
             raise AttachmentFileError("it is a symlink") from None
@@ -327,6 +342,8 @@ def read_attachment(path: Path, size: int) -> bytes:
             # The system can refuse to open some file types, for example a socket.
             raise AttachmentFileError("it is not a regular file") from None
         raise
+    finally:
+        os.close(folder)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
@@ -342,6 +359,24 @@ def read_attachment(path: Path, size: int) -> bytes:
         os.close(fd)
 
 
+def _replace_at(folder: int, name: str, data: bytes) -> None:
+    """Write a new file in the open folder, flushed to disk, and move it to the name."""
+    # Do not use mkstemp: it gives mode 0600. os.open with mode 0666 applies the umask, so the
+    # side file gets the mode of a normal new file.
+    temp = f".{name}.{os.urandom(8).hex()}"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(temp, flags, 0o666, dir_fd=folder)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(temp, name, src_dir_fd=folder, dst_dir_fd=folder)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temp, dir_fd=folder)
+
+
 def write_attachment(record: Path, media_type: str, data: bytes) -> dict[str, Any]:
     """Write the side file of an attachment of a record, flushed to disk, and return the
     attachment for the `attachments` of its row. Write the side file before the row (SPEC.md
@@ -352,24 +387,22 @@ def write_attachment(record: Path, media_type: str, data: bytes) -> dict[str, An
         raise ValueError(f"the media type {media_type!r} is not lower-case type/subtype")
     digest = hashlib.sha256(data).hexdigest()
     path = attachment_path(record, digest)
-    path.parent.mkdir(exist_ok=True)
+    with contextlib.suppress(FileExistsError):
+        path.parent.mkdir()
+    # Each write is relative to the open folder, so a symlink at the folder gets no file.
     try:
-        same = read_attachment(path, len(data)) == data
-    except (FileNotFoundError, AttachmentFileError):
-        same = False
-    if not same:
-        # Do not use mkstemp: it gives mode 0600. os.open with mode 0666 applies the umask,
-        # so the side file gets the mode of a normal new file.
-        temp = path.parent / f".{digest}.{os.urandom(8).hex()}"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o666)
+        folder = _attachment_folder(path)
+    except AttachmentFileError as e:
+        raise OSError(errno.ELOOP, f"the attachment folder {path.parent}: {e}") from None
+    try:
         try:
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(data)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
+            same = read_attachment(path, len(data)) == data
+        except (FileNotFoundError, AttachmentFileError):
+            same = False
+        if not same:
+            _replace_at(folder, path.name, data)
+    finally:
+        os.close(folder)
     return {"media_type": media_type, "bytes": len(data), "sha256": digest}
 
 
@@ -583,8 +616,23 @@ class Writer:
         self._lock = threading.Lock()
 
     def append(self, row: dict[str, Any]) -> None:
-        line = json.dumps(_hashed(row), ensure_ascii=False) + "\n"
-        with self._lock, self.path.open("a", encoding="utf-8") as fh:
-            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())
+        """Append one row. The open follows no symlink at the record. The writer holds an
+        exclusive lock of the file during the write. If the write fails, the writer cuts the
+        file back to its size before the write, so no part of the row stays. Raise OSError."""
+        data = (json.dumps(_hashed(row), ensure_ascii=False) + "\n").encode("utf-8")
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW
+        with self._lock:
+            fd = os.open(self.path, flags, 0o666)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                size = os.fstat(fd).st_size
+                try:
+                    view = memoryview(data)
+                    while view:
+                        view = view[os.write(fd, view) :]
+                    os.fsync(fd)
+                except BaseException:
+                    os.ftruncate(fd, size)
+                    raise
+            finally:
+                os.close(fd)

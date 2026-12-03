@@ -11,8 +11,8 @@ and needs no model.
 from __future__ import annotations
 
 import datetime
+import os
 import secrets
-import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,7 @@ from nookku import (
     discovery,
     gate_proofs,
     gate_totals,
+    gate_write,
     replay,
     script,
     seal,
@@ -283,9 +284,9 @@ def run(root: Path, gate_path: Path, subject: str) -> tuple[Path, list[str]]:
     if "proofs" in read_top(data):
         ledger["proofs"] = proof_rows
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
-    (folder / RUN).write_text(json_text(ledger, indent=1) + "\n", encoding="utf-8")
+    gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
-    (folder / RESULT).write_text(json_text(result, indent=1) + "\n", encoding="utf-8")
+    gate_write.replace(folder / RESULT, (json_text(result, indent=1) + "\n").encode("utf-8"))
     try:
         seal.write(folder)
     except OSError as e:
@@ -302,13 +303,6 @@ def _read_inputs(path: Path) -> dict[str, bytes] | None:
         return None
 
 
-def _remove(path: Path) -> None:
-    if path.is_symlink() or path.is_file():
-        path.unlink()
-    elif path.exists():
-        shutil.rmtree(path)
-
-
 def _restore(
     folder: Path,
     data: bytes,
@@ -317,19 +311,37 @@ def _restore(
     proofs: dict[int, bytes],
 ) -> None:
     """Write the gate file, each snapshot and each proof copy again from the bytes that the
-    gate read, so that the seal covers only those bytes."""
-    _remove(folder / GATE_FILE)
-    (folder / GATE_FILE).write_bytes(data)
-    _remove(folder / INPUTS)
-    for name in names:
-        (folder / INPUTS / name).mkdir(parents=True)
-        for file, body in held.get(name, {}).items():
-            (folder / INPUTS / name / file).write_bytes(body)
-    _remove(folder / PROOFS)
-    if proofs:
-        (folder / PROOFS).mkdir()
-    for n, body in proofs.items():
-        (folder / PROOFS / str(n)).write_bytes(body)
+    gate read, so that the seal covers only those bytes. A tested entry can put a symlink in
+    the folder, so each write is relative to the open folder and follows no symlink."""
+    fd = gate_write.open_folder(folder)
+    try:
+        gate_write.remove(fd, GATE_FILE)
+        gate_write.write_new(fd, GATE_FILE, data)
+        gate_write.remove(fd, INPUTS)
+        if names:
+            os.mkdir(INPUTS, dir_fd=fd)
+            _restore_tree(fd, INPUTS, {n: held.get(n, {}) for n in names})
+        gate_write.remove(fd, PROOFS)
+        if proofs:
+            os.mkdir(PROOFS, dir_fd=fd)
+            _restore_tree(fd, PROOFS, {str(n): body for n, body in proofs.items()})
+    finally:
+        os.close(fd)
+
+
+def _restore_tree(fd: int, name: str, files: dict[str, Any]) -> None:
+    """Write the files of a new folder in the open folder. A value is the bytes of a file, or
+    the files of a new folder."""
+    sub = gate_write.open_folder(name, fd)
+    try:
+        for child, body in files.items():
+            if isinstance(body, dict):
+                os.mkdir(child, dir_fd=sub)
+                _restore_tree(sub, child, body)
+            else:
+                gate_write.write_new(sub, child, body)
+    finally:
+        os.close(sub)
 
 
 def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:

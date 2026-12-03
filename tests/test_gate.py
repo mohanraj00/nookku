@@ -446,6 +446,7 @@ SAME = b'{"check": "agent_error", "most": 0}'
         (TOTALS % b'"groups": {"g": []}', "1 or more test names"),
         (TOTALS % b'"groups": {"g": ["b"]}', "not the name of a test"),
         (TOTALS % b'"groups": {"g": ["a", "a"]}', "names one test 2 times"),
+        (ONE % b'{"name": "a", "script": "s"}, {"name": "A", "script": "s"}', "an earlier test"),
         (PROOF % b'{"path": "a"}', '"max_age"'),
         (PROOF % b'{"path": "/a", "max_age": 1}', "relative"),
         (PROOF % b'{"path": "a", "max_age": 0}', "from 1"),

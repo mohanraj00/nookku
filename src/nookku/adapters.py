@@ -7,7 +7,7 @@ import json
 import re
 from typing import Any, Protocol
 
-from nookku.record import MEDIA_TYPE, lone_surrogate
+from nookku.record import MEDIA_TYPE, loads, lone_surrogate
 
 ATTACHMENT_COUNT = 16
 ATTACHMENT_BYTES = 8 * 1024 * 1024
@@ -74,7 +74,8 @@ def sse_events(body: bytes) -> list[tuple[str, str]]:
 
 def _json(body: bytes, what: str) -> Any:
     try:
-        return json.loads(body.decode("utf-8"))
+        # The bounded parser: JSON that nests too deep is not JSON, not a RecursionError.
+        return loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise AdapterError(f"the {what} body is not UTF-8 JSON") from None
 
@@ -250,7 +251,7 @@ class OpenAIAdapter:
             if name == "error":
                 raise StreamError(f"the agent sent an error event: {data}")
             try:
-                chunk = json.loads(data)
+                chunk = loads(data)
             except json.JSONDecodeError:
                 raise StreamError(f"a chunk is not JSON: {data[:80]!r}") from None
             if not isinstance(chunk, dict):
