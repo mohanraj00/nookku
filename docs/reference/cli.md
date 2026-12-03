@@ -143,7 +143,7 @@ Print each key of the [policy file](glossary.md#policy-file) `.nookku/policy.jso
 
 ### `nookku setup`
 
-Print the guide that connects a test to the app ([setup.md](../../src/nookku/setup.md)). Page: [`nookku setup`](commands/setup.md).
+Print the guide that connects a test to the app ([setup.md](../../src/nookku/setup.md)), or write the Node helper of the contract with `--node-helper`. Page: [`nookku setup`](commands/setup.md).
 
 ### `nookku tap`
 

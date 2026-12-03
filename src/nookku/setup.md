@@ -93,10 +93,10 @@ serve(reply)
 
 `serve()` writes the contract lines and sends all other output to stderr.
 
-For a Node app in TypeScript or JavaScript, copy `helpers/contract.mjs` from the installed `nookku` package to `.nookku/contract.mjs`. Run this command with the Python interpreter of that installation to find the file:
+For a Node app in TypeScript or JavaScript, run this command in the project root. It writes `helpers/contract.mjs` of the installed `nookku` package to `.nookku/contract.mjs`:
 
 ```bash
-python -c "from pathlib import Path; import nookku; print(Path(nookku.__file__).parent / 'helpers' / 'contract.mjs')"
+nookku setup --node-helper
 ```
 
 Import the helper before you load the app. It sends console output to stderr from the time of import. In `.nookku/entry.mjs`, use the call that sends a message to the app:

@@ -1,12 +1,19 @@
 # `nookku setup`
 
-Release: nookku 1.0.0.
+Release: nookku 1.0.0. Not in a release yet: the flag `--node-helper` comes in the next release.
 
 Print the guide that connects a test to the app ([setup.md](../../../src/nookku/setup.md)). A [harness model](../glossary.md#harness-model) reads it. The model gives a summary of the app, asks the [tester](../glossary.md#tester) about the gaps and shows its plan. After the tester says yes, it writes the [entry](../glossary.md#entry), the config and a draft of the [app spec](../app-spec.md) ([how-to/test-your-app.md](../../how-to/test-your-app.md#2-run-the-setup-in-the-harness), [how-to/connect-your-agent.md](../../how-to/connect-your-agent.md)).
 
+With `--node-helper`, the command prints no guide. It writes `helpers/contract.mjs` of the installed package to `.nookku/contract.mjs` in the current folder, for an [entry](../glossary.md#entry) in Node. It makes `.nookku/` if it does not exist, and it replaces an old `contract.mjs`. The setup guide runs it in the build step, so a harness model with no shell access outside the project can get the helper.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--node-helper` | off | Write the Node helper to `.nookku/contract.mjs`, and print no guide. |
+
 | Exit code | Meaning |
 |---|---|
-| 0 | Always. |
+| 0 | The guide is printed, or the helper is written. |
+| 1 | `--node-helper` cannot write the helper, for example because `.nookku` is a symlink or `.nookku/contract.mjs` is a folder. |
 
 ## Example
 

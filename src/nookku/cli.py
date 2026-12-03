@@ -26,6 +26,7 @@ from nookku import (
     ingress_spans,
     issues,
     kit,
+    node_helper,
     openinference,
     performance,
     print_mode,
@@ -420,7 +421,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="read OpenInference spans from an export and compare them with the proxy records",
     )
 
-    sub.add_parser("setup", help="print the guide that connects a test to the app")
+    stp = sub.add_parser("setup", help="print the guide that connects a test to the app")
+    stp.add_argument(
+        "--node-helper",
+        action="store_true",
+        help=f"write the Node helper of the contract to {node_helper.FOLDER}/{node_helper.NAME} "
+        "in the current folder, and print no guide",
+    )
 
     # An internal command has no help: argparse then leaves it out of the command list of
     # --help, and the command still runs (#299). With help=argparse.SUPPRESS, the list shows
@@ -607,6 +614,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "register":
         return _register(args)
     if args.command == "setup":
+        if args.node_helper:
+            try:
+                target = node_helper.write(Path.cwd())
+            except node_helper.HelperError as e:
+                print(f"nookku: {e}", file=sys.stderr)
+                return 1
+            print(f"wrote {target.relative_to(Path.cwd()).as_posix()}")
+            return 0
         print(resources.files("nookku").joinpath("setup.md").read_text(encoding="utf-8"))
         return 0
     if args.command == "bridge":
