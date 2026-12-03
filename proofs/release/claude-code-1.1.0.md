@@ -2,7 +2,7 @@
 
 I ran the proofs with no model of the 1.1.0 release candidate on 2026-12-03, on macOS, in the worktree of the branch `claude/prep-1.1.0`. The base is `main` at 5c383567. The runs used the branch at 5c9fb685, which sets the version to 1.1.0 ([#794](https://github.com/mohanraj00/nookku/issues/794)). The spec version stays 1.0.
 
-This page gives the runs with no model, with and without the network, the seeded faults and the runs with the model. [The carried records](#the-carried-records) give the proofs that did not run.
+This page gives the runs with no model, with and without the network, the seeded faults, the runs with the model and the run with kind. [The carried records](#the-carried-records) give the proofs that did not run.
 
 ## Runs with no model
 
@@ -58,6 +58,22 @@ The owner gave a model slot for Claude Code. The runs used the branch at 8035ffb
 
 Each run used Claude Code 2.1.319 with the default model of its login, because the scripts pass no `--model` (the key `version` or `versions` of each results file). In each relay proof, P1 and P2 passed in 10 of 10 turns, the model used 0 output tokens in each relay turn, P3b blocked the call to the tap, and P4 found 5 of 5 planted faults with 0 breaks. The report of the evaluation has 2 rows: `business_rule` in turn 2 and `unsupported_reply` in turn 3 (the key `issues`). The run of 1.0.0 had only the `business_rule` row, and the run of 0.7.0 had both rows. The model writes the report, so its rows can change from run to run. P6 needs the `business_rule` row of turn 2.
 
+## Runs with kind
+
+The owner gave kind slot 1 from 20:59 UTC. The run used no model and 1 cluster, at 10aafcff, the head of the PR after the runs with the model. Before the run, no kind cluster existed and the memory of this computer was 36% free. The rule was to start only at 30% free or more, and to stop and delete the cluster below 15%. Each 30 seconds, I read the free space of the Docker VM (`df -m /var/lib/docker` in the VM), the free memory and the free space of this computer. No stop occurred.
+
+| Proof | Command | Result | Data |
+|---|---|---|---|
+| HTTP tap at a cluster Service URL | `.venv/bin/python scripts/proof_cluster_tap.py` | pass, run 1 | [results](../cluster-tap/results.json) |
+
+| Run | Start (UTC) | End (UTC) | 1-minute load | Lowest memory free | VM free before | Lowest VM free | VM free after |
+|---|---|---|---|---|---|---|---|
+| Cluster tap, run 1 | 20:59 | 21:02 | 4.37 | 34% | 12348 MB | 10957 MB | 12315 MB |
+
+Each form of the cluster tap proof passed: same pod, Service and default deny. Each pod had nookku 1.1.0. The run used kind v0.33.0 and Kubernetes v1.37.0 (the key `versions` of each form).
+
+The script deleted its cluster, and after the run `kind get clusters` gave no cluster. The run added 1 image to Docker, `nookku-cluster-tap:1.1.0`, which the proof builds. I removed only that image after the run.
+
 ## The seeded faults
 
 `uv run nookku faults --json > proofs/release/faults-1.1.0.json` ran with no model, at run 1. It found 122 of 122 faults in 59 cases, and each of the 35 checks has a fault ([data](faults-1.1.0.json)). 1.0.0 found 108 of 108 faults in 52 cases, with 33 checks ([data](faults-1.0.0.json)).
@@ -68,6 +84,8 @@ Each run used Claude Code 2.1.319 with the default model of its login, because t
 
 The cause is in the proof, not in nookku. The path of the worktree has a space. Thus uv writes the console script `.venv/bin/nookku` as a shell script that runs `.venv/bin/python`, and `nookku init claude-code` writes a hook command with that Python. `uv run python` runs `.venv/bin/python3`, and the proof sends each tutorial prompt to the hook with its own Python. The hook gate compares the full command with the command of its own Python, so it found a different command. Run 2 used `.venv/bin/python`, as the Agent SDK proof does, and passed at 18:25 UTC.
 
+- A start of `proof_cluster_tap.py` at 20:40 UTC stopped after the create step of its cluster, because the kind slot was not free yet. It wrote no record, and its cluster was deleted.
+
 No other run failed.
 
 ## The carried records
@@ -76,5 +94,6 @@ These proofs did not run for 1.1.0 yet, and each keeps its last record:
 
 | Proof | Why it did not run | Last record |
 |---|---|---|
-| Each proof with kind | It waits for a kind slot. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-kind) |
+| Koodam TestKey on kind | Its record comes from the CI job `kind-testkey` of the PR at its last head. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-kind) |
+| `proof_cluster.py` | It was not in the kind slot of 1.1.0. | [results.md](../../docs/results.md#claude-code-in-a-koodam-workspace) |
 | Each proof with Codex | It waits for a Codex slot. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-codex) |
