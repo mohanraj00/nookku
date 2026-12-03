@@ -1,3 +1,4 @@
+import fcntl
 import io
 import json
 import os
@@ -20,6 +21,7 @@ from nookku.record import (
     BlockedCall,
     RecordError,
     Turn,
+    Writer,
     read_relay,
     read_rows,
     read_tap,
@@ -264,6 +266,27 @@ def test_relay_mode_on_relays_exact_bytes_and_blocks_the_prompt(setup):
     assert (row["ok"], row["session"], row["harness"]) == (True, "s1", "codex")
     assert read_tap(tap_rec)[0].input == TRICKY
     assert audit(tap_rec, record(root)).exit == 0
+
+
+def test_a_held_relay_record_lock_still_blocks_the_prompt(setup, monkeypatch):
+    root, _, _ = setup
+    kit.set_mode(root, True)
+    monkeypatch.setattr(Writer, "lock_wait", 0.2)
+    path = record(root)
+    # Another process holds the lock of the relay record past the wait of the writer.
+    held = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    try:
+        out = io.StringIO()
+        start = time.monotonic()
+        assert kit.run_hook(root, "codex", io.StringIO(json.dumps(prompt("hi"))), out) == 0
+        assert time.monotonic() - start < 30
+    finally:
+        os.close(held)
+    answer = json.loads(out.getvalue())
+    assert answer["decision"] == "block"
+    assert "TimeoutError" in answer["reason"] and "Nothing reached the model" in answer["reason"]
+    assert read_relay(path) == []
 
 
 def test_an_unreachable_tap_still_blocks_and_is_recorded(tmp_path):
