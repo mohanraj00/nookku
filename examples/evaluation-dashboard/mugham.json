@@ -1,7 +1,7 @@
 {
  "repository": "https://github.com/mohanraj00/mugham.git",
- "tag": "v1.0.0",
- "commit": "3d4f18f2ea0612deeb93479b6d3fbfe3871fbd38",
+ "tag": "v1.1.0",
+ "commit": "b9a28931e47b7ec420e7a79315f3dd4faa58b1e5",
  "license": "Apache-2.0",
  "paths": ["src", "catalog", "LICENSE"]
 }
