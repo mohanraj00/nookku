@@ -1730,7 +1730,9 @@ CODEX_CASE = {
 # with no items, and a session that has no file. Turn 1 has items, so no turn_without_model.
 UNTESTED_FILE = f"sessions/codex/rollout-2026-10-06T08-00-00-{CX}.jsonl"
 # The Claude Code versions of TESTED in src/nookku/trace.py, as the detail of a finding shows them.
-CC_TESTED = "2.1.286, 2.1.292, 2.1.293, 2.1.294, 2.1.295, 2.1.296, 2.1.299, 2.1.300, 2.1.301"
+CC_TESTED = (
+    "2.1.286, 2.1.292, 2.1.293, 2.1.294, 2.1.295, 2.1.296, 2.1.299, 2.1.300, 2.1.301, 2.1.332"
+)
 VERSION_CASE = {
     "tap": [window(10, 20, reply="Hello.")],
     "manifest": {
