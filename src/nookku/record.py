@@ -608,8 +608,34 @@ def _hashed(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _lock_file(fd: int, path: Path, wait: float) -> None:
+    """Take an exclusive lock of the open file. Wait at most `wait` seconds, then raise
+    TimeoutError, so that a held lock cannot stop a caller past its own deadline."""
+    deadline = time.monotonic() + wait
+    pause = 0.005
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError(
+                    errno.ETIMEDOUT,
+                    f"another process holds the lock of the record; the wait ended after {wait} s",
+                    str(path),
+                ) from None
+            time.sleep(min(pause, left))
+            pause = min(pause * 2, 0.1)
+
+
 class Writer:
     """Append rows to a record. Each row is one write, flushed to disk before the call returns."""
+
+    # The longest wait for the lock of the record, in seconds. A hook has its own deadline (300 s
+    # for a prompt, 30 s for a tool call). The wait must end well before it, so that the hook can
+    # still block the prompt.
+    lock_wait = 5.0
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -617,14 +643,15 @@ class Writer:
 
     def append(self, row: dict[str, Any]) -> None:
         """Append one row. The open follows no symlink at the record. The writer holds an
-        exclusive lock of the file during the write. If the write fails, the writer cuts the
-        file back to its size before the write, so no part of the row stays. Raise OSError."""
+        exclusive lock of the file during the write, and waits at most `lock_wait` seconds for it.
+        If the write fails, the writer cuts the file back to its size before the write, so no part
+        of the row stays. Raise OSError, or TimeoutError if the lock wait ends."""
         data = (json.dumps(_hashed(row), ensure_ascii=False) + "\n").encode("utf-8")
         flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW
         with self._lock:
             fd = os.open(self.path, flags, 0o666)
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX)
+                _lock_file(fd, self.path, self.lock_wait)
                 size = os.fstat(fd).st_size
                 try:
                     view = memoryview(data)

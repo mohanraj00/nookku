@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import fcntl
+import json
 import os
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -127,3 +131,45 @@ def test_deep_json_is_an_adapter_error_and_not_a_recursion_error() -> None:
     chunk = b'data: {"choices": ' + b"[" * DEEP + b"]" * DEEP + b"}\n\n"
     with pytest.raises(StreamError, match="not JSON"):
         OpenAIAdapter(stream=True).stream_reply(chunk)
+
+
+def _hold_lock(path: Path) -> int:
+    """Take the lock of the record from a second descriptor, as another process does."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    return fd
+
+
+def test_a_held_record_lock_ends_the_append_within_the_wait(tmp_path: Path) -> None:
+    path = tmp_path / "relay.jsonl"
+    held = _hold_lock(path)
+    try:
+        writer = record.Writer(path)
+        writer.lock_wait = 0.2
+        start = time.monotonic()
+        with pytest.raises(TimeoutError, match="holds the lock"):
+            writer.append({"type": "turn", "said": "hi"})
+        assert time.monotonic() - start < 2
+        assert path.read_bytes() == b""
+    finally:
+        os.close(held)
+    writer.append({"type": "turn", "said": "hi"})
+    assert path.read_bytes().count(b"\n") == 1
+
+
+def test_an_append_waits_for_a_short_lock(tmp_path: Path) -> None:
+    path = tmp_path / "relay.jsonl"
+    held = _hold_lock(path)
+    threading.Timer(0.1, os.close, (held,)).start()
+    record.Writer(path).append({"type": "turn", "said": "hi"})
+    assert path.read_bytes().count(b"\n") == 1
+
+
+def test_the_lock_wait_ends_before_each_hook_deadline() -> None:
+    hooks = json.loads(
+        (Path(__file__).resolve().parents[1] / "plugins/nookku/hooks/hooks.json").read_text()
+    )["hooks"]
+    deadlines = [
+        h["timeout"] for event in hooks.values() for entry in event for h in entry["hooks"]
+    ]
+    assert deadlines and record.Writer.lock_wait * 4 <= min(deadlines)
