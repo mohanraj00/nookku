@@ -2,7 +2,7 @@
 
 I ran the proofs with no model of the 1.1.0 release candidate on 2026-12-03, on macOS, in the worktree of the branch `claude/prep-1.1.0`. The base is `main` at 5c383567. The runs used the branch at 5c9fb685, which sets the version to 1.1.0 ([#794](https://github.com/mohanraj00/nookku/issues/794)). The spec version stays 1.0.
 
-This page gives the runs with no model, with and without the network, the seeded faults, the runs with the model and the run with kind. [The carried records](#the-carried-records) give the proofs that did not run.
+This page gives the runs with no model, with and without the network, the seeded faults, the runs with the model, the run with kind and the runs with Codex. [The carried records](#the-carried-records) give the proofs that did not run.
 
 ## Runs with no model
 
@@ -74,6 +74,24 @@ Each form of the cluster tap proof passed: same pod, Service and default deny. E
 
 The script deleted its cluster, and after the run `kind get clusters` gave no cluster. The run added 1 image to Docker, `nookku-cluster-tap:1.1.0`, which the proof builds. I removed only that image after the run.
 
+## Runs with Codex
+
+The owner gave a Codex slot, and did the person steps of [run-the-proofs.md](../../docs/contributing/run-the-proofs.md#trust-the-codex-hooks-once): the trust of the plugin hooks, the login of the project hooks setup and the trust of the project hooks. The runs used codex-cli 0.169.0, one at a time, at bfdb6ec0. Part A and the hook keys proof ran at 21:28 UTC, before the trust. The other runs ran from 21:33 to 21:36 UTC, and the record of `hooks-codex` is from its second run at 22:28 UTC ([the failed runs](#the-failed-runs)). Before and after the Codex runs, the weekly usage of the Claude account was 50% for all models and 30% for Fable. No run had HTTP 429.
+
+The relay proofs run Codex with `gpt-5.6-luna`, the fixed model of `CODEX_MODEL` in [proofs_relay.py](../../scripts/proofs_relay.py). This model is a fixed part of the script, not a model under test. In each relay turn, the hook blocks the prompt before the model runs.
+
+| Proof | Setup | Command | Result | Data |
+|---|---|---|---|---|
+| Hook gate, part A |  | `uv run python scripts/proof_codex_gate.py` | 8 of 8 checks pass, run 1 | [results](../codex-gate/gate.json) |
+| Hook gate, part B |  | `uv run python scripts/proof_codex_gate.py --trusted`, after the owner trusted the 2 hooks | 5 of 5 checks pass, run 1 | [results](../codex-gate/gate.json) |
+| P1 to P4 | plugin-codex | `uv run python scripts/proofs_relay.py plugin-codex` | pass, run 1 | [results](../plugin-codex/results.json) |
+| Keys of a hook in `hooks/list`, no model |  | `uv run python scripts/proof_codex_hook_keys.py` | pass, run 1 | [results](../codex-gate/hook-keys.json) |
+| P1 to P4 | hooks-codex | `uv run python scripts/proofs_relay.py hooks-codex`, in a separate clone | pass, runs 1 and 2 | [results](../hooks-codex/results.json) |
+
+In part A, `nookku start` refused the 2 untrusted hooks and wrote a sealed refusal record. In each relay proof, P1 and P2 passed in 10 of 10 turns, the model used 0 output tokens in each relay turn, P3b blocked the call to the tap, and P4 found 5 of 5 planted faults with 0 breaks.
+
+I ran `hooks-codex` in a separate clone of the branch at bfdb6ec0, because Codex maps the project trust of a git worktree to the main checkout ([run notes of 0.6.2](claude-code-0.6.2.md#runs-with-codex)). These Codex runs use `uv run python`, so the hooks that the proof writes have the same Python as the hooks that the owner trusted (`.venv/bin/python3`). I copied the 3 record files of the clone into this branch and checked the SHA-256 of each copy.
+
 ## The seeded faults
 
 `uv run nookku faults --json > proofs/release/faults-1.1.0.json` ran with no model, at run 1. It found 122 of 122 faults in 59 cases, and each of the 35 checks has a fault ([data](faults-1.1.0.json)). 1.0.0 found 108 of 108 faults in 52 cases, with 33 checks ([data](faults-1.0.0.json)).
@@ -86,6 +104,8 @@ The cause is in the proof, not in nookku. The path of the worktree has a space. 
 
 - A start of `proof_cluster_tap.py` at 20:40 UTC stopped after the create step of its cluster, because the kind slot was not free yet. It wrote no record, and its cluster was deleted.
 
+- Run 1 of `hooks-codex` passed at 21:36 UTC, but its record is lost. The copy of its 3 files from the clone did not overwrite the files of this branch, and then I removed the clone. Run 2 in a new clone, with a new login and trust by the owner, passed and gave the record.
+
 No other run failed.
 
 ## The carried records
@@ -96,4 +116,3 @@ These proofs did not run for 1.1.0 yet, and each keeps its last record:
 |---|---|---|
 | Koodam TestKey on kind | Its record comes from the CI job `kind-testkey` of the PR at its last head. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-kind) |
 | `proof_cluster.py` | It was not in the kind slot of 1.1.0. | [results.md](../../docs/results.md#claude-code-in-a-koodam-workspace) |
-| Each proof with Codex | It waits for a Codex slot. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-codex) |
