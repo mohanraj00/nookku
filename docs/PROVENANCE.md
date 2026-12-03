@@ -8,8 +8,8 @@ This page lists the code from other projects that a part of this repo uses, and 
 |---|---|
 | Used by | [examples/evaluation-dashboard/](../examples/evaluation-dashboard/), at build time only |
 | Repository | https://github.com/mohanraj00/mugham |
-| Tag | `v1.0.0` |
-| Commit | `3d4f18f2ea0612deeb93479b6d3fbfe3871fbd38` |
+| Tag | `v1.1.0` |
+| Commit | `b9a28931e47b7ec420e7a79315f3dd4faa58b1e5` |
 | Paths | `src`, `catalog`, `LICENSE` |
 | License | Apache-2.0 ([licenses/THIRD_PARTY.md](../licenses/THIRD_PARTY.md)) |
 | Pin | [mugham.json](../examples/evaluation-dashboard/mugham.json) |
