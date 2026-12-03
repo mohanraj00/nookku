@@ -2,7 +2,7 @@
 
 I ran the proofs with no model of the 1.1.0 release candidate on 2026-12-03, on macOS, in the worktree of the branch `claude/prep-1.1.0`. The base is `main` at 5c383567. The runs used the branch at 5c9fb685, which sets the version to 1.1.0 ([#794](https://github.com/mohanraj00/nookku/issues/794)). The spec version stays 1.0.
 
-This page gives the runs with no model, with and without the network, and the seeded faults. [The carried records](#the-carried-records) give the proofs that did not run.
+This page gives the runs with no model, with and without the network, the seeded faults and the runs with the model. [The carried records](#the-carried-records) give the proofs that did not run.
 
 ## Runs with no model
 
@@ -43,6 +43,21 @@ These runs use no model. They install packages, download the Koodam samples or s
 
 `release_samples.py` read the samples of the Koodam tag `v0.7.0`, the pin of the CI job. The gateway proof passed each of its 10 checks with a clock skew of 0.016 seconds (the key `clock_skew_seconds`). `proof_sdk_bundles.py` read the same 21 releases as the refresh of 1.0.0 ([run notes of 1.0.0](claude-code-1.0.0.md#the-refresh-of-the-agent-sdk-record)). They bundle Claude Code 2.1.305 to 2.1.332, as before. Only the date changed. PyPI had no release after 0.2.189.
 
+## Runs with the model
+
+The owner gave a model slot for Claude Code. The runs used the branch at 8035ffb0, which merges `main` at 459adff5 ([#792](https://github.com/mohanraj00/nookku/issues/792)) and adds its CHANGELOG line. They started at 2026-12-03 20:12 UTC, one at a time, and ended at 20:17 UTC. Each command ran with `.venv/bin/python`, for the reason in [the failed runs](#the-failed-runs). Before the runs, the weekly usage of the Claude account was 47% for all models and 29% for Fable. After the runs, it was 48% and 30%. A run that fails with HTTP 429 or a quota error counts as inconclusive. No run got one.
+
+| Proof | Setup | Command | Result | Data |
+|---|---|---|---|---|
+| P1 to P4 | plugin-claude-code | `.venv/bin/python scripts/proofs_relay.py plugin-claude-code` | pass, run 1 | [results](../plugin-claude-code/results.json) |
+| P1 to P4 | hooks-claude-code | `.venv/bin/python scripts/proofs_relay.py hooks-claude-code` | pass, run 1 | [results](../hooks-claude-code/results.json) |
+| Key guard | plugin-claude-code | `.venv/bin/python scripts/proof_key_guard.py plugin-claude-code` | K1 to K5 pass, run 1 | [results](../key-guard/plugin-claude-code.json) |
+| Key guard | hooks-claude-code | `.venv/bin/python scripts/proof_key_guard.py hooks-claude-code` | K1 to K5 pass, run 1 | [results](../key-guard/hooks-claude-code.json) |
+| Simulated user, runner `claude-code` |  | `.venv/bin/python scripts/proof_simulated_user.py` | U1 to U4 pass, run 1 | [results](../simulated-user/results.json) |
+| P5 to P8, evaluation | plugin-claude-code | `.venv/bin/python scripts/proof_report.py plugin-claude-code` | pass, run 1 | [results](../report/plugin-claude-code.json) |
+
+Each run used Claude Code 2.1.319 with the default model of its login, because the scripts pass no `--model` (the key `version` or `versions` of each results file). In each relay proof, P1 and P2 passed in 10 of 10 turns, the model used 0 output tokens in each relay turn, P3b blocked the call to the tap, and P4 found 5 of 5 planted faults with 0 breaks. The report of the evaluation has 2 rows: `business_rule` in turn 2 and `unsupported_reply` in turn 3 (the key `issues`). The run of 1.0.0 had only the `business_rule` row, and the run of 0.7.0 had both rows. The model writes the report, so its rows can change from run to run. P6 needs the `business_rule` row of turn 2.
+
 ## The seeded faults
 
 `uv run nookku faults --json > proofs/release/faults-1.1.0.json` ran with no model, at run 1. It found 122 of 122 faults in 59 cases, and each of the 35 checks has a fault ([data](faults-1.1.0.json)). 1.0.0 found 108 of 108 faults in 52 cases, with 33 checks ([data](faults-1.0.0.json)).
@@ -57,10 +72,9 @@ No other run failed.
 
 ## The carried records
 
-These proofs did not run for 1.1.0 at 5c9fb685, and each keeps its last record:
+These proofs did not run for 1.1.0 yet, and each keeps its last record:
 
 | Proof | Why it did not run | Last record |
 |---|---|---|
-| Each proof with the model | It waits for a model slot. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-the-model) |
 | Each proof with kind | It waits for a kind slot. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-kind) |
 | Each proof with Codex | It waits for a Codex slot. | [Claude Code run notes of 1.0.0](claude-code-1.0.0.md#runs-with-codex) |
