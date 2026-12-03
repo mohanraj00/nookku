@@ -1,6 +1,6 @@
 # `nookku verifier`
 
-Release: nookku 1.0.0. New in 0.7.0: the command `nookku verifier`.
+Release: nookku 1.1.0. New in 0.7.0: the command `nookku verifier`.
 
 ```text
 nookku verifier run CLAIMS --entry NAME [--out FILE] [--root PATH] [--timeout SECONDS]

@@ -1,6 +1,6 @@
 # `nookku differential`
 
-Release: nookku 1.0.0. Not in a release yet: the command `nookku differential` comes in the next release.
+Release: nookku 1.1.0. New in 1.1.0: the command `nookku differential`.
 
 ```text
 nookku differential run --script FILE --entry-a NAME --subject-a DIGEST --entry-b NAME --subject-b DIGEST --match MATCH [--field PATH] [--tolerance NUMBER] [--root PATH] [--tests-dir PATH] [--json]

@@ -1,6 +1,6 @@
 # Compare 2 builds of an agent on one case set
 
-Release: nookku 1.0.0. Not in a release yet: the command `nookku differential` comes in the next release.
+Release: nookku 1.1.0. New in 1.1.0: the command `nookku differential`.
 
 You can ship one agent behavior on 2 targets, for example a hosted build and an offline build, or 2 model versions. A differential run sends the same [scripted](../reference/glossary.md#scripted-test) cases to the 2 targets and compares the replies. Each mismatch shows the case, the field and the value of each target. The result is sealed and names the digest of each target and of the case set. [SPEC.md section 7.19](../../SPEC.md#719-differential-run) gives the format and each rule.
 

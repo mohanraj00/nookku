@@ -1,6 +1,6 @@
 # `nookku export`
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 ```text
 nookku export [TEST] [--root PATH] [--tests-dir PATH] [--out FILE]

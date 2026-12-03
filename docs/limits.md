@@ -1,6 +1,6 @@
 # Limits
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 This page lists what Nookku does not do, and what it does not prove. [results.md](results.md#3-what-this-does-not-prove) lists the limits of the proofs.
 

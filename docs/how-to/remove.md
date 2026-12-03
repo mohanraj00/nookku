@@ -1,6 +1,6 @@
 # Remove Nookku
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 This page removes Nookku from a project and from your computer: the [project hooks](../reference/glossary.md#project-hooks), the [plugin](../reference/glossary.md#plugin), the test files and the package.
 

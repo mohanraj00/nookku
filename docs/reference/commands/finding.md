@@ -1,6 +1,6 @@
 # `nookku finding`
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 ```text
 nookku finding export [TEST] --subject DIGEST [--model-rows] [--root PATH] [--tests-dir PATH]

@@ -1,6 +1,6 @@
 # Upgrade Nookku
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 This page upgrades the CLI, the package in your app's environment, the Claude Code [plugin](../reference/glossary.md#plugin) and the Codex hooks. Some releases need a special step. Read the section of each release from your version to the new version in [Releases with a special step](#releases-with-a-special-step). [CHANGELOG.md](../../CHANGELOG.md) lists all changes.
 
@@ -114,6 +114,14 @@ PASS
 `check` runs a short test with one message through the new version, and exits with 0 if it passes ([reference/cli.md](../reference/commands/check.md)). If it fails, each FAIL line gives the cause and the fix ([troubleshooting.md](../troubleshooting.md#end-a-test)).
 
 ## Releases with a special step
+
+### 1.1.0
+
+No record changes its version, and the commands of the project hooks do not change ([compatibility.md](../reference/compatibility.md#the-formats-of-110)). If none of these cases applies to you, no step is necessary:
+
+- **A gate file with a new key.** If a gate file has the top key `groups` or `totals`, or the key `recorded` in a `replay` object, upgrade each computer that runs it, for example a CI job. Nookku 1.0.0 refuses such a gate file and runs no test ([gate-a-release.md](gate-a-release.md)).
+- **Test names that differ only in case.** `nookku gate run` refuses a gate file with 2 test names that are equal when you ignore case, for example `Refund` and `refund`. Give each such test a different name.
+- **A symbolic link in a [test folder](../reference/glossary.md#test-folder).** The [seal](../reference/glossary.md#seal) refuses a symbolic link or a special file in the test folder. For such a folder, `nookku verify` gives the cause and exits with 2, also for a folder that 1.0.0 sealed. The seal of 1.0.0 did not cover such an entry ([SPEC.md section 7.4](../../SPEC.md#74-seal)).
 
 ### 0.7.0
 

@@ -1,6 +1,6 @@
 {
  "files": {
-  ".claude-plugin/plugin.json": "17d1fb64faac176795234ced2ff5f212fbbb264b3d3479f76ab014b6aab89b20",
+  ".claude-plugin/plugin.json": "97b73461e6b52e41dad9ba8e7e0f3fae297ad69e3f87c3173b6ff018b899ed2a",
   "hooks/display.json": "0efd04916f0b3d09f9a875bc24a74b8fa9aea81608c7dff5e70801bd99ea395b",
   "hooks/hooks.json": "432e1c534a36f7e42ff5b41b8786026606ef8e4b94f342e69912bd5e9541ca2b",
   "hooks/nookku-hook.sh": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341",
