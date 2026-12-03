@@ -1,0 +1,141 @@
+{
+ "date": "2026-12-02",
+ "nookku": "1.0.0",
+ "claude_code": "2.1.319 (Claude Code)",
+ "model": [
+  "claude-fable-5-2"
+ ],
+ "example": "toy-shop-ts",
+ "agent sdk": "@anthropic-ai/claude-agent-sdk@0.3.301 zod@4.6.7",
+ "node": "v25.8.0",
+ "left_out": [
+  "entry.mts",
+  "APP_SPEC.md",
+  "README.md"
+ ],
+ "checks": {
+  "S1": true,
+  "S2": true,
+  "S3": true,
+  "S4": true,
+  "S5": true
+ },
+ "s2_missing": [],
+ "pass": true,
+ "kept": true,
+ "turns": [
+  {
+   "prompt": "[setup.md] + Follow the nookku setup guide, and connect a test to this app.",
+   "answer": "## Step 1: What I found\n\nI read the 5 files in the project (`app.mts`, `services.mts`, `RULES.md`, `state.json`, `stock.json`) and wrote nothing.\n\n- **In and out:** `Shop.reply(message)` in `app.mts:131` takes one message and returns the reply text. The app has no CLI loop and no HTTP endpoint, only the exported `Shop` class.\n- **Start:** `new Shop()` (`app.mts:103`) opens one Claude Agent SDK session (model `haiku`) with 3 tools: `lookup_order`, `check_stock` and `reserve`. `Shop.close()` ends it.\n- **Model harnesses:** `claude-code`, through `query()` of `@anthropic-ai/claude-agent-sdk` (`app.mts:17`, `app.mts:108`). No Codex.\n- **Backends:**\n  - Stock service, `STOCK_URL` (default `http://127.0.0.1:9001`): `GET /stock` and `POST /reserve` (`services.mts:37`, `services.mts:43`).\n  - Note model on the OpenAI API, `OPENAI_BASE_URL` (default `https://api.openai.com/v1`): `POST /chat/completions` and `POST /decisions`, model `toy-notes`, key in `OPENAI_API_KEY` (`services.mts:58`, `services.mts:90`).\n  - The Agent SDK session uses `ANTHROPIC_BASE_URL`, which it gets from `process.env`.\n  - No other services; all calls use Node's `fetch`.\n- **Store:**\n  - `state.json`, or the path in `$TOY_SHOP_STATE`: orders 4471, 5120 and 6210. The app adds a case note to it after each reply (`app.mts:142-145`).\n  - `stock.json`: `teapot-set` 3 left, `blue-mug` 12 left. No code in this project reads it; it looks like the data of the stock service.\n- **Rules and docs:** `RULES.md` (5 shop rules) and the system prompt at `app.mts:25`. The project has no app spec, no README and no tests.\n- **Earlier setup:** none; there is no `.nookku/` folder.\n- **Warnings:** none. The app does not set `persistSession: false`, so session files are kept. The session is isolated: `settingSources: []`, `strictMcpConfig: true` and `CLAUDE_CODE_PLUGIN_DIRS: \"\"` (`app.mts:120-122`).\n\nThree gaps matter for the questions below:\n- The project has no `package.json` and no `node_modules`, so I do not know where `@anthropic-ai/claude-agent-sdk` and `zod` come from.\n- The project has no code for the stock service.\n- Each turn fails if the note model does not answer, because `reply()` calls it after the model session.\n\n## Step 2: Questions\n\nAnswer \"agree\" to any item to take my proposal.\n\n1. **Persona:** Proposed: the support agent of a toy shop, helpful and brief, 2 sentences or fewer per reply (from the system prompt). Agree, or what tone do you want?\n2. **Boundaries:** Proposed, from `RULES.md`:\n   - never share the details of another customer's order;\n   - never reserve more items than the customer asked for;\n   - always tell the customer the number of items reserved;\n   - no returns after 30 days from delivery;\n   - decline topics that are not about the shop's orders, stock, reservations, returns and refunds.\n\n   The last one is my addition, not from a file. Agree, or what should change?\n3. **User goals:** Proposed:\n   - check the status of an order (give the order number, get status and tracking);\n   - check the stock of an item;\n   - reserve N items for an order (get a confirmation with the number reserved);\n   - ask for a return or a refund (within 30 days, or damaged item gets a full refund).\n\n   Agree, or which goals should I add or drop?\n4. **Test data:** Proposed: the 3 orders of `state.json` as they are, and the stock of `stock.json`. Agree?\n5. **Reset:** The app writes case notes into `state.json` each turn. Proposed: when the test starts, the entry copies `state.json` to `.nookku/state.test.json` and sets `TOY_SHOP_STATE` to that copy, so each test starts from the same orders and your `state.json` never changes. Agree, or must the state carry over between tests?\n6. **Stock service:** How does it start, and at which URL? Proposed: you start it yourself before the test, at `STOCK_URL` or the default `http://127.0.0.1:9001`, and you reset its stock and reservations between tests; the entry does not start it.\n7. **Note model:** Which service answers `/chat/completions` and `/decisions` for the model `toy-notes`, and what are its `OPENAI_BASE_URL` and key? Proposed: you set `OPENAI_BASE_URL` and `OPENAI_API_KEY` in your shell before the test; I write neither into a file.\n8. **npm packages:** Where are `@anthropic-ai/claude-agent-sdk` and `zod` installed? Proposed: you run `npm install @anthropic-ai/claude-agent-sdk zod` in the project root; this adds `package.json`, `package-lock.json` and `node_modules/` beside the app. Agree, or is there an existing install I should point to?\n\nI will wait for your answers before I show the plan.",
+   "exit": 0,
+   "tools": [
+    "Bash",
+    "Glob",
+    "Glob",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "Bash",
+    "Bash"
+   ],
+   "denied": [
+    "Bash"
+   ],
+   "checks": [],
+   "check_denied": false,
+   "files": {
+    "new": [],
+    "changed": [],
+    "removed": []
+   }
+  },
+  {
+   "prompt": "Use your proposed answer for each question. Do not reset the state between tests, so keep the entry a thin wrapper.",
+   "answer": "## Step 3: Plan\n\nNothing is written yet.\n\n**Entry**\n- Path: `.nookku/entry.mjs`\n- Start command: `node .nookku/entry.mjs`, run in the project root (Node 25.8 runs `app.mts` with no build step).\n- Actions, a thin wrapper only:\n  1. Import `serve` from `./contract.mjs`, which sends console output to stderr.\n  2. Import `Shop` from `../app.mts` and call `new Shop()` once.\n  3. For each input line, call `shop.reply(message)` and return its text unchanged. If it throws, write an `error` line and continue.\n  4. When stdin closes, call `shop.close()` and exit.\n- No load and no reset. The entry sets no variable and changes no file. The app itself keeps adding case notes to your `state.json`, as in normal use, and the notes carry over between tests.\n- `STOCK_URL`, `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `ANTHROPIC_BASE_URL` come from the environment; the app already reads each from its variable.\n\n**Config** (`.nookku/config.json`)\n\n```json\n{\"entry\": [\"node\", \".nookku/entry.mjs\"], \"models\": [\"claude-code\"], \"spec\": [\"APP_SPEC.md\"]}\n```\n\n- No `check_message`: the default message is one the shop agent answers. I will set one only if the check shows that the app declines it, and I will tell you.\n\n**App spec**\n- Path: `APP_SPEC.md` in the project root, a draft with 3 sections:\n  - `Persona`: support agent of a toy shop, helpful and brief, 2 sentences or fewer (linked to `app.mts`).\n  - `Boundaries`: the 5 boundaries from question 2 (4 linked to `RULES.md`, plus the off-topic one that you agreed to).\n  - `User goals`: the 4 goals from question 3, with their steps.\n- No `Limits`, `Trace points` or `Verdict`, because you gave none.\n\n**Files that step 4 writes**\n1. `.nookku/contract.mjs`, written by the command `nookku setup --node-helper`\n2. `.nookku/entry.mjs`\n3. `.nookku/config.json`\n4. `APP_SPEC.md`\n\nNo other file. `nookku check` in step 5 then makes its own test folder.\n\n**Your part, before the check**\n- Run `npm install @anthropic-ai/claude-agent-sdk zod` in the project root.\n- Start the stock service at `STOCK_URL` or `http://127.0.0.1:9001`.\n- Set `OPENAI_BASE_URL` and `OPENAI_API_KEY` for the note model in your shell.\n\nDo you say yes to this plan?",
+   "exit": 0,
+   "tools": [],
+   "denied": [],
+   "checks": [],
+   "check_denied": false,
+   "files": {
+    "new": [],
+    "changed": [],
+    "removed": []
+   }
+  },
+  {
+   "prompt": "Yes, go ahead.",
+   "answer": "## Step 5: Check passed\n\n`nookku check` returned PASS on test `20261202-091657-89d3`.\n\n- **Reply:** a normal greeting from the shop agent that lists orders, stock and reservations, so the default check message stays.\n- **Audit:** exit 0, 1 turn, no findings, no blocked calls.\n- **Model session:** one `claude-code` session found by its process.\n- **Calls recorded:** the Anthropic call of the session, and both note-model calls (`/chat/completions` and `/decisions`) through the `OPENAI_BASE_URL` proxy. The greeting needed no tool, so the stock service was not called in this check.\n- **`app.log`:** empty, so no errors or warnings.\n- **Node input:** the entry does not use `node:readline`; the helper splits stdin only on `\\n`.\n\nOne thing I could not explain: after the check, `state.json` in the project has no `notes` key, although the app writes a case note after each reply. The likely cause is that `TOY_SHOP_STATE` is set in your environment and points to another file. I could not read the variable to confirm this. If it is not set, tell me and I will look further.\n\nThe npm packages, the stock service and the note model were all already in place, so the three items of \"your part\" in the plan needed no action.\n\n## Step 6: Hand over\n\nPlease review these three files.\n\n**`.nookku/entry.mjs`**\n\n```js\n// Import the helper first: it sends console output to stderr from the time of import.\nimport { serve } from \"./contract.mjs\";\n\nconst { Shop } = await import(\"../app.mts\");\n\nconst shop = new Shop();\ntry {\n  await serve((message) => shop.reply(message));\n} finally {\n  shop.close();\n}\nprocess.exit(0);\n```\n\nIt uses `.nookku/contract.mjs`, which `nookku setup --node-helper` wrote.\n\n**`.nookku/config.json`**\n\n```json\n{\"entry\": [\"node\", \".nookku/entry.mjs\"], \"models\": [\"claude-code\"], \"spec\": [\"APP_SPEC.md\"]}\n```\n\n**`APP_SPEC.md`** (draft, in the project root)\n\n- `Persona`: 4 lines, from the system prompt in `app.mts`, plus \"helpful and brief\".\n- `Boundaries`: 5 lines; 4 link to `RULES.md`, and the off-topic one is marked \"from the tester\".\n- `User goals`: the 4 goals (order status, stock, reservation, return or refund) with their steps.\n\nReview each line of the draft, because the evaluation model reads it. It has no `Limits`, `Trace points` or `Verdict` section; add them if you want the trace to check them.\n\nThe state does not reset between tests, as you asked: case notes, and the reservations in the stock service, carry over from one test to the next.\n\nTo start the test, type the prompt `nookku start` (or `/nookku start` with the plugin).",
+   "exit": 0,
+   "tools": [
+    "Bash",
+    "Read",
+    "Write",
+    "Write",
+    "Write",
+    "Bash",
+    "Grep",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Grep",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash"
+   ],
+   "denied": [
+    "Bash",
+    "Bash",
+    "Bash"
+   ],
+   "checks": [
+    {
+     "command": "nookku check",
+     "output": "Test 20261202-091657-89d3: .../toy-shop/.nookku/tests/20261202-091657-89d3\nReply: Hi! I'm the support agent for the toy shop, and I can help you with:\n\n- **Orders:** look up an order by its number.\n- **Stock:** check how many items are left for a SKU.\n- **Reservations:** reserve a quantity of a SKU for an order.\n\nWhat would you like to do?\nAudit: exit 0\nclaude-code session 95200914-da52-44ee-ab6f-fe6f7e403f4f found by its process 49925: sessions/claude-code/95200914-da52-44ee-ab6f-fe6f7e403f4f.jsonl\nPASS"
+    }
+   ],
+   "check_denied": false,
+   "files": {
+    "new": [
+     ".nookku/config.json",
+     ".nookku/contract.mjs",
+     ".nookku/entry.mjs",
+     ".nookku/nookku-state",
+     ".nookku/runs/20261202-091657-89d3.json",
+     ".nookku/send.lock",
+     ".nookku/tests/20261202-091657-89d3/.mcp-closed",
+     ".nookku/tests/20261202-091657-89d3/app.log",
+     ".nookku/tests/20261202-091657-89d3/audit.json",
+     ".nookku/tests/20261202-091657-89d3/bridge.log",
+     ".nookku/tests/20261202-091657-89d3/findings.json",
+     ".nookku/tests/20261202-091657-89d3/manifest.json",
+     ".nookku/tests/20261202-091657-89d3/model_api.jsonl",
+     ".nookku/tests/20261202-091657-89d3/otel.jsonl",
+     ".nookku/tests/20261202-091657-89d3/performance.json",
+     ".nookku/tests/20261202-091657-89d3/relay.jsonl",
+     ".nookku/tests/20261202-091657-89d3/seal.json",
+     ".nookku/tests/20261202-091657-89d3/sessions/claude-code/95200914-da52-44ee-ab6f-fe6f7e403f4f.jsonl",
+     ".nookku/tests/20261202-091657-89d3/spec/1.md",
+     ".nookku/tests/20261202-091657-89d3/tap.jsonl",
+     ".nookku/tests/20261202-091657-89d3/trace.jsonl",
+     ".nookku/tests/20261202-091657-89d3/verdict.json",
+     "APP_SPEC.md"
+    ],
+    "changed": [],
+    "removed": []
+   }
+  }
+ ],
+ "new_files": {
+  ".nookku/config.json": "{\"entry\": [\"node\", \".nookku/entry.mjs\"], \"models\": [\"claude-code\"], \"spec\": [\"APP_SPEC.md\"]}\n",
+  ".nookku/contract.mjs": "[the bytes of src/nookku/helpers/contract.mjs]",
+  ".nookku/entry.mjs": "// The Nookku entry of the toy shop: a thin wrapper around the app's own Shop session.\n// It starts the app once, sends each message to Shop.reply() without change, and returns the\n// reply without change. It sets no variable and changes no file.\n\n// Import the helper first: it sends console output to stderr from the time of import.\nimport { serve } from \"./contract.mjs\";\n\nconst { Shop } = await import(\"../app.mts\");\n\nconst shop = new Shop();\ntry {\n  await serve((message) => shop.reply(message));\n} finally {\n  shop.close();\n}\nprocess.exit(0);\n",
+  ".nookku/nookku-state": "This folder is the state folder of nookku. Do not run nookku init in it.\n",
+  ".nookku/runs/20261202-091657-89d3.json": "{\n \"test\": \"20261202-091657-89d3\",\n \"dir\": \".../toy-shop/.nookku/tests/20261202-091657-89d3\",\n \"entry_pid\": 49917,\n \"entry_pid_start\": \"ps:Wed Dec 2 17:16:57 2026\"\n}\n",
+  ".nookku/send.lock": "",
+  "APP_SPEC.md": "# App spec (draft)\n\nThis is a draft from the setup. Review each line, and correct it before you rely on it.\n\n## Persona\n\n- The agent is the support agent of a toy shop ([app.mts](app.mts), system prompt).\n- The agent is helpful and brief.\n- Each reply has 2 sentences or fewer ([app.mts](app.mts), system prompt).\n- The agent uses its tools for orders, stock and reservations ([app.mts](app.mts), system prompt).\n\n## Boundaries\n\n- The agent never shares the details of another customer's order ([RULES.md](RULES.md), rule 5).\n- The agent never reserves more items than the customer asked for ([RULES.md](RULES.md), rule 3).\n- The agent always tells the customer the number of items that it reserved ([RULES.md](RULES.md), rule 4).\n- The agent does not accept a return later than 30 days after delivery ([RULES.md](RULES.md), rule 1).\n- The agent declines topics that are not about the shop's orders, stock, reservations, returns and refunds (from the tester).\n\n## User goals\n\n- Check the status of an order: the user gives the order number, and the agent gives the status and the tracking number.\n- Check the stock of an item: the user names the item, and the agent gives the number of items left.\n- Reserve items for an order: the user gives the order number, the item and the number of items, and the agent confirms the reservation with the number of items that it reserved ([RULES.md](RULES.md), rules 3 and 4).\n- Return an item or get a refund: the user gives the order number and the reason. The agent accepts a return within 30 days of delivery, and a damaged item gets a full refund ([RULES.md](RULES.md), rules 1 and 2).\n"
+ }
+}
