@@ -1,6 +1,6 @@
 # Connect your own agent
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 A test runs your app through an [entry](../reference/glossary.md#entry): a thin wrapper that starts the app and speaks the [agent contract](../reference/glossary.md#agent-contract). The entry and its configuration are in `.nookku/`. Your app's code does not change.
 

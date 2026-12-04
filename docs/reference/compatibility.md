@@ -1,6 +1,6 @@
 # Compatibility
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 This page tells which Nookku versions read which records. It also gives the rule for a change of the format, the freeze of `verdict.json` version 1, and the upgrade path of an older record ([#579](https://github.com/mohanraj00/nookku/issues/579)).
 
@@ -42,6 +42,17 @@ Each row version after `0.2` is for some rows only:
 - `0.5` is an `exchange` row or a `turn` row with `attachments`.
 
 Each other row has the version `0.2`.
+
+## The formats of 1.1.0
+
+1.1.0 writes and reads the same row versions as 1.0.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.0.0 and later" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
+
+- **`verdict.json`** stays version 1. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) does not change.
+- **The gate result** stays version 1. 1.1.0 adds 2 optional fields: `totals` of `result.json`, and `recorded` in the `replay` object of a test. It also adds the value `recorded` of `check` and new texts in `problems` ([gate-result.md](gate-result.md#the-change-rule)).
+- **The gate file** stays version 1. 1.1.0 adds the optional top keys `groups` and `totals`, and the optional key `recorded` of a `replay` object. Nookku 1.0.0 refuses a gate file with one of these keys and runs no test ([gate-a-release.md](../how-to/gate-a-release.md)).
+- **The [finding record](glossary.md#finding-record)** stays format `1.0`. A finding record of an answer key mismatch with 2 or more fields gives the first field that does not match ([SPEC.md section 10.1](../../SPEC.md#101-fields)).
+
+1.1.0 also adds 2 formats, each with the version 1: the release record of `nookku gate release` ([SPEC.md section 7.20](../../SPEC.md#720-release-record), pinned by [gate_release_v1.json](../../conformance/compat/gate_release_v1.json)) and the result of `nookku differential run` ([SPEC.md section 7.19](../../SPEC.md#719-differential-run)). Nookku 1.0.0 has no command that reads them.
 
 ## The spec version and the row versions
 

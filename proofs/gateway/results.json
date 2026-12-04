@@ -1,10 +1,10 @@
 {
- "date": "2026-11-29",
- "nookku": "1.0.0",
+ "date": "2026-12-03",
+ "nookku": "1.1.0",
  "harness": null,
  "litellm_image": "ghcr.io/berriai/litellm-database:v1.104.2",
  "litellm_version": "1.104.2",
- "clock_skew_seconds": 0.041,
+ "clock_skew_seconds": 0.016,
  "aliases": {
   "agent": "kd-<uuid4>",
   "workspace": "ws-shop-toy-<hash8>"

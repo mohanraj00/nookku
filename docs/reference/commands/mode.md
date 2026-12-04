@@ -1,6 +1,6 @@
 # `nookku mode`
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 ```text
 nookku mode [STATE] [--root PATH] [--tests-dir PATH] [--tester-session ID]

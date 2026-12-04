@@ -1,6 +1,6 @@
 # `nookku gate`
 
-Release: nookku 1.0.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. Not in a release yet: the command `nookku gate release` comes in the next release.
+Release: nookku 1.1.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`.
 
 ```text
 nookku gate run FILE --subject DIGEST [--root PATH] [--tests-dir PATH] [--json]

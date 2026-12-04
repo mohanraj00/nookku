@@ -1,6 +1,6 @@
 # `nookku adjudicate`
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 ```text
 nookku adjudicate TEST --turn N --outcome OUTCOME --reason TEXT [--author NAME] [--root PATH] [--tests-dir PATH]

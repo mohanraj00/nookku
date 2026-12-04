@@ -2,7 +2,7 @@
  "proof": "release-samples",
  "koodam_commit": "bd258d0eb004c90ec263eef3fe9b620c8dab1f0e",
  "koodam": "v0.7.0",
- "nookku": "1.0.0",
+ "nookku": "1.1.0",
  "contract_versions": [
   1,
   2

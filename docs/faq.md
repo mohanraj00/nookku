@@ -1,6 +1,6 @@
 # FAQ
 
-Release: nookku 1.0.0.
+Release: nookku 1.1.0.
 
 ## Why not tell the model to relay each message exactly?
 
