@@ -1,7 +1,7 @@
 """The proof of a test from a harness in a Koodam Workspace with the Nookku preset (#431). Local
 only.
 
-The proof makes a kind cluster and installs the Koodam chart v0.7.2, pinned by digest, with the
+The proof makes a kind cluster and installs the Koodam chart v0.7.3, pinned by digest, with the
 egress proxy, the bundled gateway and its mock model, and the published Nookku data image of the
 tag, pinned by digest (`nookku.image`). The toy shop agent (examples/toy-shop/http_agent.py) runs
 as a Deployment in the namespace `shop`, behind the Service `toy-shop` on port 8080. Claude Code
@@ -10,7 +10,7 @@ runs in the Workspace `shop` in the namespace `dev-shop`, with the harness plugi
 
 The default Workspace image has no Python, and the preset needs python3 3.10 or later. The proof
 builds a local image: the Workspace image of the tag, pinned by digest, and the python3 of Debian.
-Koodam does not load the plugin in the harness at v0.7.2, so each prompt of the proof gives
+Koodam does not load the plugin in the harness at v0.7.3, so each prompt of the proof gives
 `--plugin-dir` with the plugin folder of the preset.
 
 The test uses the entry examples/toy-shop/service_entry.py, with a backend part for the Service in
@@ -45,7 +45,7 @@ the gateway. The proof waits for the login. It never reads the login value.
 
 It writes proofs/cluster/plugin-claude-code.json and the records of the test in
 proofs/cluster/plugin-claude-code/. With --no-evaluation, the names have the suffix
--no-evaluation. It needs Docker, kind, kubectl, helm and the koodam CLI 0.7.2. It deletes its
+-no-evaluation. It needs Docker, kind, kubectl, helm and the koodam CLI 0.7.3. It deletes its
 cluster at the end.
 
 usage: python scripts/proof_cluster.py plugin-claude-code [--cluster NAME] [--keep]
@@ -86,23 +86,23 @@ OUT = ROOT / "proofs" / "cluster"
 SETUPS = ("plugin-claude-code",)
 HARNESS = "claude-code"
 # The pinned Koodam release (docs/getting-started-cluster.md#the-koodam-release-of-the-proof).
-# The git tag is v0.7.2. The chart and the images have no "v".
-KOODAM_TAG = "v0.7.2"
-KOODAM_COMMIT = "4dcefe0154c1e24d547ef7055f1d258509720ac2"
+# The git tag is v0.7.3. The chart and the images have no "v".
+KOODAM_TAG = "v0.7.3"
+KOODAM_COMMIT = "9eb81c87d9073e96c71d587edc05485d516cf86a"
 KOODAM = KOODAM_TAG.removeprefix("v")
 CHART = "oci://ghcr.io/mohanraj00/charts/koodam"
-CHART_DIGEST = "sha256:d547b655b8b7c063beef7e0a1dbbf6b0f1a506222bb765e65554159e6185e956"
+CHART_DIGEST = "sha256:6ed85adb9960c53a716328e176c6e27a99aa7b50f5fc33830c5eaa65754ec0a4"
 # The release workflow of the tag pushed these images. The digests are of the image indexes.
 NOOKKU_IMAGE = (
     "ghcr.io/mohanraj00/koodam-nookku@"
-    "sha256:d90423fa16b297b3bd7183fca03b0a89efb48c4fc79dcaeca9f19e482667e051"
+    "sha256:540c00f3df45c25e1d9a696cd3dc64937cf2fd674219a83175bcc8d021a0921d"
 )
 WORKSPACE_BASE = (
-    "ghcr.io/mohanraj00/koodam-workspace:0.7.2@"
-    "sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e"
+    "ghcr.io/mohanraj00/koodam-workspace:0.7.3@"
+    "sha256:1c710ac42d782bf00c1c1ac7ed8eb71ae318d8ac56d9baaf6753babb73daf20c"
 )
 # The local image of the proof. kind loads it, so the pod never pulls it.
-WORKSPACE_IMAGE = "nookku-proof/workspace-python:0.7.2"
+WORKSPACE_IMAGE = "nookku-proof/workspace-python:0.7.3"
 WORKSPACE_DOCKERFILE = f"""FROM {WORKSPACE_BASE}
 USER 0:0
 RUN apt-get update \\
