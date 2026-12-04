@@ -1,7 +1,7 @@
 """The proof of a test from a harness in a Koodam Workspace with the Nookku preset (#431). Local
 only.
 
-The proof makes a kind cluster and installs the Koodam chart v0.5.0, pinned by digest, with the
+The proof makes a kind cluster and installs the Koodam chart v0.7.2, pinned by digest, with the
 egress proxy, the bundled gateway and its mock model, and the published Nookku data image of the
 tag, pinned by digest (`nookku.image`). The toy shop agent (examples/toy-shop/http_agent.py) runs
 as a Deployment in the namespace `shop`, behind the Service `toy-shop` on port 8080. Claude Code
@@ -10,7 +10,7 @@ runs in the Workspace `shop` in the namespace `dev-shop`, with the harness plugi
 
 The default Workspace image has no Python, and the preset needs python3 3.10 or later. The proof
 builds a local image: the Workspace image of the tag, pinned by digest, and the python3 of Debian.
-Koodam does not load the plugin in the harness at v0.5.0, so each prompt of the proof gives
+Koodam does not load the plugin in the harness at v0.7.2, so each prompt of the proof gives
 `--plugin-dir` with the plugin folder of the preset.
 
 The test uses the entry examples/toy-shop/service_entry.py, with a backend part for the Service in
@@ -21,13 +21,13 @@ a shell. The proof exports the spans of the test window with `koodam trace` outs
 gives them to `nookku trace --egress` in the pod.
 
 W1  The Workspace runs with traced egress and installed harnesses. The 2 init containers of the
-    preset ended with exit code 0. The profile step of the guide adds /koodam/bin to the PATH
-    (koodam#476) and the pinned lib to PYTHONPATH, with PYTHONSAFEPATH and PYTHONNOUSERSITE
-    (koodam#478). The result records both gaps before that step. After it, `nookku` on the PATH
-    is the launcher of the preset, with the pinned version, and python3 has both flags. A login
-    shell exports the test folder of the preset, on the home PVC, with mode 0700. The files of the
-    preset are read-only, and the plugin files are the files of the git tag of the pinned version.
-    Claude Code loads the plugin of the preset folder and only the MCP server of nookku.
+    preset ended with exit code 0. With no profile step for them, `nookku` on the PATH of a login
+    shell is the link of the image to the launcher of the preset, with the pinned version
+    (koodam#476). Each Python child of nookku in the test runs with the pinned lib (koodam#478).
+    The result records the PYTHONPATH, PYTHONSAFEPATH and PYTHONNOUSERSITE of each child. A
+    login shell exports the test folder of the preset, on the home PVC, with mode 0700. The files
+    of the preset are read-only, and the plugin files are the files of the git tag of the pinned
+    version. Claude Code loads the plugin of the preset folder and only the MCP server of nookku.
 W2  Each message reaches the agent at the Service, and each reply reaches the relay, byte for
     byte: the relay record, the tap record and the backend record agree. The audit finds 0 breaks.
 W3  egress.jsonl in the test folder has the bytes of the real `koodam trace --json` export. The
@@ -45,7 +45,7 @@ the gateway. The proof waits for the login. It never reads the login value.
 
 It writes proofs/cluster/plugin-claude-code.json and the records of the test in
 proofs/cluster/plugin-claude-code/. With --no-evaluation, the names have the suffix
--no-evaluation. It needs Docker, kind, kubectl, helm and the koodam CLI 0.5.0. It deletes its
+-no-evaluation. It needs Docker, kind, kubectl, helm and the koodam CLI 0.7.2. It deletes its
 cluster at the end.
 
 usage: python scripts/proof_cluster.py plugin-claude-code [--cluster NAME] [--keep]
@@ -86,23 +86,23 @@ OUT = ROOT / "proofs" / "cluster"
 SETUPS = ("plugin-claude-code",)
 HARNESS = "claude-code"
 # The pinned Koodam release (docs/getting-started-cluster.md#the-koodam-release-of-the-proof).
-# The git tag is v0.5.0. The chart and the images have no "v".
-KOODAM_TAG = "v0.5.0"
-KOODAM_COMMIT = "a08e48c52915b01609d5e50ae660495232328432"
+# The git tag is v0.7.2. The chart and the images have no "v".
+KOODAM_TAG = "v0.7.2"
+KOODAM_COMMIT = "4dcefe0154c1e24d547ef7055f1d258509720ac2"
 KOODAM = KOODAM_TAG.removeprefix("v")
 CHART = "oci://ghcr.io/mohanraj00/charts/koodam"
-CHART_DIGEST = "sha256:746593cfa80ee90bf4a4244d64aba072ce5cd1c8bc3ae720a0d2f1357e6032f2"
+CHART_DIGEST = "sha256:d547b655b8b7c063beef7e0a1dbbf6b0f1a506222bb765e65554159e6185e956"
 # The release workflow of the tag pushed these images. The digests are of the image indexes.
 NOOKKU_IMAGE = (
     "ghcr.io/mohanraj00/koodam-nookku@"
-    "sha256:be6c674c2699532e3d2b94a89a96b3ad7ea9b92ac0e694459987e1fe2e9d2a2e"
+    "sha256:d90423fa16b297b3bd7183fca03b0a89efb48c4fc79dcaeca9f19e482667e051"
 )
 WORKSPACE_BASE = (
-    "ghcr.io/mohanraj00/koodam-workspace:0.5.0@"
-    "sha256:b4f428400d0bda4e8698b92bcc12111e1f25213ea6ce4c6a804c787ec566180a"
+    "ghcr.io/mohanraj00/koodam-workspace:0.7.2@"
+    "sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e"
 )
 # The local image of the proof. kind loads it, so the pod never pulls it.
-WORKSPACE_IMAGE = "nookku-proof/workspace-python:0.5.0"
+WORKSPACE_IMAGE = "nookku-proof/workspace-python:0.7.2"
 WORKSPACE_DOCKERFILE = f"""FROM {WORKSPACE_BASE}
 USER 0:0
 RUN apt-get update \\
@@ -112,16 +112,17 @@ RUN apt-get update \\
 USER 1000:1000
 """
 # The Nookku version of internal/evidence/nookku.pin at the Koodam tag.
-PRESET_NOOKKU = "0.6.0"
+PRESET_NOOKKU = "1.0.0"
 PRESET_INIT = ("koodam-nookku-python", "koodam-nookku-files")
 PRESET_DIR = "/koodam/nookku"
 PRESET_BIN = "/koodam/bin"
-# The Workspace image of v0.5.0 does not put PRESET_BIN on the PATH of a login shell.
-PATH_ISSUE = "https://github.com/mohanraj00/koodam/issues/476"
 PRESET_LAUNCHER = f"{PRESET_BIN}/nookku"
+# The default Workspace image links this name to the launcher (koodam#476).
+IMAGE_LINK = "/usr/local/bin/nookku"
 PLUGIN_DIR = f"{PRESET_DIR}/plugin"
-# The data image has each file of plugins/nookku at the tag, but the test file.
-PLUGIN_SKIP = {"hooks/register.test.ts"}
+# The data image has each file of plugins/nookku at the tag (images/nookku/plugin.sha256 of
+# Koodam), also the test file.
+PLUGIN_SKIP: set[str] = set()
 MODEL = "mock-1"
 NS, WORKSPACE, POD = "dev-shop", "shop", "shop-0"
 PROFILE = "nookku-proof"
@@ -134,13 +135,11 @@ HOME = "/home/dev"
 PROJECT = f"{HOME}/toy-shop"
 # The test folder of the preset, on the home PVC (Koodam docs/nookku-preset.md).
 TESTS = f"{HOME}/nookku-tests"
-# The launcher of the preset gives the pinned lib only to its own python3 process. nookku starts
-# its bridge with `python3 -m nookku`, and that child does not get the lib. Thus the profile step
-# of the guide exports PYTHONPATH, and each child of nookku, also the entry, gets it. This is the
-# fix form of koodam#478. PYTHONSAFEPATH needs Python 3.11 or later (WORKSPACE_DOCKERFILE).
+# The launcher of the preset exports this env for its child processes (koodam#478). W1 records it.
+# nookku gives each child its lib on the command line, so W1 checks the lib. PYTHONSAFEPATH needs
+# Python 3.11 or later (WORKSPACE_DOCKERFILE).
 PRESET_LIB = f"{PRESET_DIR}/lib"
-PYTHON_ENV = f"PYTHONPATH={PRESET_LIB} PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1"
-LIB_ISSUE = "https://github.com/mohanraj00/koodam/issues/478"
+CHILD_ENV = {"PYTHONPATH": PRESET_LIB, "PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1"}
 ENTRY = ["python3", "service_entry.py"]
 MESSAGES = [
     "hi, the mug i ordered came with a crack in the handle",
@@ -259,14 +258,14 @@ spec:
   ports:
     - port: 8080
 ---
-apiVersion: core.koodam.dev/v1alpha1
+apiVersion: core.koodam.dev/v1beta1
 kind: Profile
 metadata:
   name: {PROFILE}
 spec:
   namespaces: [{NS}]
 ---
-apiVersion: core.koodam.dev/v1alpha1
+apiVersion: core.koodam.dev/v1beta1
 kind: Workspace
 metadata:
   name: {WORKSPACE}
@@ -456,12 +455,10 @@ def preset(ws: Workspace) -> dict[str, Any]:
     plugin = pod_plugin(ws)
     expected = tag_plugin(PRESET_NOOKKU)
     return {
-        "nookku_path": ws.sh("command -v nookku").strip(),
+        "nookku_on_path": ws.sh("command -v nookku").strip(),
+        "nookku_path": ws.sh('readlink -f "$(command -v nookku)"').strip(),
         "nookku_version": ws.sh("nookku --version").split()[-1],
         "python3": ws.sh("python3 --version").strip(),
-        "python3_flags": ws.sh(
-            "python3 -c 'import sys; print(int(sys.flags.safe_path), sys.flags.no_user_site)'"
-        ).split(),
         "tests_dir": tests,
         "tests_dir_mode": ws.sh(f"stat -c %a {shlex.quote(tests)}").strip() if tests else None,
         "tests_dir_on_home": ws.sh(f"stat -c %m {shlex.quote(tests)}").strip() if tests else None,
@@ -478,15 +475,11 @@ def preset(ws: Workspace) -> dict[str, Any]:
 def setup_project(ws: Workspace) -> None:
     """Do the profile step and make the project (docs/getting-started-cluster.md, steps 4 and 6).
 
-    The preset gives nookku, the plugin files and the test folder. The profile step puts the
-    launcher on the PATH (koodam#476) and the pinned lib on PYTHONPATH (koodam#478). claude -p
-    needs the terminal title env (docs/limits.md).
+    The preset gives nookku on the PATH (koodam#476), the pinned lib for each child of nookku
+    (koodam#478), the plugin files and the test folder. Thus the profile step adds only the
+    terminal title env, which claude -p needs (docs/limits.md).
     """
-    profile = (
-        f"export PATH={PRESET_BIN}:$PATH\n"
-        f"export {PYTHON_ENV}\n"
-        "export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1\n"
-    )
+    profile = "export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1\n"
     ws.sh(f"cat >> {HOME}/.profile", data=profile.encode())
     entry = ROOT / "examples" / "toy-shop" / "service_entry.py"
     ws.put(f"{PROJECT}/service_entry.py", entry.read_bytes())
@@ -554,6 +547,33 @@ def spans(c: Cluster, koodam: str, since: float, until: float) -> bytes:
     """The spans of the Workspace for a window, from the logs of the proxy pods."""
     args = [koodam, "--context", f"kind-{c.name}", "-n", NS, "trace", f"workspace/{WORKSPACE}"]
     return run([*args, "--json", "--since", iso(since), "--until", iso(until + 1)])
+
+
+def nookku_children(ws: Workspace) -> list[dict[str, Any]]:
+    """The Python children of nookku in the pod, from /proc (W1).
+
+    Nookku starts each child with `python3 -I -c <bootstrap> <lib>` (src/nookku/child.py), so the
+    child gets the lib of its parent. For each child: the lib and the env of CHILD_ENV, which the
+    launcher of the preset exports for its child processes (koodam#478).
+    """
+    script = (
+        "for p in /proc/[0-9]*; do "
+        "grep -qa nookku.__main__ $p/cmdline 2>/dev/null || continue; "
+        "echo ---; "
+        "tr '\\0' '\\n' < $p/cmdline 2>/dev/null | sed 's/^/A:/'; "
+        "tr '\\0' '\\n' < $p/environ 2>/dev/null "
+        "| grep -E '^PYTHON(PATH|SAFEPATH|NOUSERSITE)=' | sed 's/^/E:/'; "
+        "done"
+    )
+    out = []
+    for block in ws.sh(script).split("---\n")[1:]:
+        lines = block.split("\n")
+        args = [x[2:] for x in lines if x.startswith("A:")]
+        env = dict(x[2:].split("=", 1) for x in lines if x.startswith("E:"))
+        # The shell of this script also has the text in its cmdline. Keep only a python3 child.
+        if args and Path(args[0]).name.startswith("python3") and "-c" in args[:-2]:
+            out.append({"lib": args[args.index("-c") + 2], "env": env})
+    return out
 
 
 def init_event(events: list[Any]) -> dict[str, Any]:
@@ -625,16 +645,18 @@ def w1_pass(w1: dict[str, Any]) -> bool:
         and w1["conditions"].get("TracedEgress") == "True"
         and w1["conditions"].get("Harnesses") == "True"
         and all(code == 0 for code in w1["init_exit_codes"].values())
+        and p["nookku_on_path"] == IMAGE_LINK
         and p["nookku_path"] == PRESET_LAUNCHER
         and p["nookku_version"] == PRESET_NOOKKU
         and p["tests_dir"] == TESTS
         and p["tests_dir_mode"] == "700"
-        and p["python3_flags"] == ["1", "1"]
         and p["tests_dir_on_home"] == HOME
         and p["files_read_only"] is True
         and p["plugin_same_as_tag"] is True
         and w1["plugin_paths"] == [PLUGIN_DIR]
         and w1["mcp_servers"] == ["plugin:nookku:nookku"]
+        and bool(w1.get("nookku_children"))
+        and all(x["lib"] == PRESET_LIB for x in w1["nookku_children"])
     )
 
 
@@ -649,16 +671,6 @@ def prove(c: Cluster, koodam: str, work: Path, login_wait: float | None) -> dict
         "phase": workspace["phase"],
         "conditions": workspace["conditions"],
         "init_exit_codes": init_exits(c),
-        # Before the profile step of the guide: the PATH of a login shell of the image. The
-        # Workspace image links only claude and codex into /usr/local/bin.
-        "nookku_on_image_path": ws.sh("command -v nookku || true").strip(),
-        "nookku_on_image_path_issue": PATH_ISSUE,
-        # A child of nookku runs `python3 -m nookku`. Before the profile step, it fails.
-        "python3_imports_nookku": ws.sh(
-            "python3 -c 'import nookku' 2>/dev/null && echo yes || echo no"
-        ).strip()
-        == "yes",
-        "python3_imports_nookku_issue": LIB_ISSUE,
     }
     setup_project(ws)
     w1["preset"] = preset(ws)
@@ -674,7 +686,6 @@ def prove(c: Cluster, koodam: str, work: Path, login_wait: float | None) -> dict
     w1["plugins"] = sorted(str(p.get("source") or p.get("name")) for p in plugins)
     w1["plugin_paths"] = sorted(str(p.get("path")) for p in plugins if p.get("name") == "nookku")
     w1["mcp_servers"] = sorted(str(s.get("name")) for s in init.get("mcp_servers", []))
-    w1["pass"] = w1_pass(w1)
     time.sleep(5)
     harness_spans = json_lines(spans(c, koodam, before, time.time()).decode())
     harness_hosts = sorted({s.get("host") or s.get("sni") or "" for s in harness_spans} - {""})
@@ -696,6 +707,7 @@ def prove(c: Cluster, koodam: str, work: Path, login_wait: float | None) -> dict
         )
         if i == 1:
             planted = planted_calls(ws)
+            w1["nookku_children"] = nookku_children(ws)
     ws.sh(f"cd {PROJECT} && nookku end")
     manifest = loads(ws.get(f"{folder}/manifest.json"))
 
@@ -760,6 +772,7 @@ def prove(c: Cluster, koodam: str, work: Path, login_wait: float | None) -> dict
                 "model_output_tokens": (shown[i].get("usage") or {}).get("output_tokens"),
             }
         )
+    w1["pass"] = w1_pass(w1)
     w2 = {
         "test_folder": folder,
         "turns": checks,
