@@ -1,7 +1,7 @@
 {
  "v": "0.2",
- "test": "20261127-123950-ddba",
- "dir": "/home/dev/nookku-tests/20261127-123950-ddba",
+ "test": "20261204-025536-ee3c",
+ "dir": "/home/dev/nookku-tests/20261204-025536-ee3c",
  "root": "/home/dev/toy-shop",
  "entry": [
   "python3",
@@ -11,16 +11,16 @@
  "script": null,
  "persona": null,
  "models": [],
- "started": 1795783191.4708688,
- "ended": 1795783203.7392566,
+ "started": 1796352937.2552605,
+ "ended": 1796352953.1958187,
  "versions": {
-  "nookku": "0.6.0",
+  "nookku": "1.0.0",
   "claude-code": "2.1.319 (Claude Code)",
   "codex": null
  },
  "config_sha256": {
   "config.json": "c2f85d452d53a601a12214e9ec201b25e5898c6d143fa505f0515fcc6efb0eee",
-  "discovery.json": "8d31cd30f28c83595c4f3de3688d65112a240f0ec6c46ce4a21c4250d4bafa53",
+  "discovery.json": "27f88edc4dc8907b4226cc97bafc1853269efba0d8e241ea59c48c25b4286f3d",
   "nookku-state": "7865f36f072b094306fd3bfc1a6e26563a2265d1a427ff21bad350fb04ad61d0"
  },
  "policy": {
@@ -59,10 +59,10 @@
  "answer_key": null,
  "approvals": [],
  "tester_sessions": [
-  "a943c196-b687-46d1-883b-7725ce6aab3a",
-  "ef34ce12-4c09-49ec-b93d-8e634464f34f",
-  "f5dc4e66-f459-48ca-a8ef-731a15383a1a",
-  "f5e35b4c-3699-4895-a460-cbd5cf7e3f8a"
+  "39471ebe-e717-44b9-999e-63ad6bb79f5f",
+  "595cfcce-502c-46a7-b332-fe62a21b7054",
+  "cc8ccdfa-a714-4a59-9983-40637b32b718",
+  "db128141-ff36-42c6-a8c8-a55252db2261"
  ],
  "model_sessions": [],
  "codex_gate": {
@@ -79,7 +79,7 @@
  },
  "check": false,
  "egress": {
-  "registered": 1795783188.8875253,
+  "registered": 1796352934.8821995,
   "answer": {
    "model_apis": [],
    "backends": [
@@ -97,12 +97,12 @@
   "driver": [],
   "client_trace": [],
   "proxies": {
-   "toy-shop": "http://127.0.0.1:45405"
+   "toy-shop": "http://127.0.0.1:34699"
   },
   "sslmode": {},
-  "receiver": "http://127.0.0.1:46587"
+  "receiver": "http://127.0.0.1:34937"
  },
  "test_key": null,
- "entry_pid": 631,
- "entry_pid_start": "proc:27459248"
+ "entry_pid": 590,
+ "entry_pid_start": "proc:23875904"
 }

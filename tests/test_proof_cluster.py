@@ -44,7 +44,7 @@ def test_manifests_pin_the_preset_by_digest(proof):
     assert f"FROM {proof.WORKSPACE_BASE}" in proof.WORKSPACE_DOCKERFILE
 
 
-def test_tag_plugin_skips_the_test_file(proof, monkeypatch):
+def test_tag_plugin_hashes_each_file_of_the_tag(proof, monkeypatch):
     # The release workflow tests a shallow checkout with no old tags, so give git output here.
     names = ["hooks/hooks.json", "hooks/register.tsx", "hooks/register.test.ts", ".mcp.json"]
     calls = []
@@ -58,11 +58,13 @@ def test_tag_plugin_skips_the_test_file(proof, monkeypatch):
     monkeypatch.setattr(proof, "run", git)
     files = proof.tag_plugin(proof.PRESET_NOOKKU)
     tag = f"v{proof.PRESET_NOOKKU}"
-    assert set(files) == {"hooks/hooks.json", "hooks/register.tsx", ".mcp.json"}
+    # The data image of the pinned Koodam tag has each file, also the test file.
+    assert not proof.PLUGIN_SKIP
+    assert set(files) == set(names)
     blob = f"{tag}:plugins/nookku/.mcp.json".encode()
     assert files[".mcp.json"] == proof.hashlib.sha256(blob).hexdigest()
     assert calls[0] == ["ls-tree", "-r", "--name-only", tag, "plugins/nookku"]
-    assert ["show", f"{tag}:plugins/nookku/hooks/register.test.ts"] not in calls
+    assert ["show", f"{tag}:plugins/nookku/hooks/register.test.ts"] in calls
 
 
 def test_login_prompt_removes_the_gateway_env(proof):
@@ -87,17 +89,18 @@ def good_w1(proof):
         "conditions": {"TracedEgress": "True", "Harnesses": "True"},
         "init_exit_codes": {name: 0 for name in proof.PRESET_INIT},
         "preset": {
+            "nookku_on_path": proof.IMAGE_LINK,
             "nookku_path": proof.PRESET_LAUNCHER,
             "nookku_version": proof.PRESET_NOOKKU,
             "tests_dir": proof.TESTS,
             "tests_dir_mode": "700",
-            "python3_flags": ["1", "1"],
             "tests_dir_on_home": proof.HOME,
             "files_read_only": True,
             "plugin_same_as_tag": True,
         },
         "plugin_paths": [proof.PLUGIN_DIR],
         "mcp_servers": ["plugin:nookku:nookku"],
+        "nookku_children": [{"lib": proof.PRESET_LIB, "env": proof.CHILD_ENV}] * 2,
     }
 
 
@@ -108,7 +111,11 @@ def good_w1(proof):
         lambda w: w["init_exit_codes"].update({"koodam-nookku-python": 1}),
         lambda w: w["preset"].update(nookku_version="0.6.1"),
         lambda w: w["preset"].update(tests_dir=""),
-        lambda w: w["preset"].update(python3_flags=["0", "1"]),
+        lambda w: w["preset"].update(nookku_on_path="/koodam/bin/nookku"),
+        lambda w: w["preset"].update(nookku_path="/usr/local/bin/nookku"),
+        lambda w: w.update(nookku_children=[]),
+        lambda w: w.pop("nookku_children"),
+        lambda w: w["nookku_children"].append({"lib": "/home/dev/lib", "env": {}}),
         lambda w: w["preset"].update(files_read_only=False),
         lambda w: w["preset"].update(plugin_same_as_tag=False),
         lambda w: w.update(plugin_paths=[]),
@@ -127,7 +134,7 @@ def test_main_refuses_another_koodam_cli(proof, monkeypatch):
     monkeypatch.setattr(proof, "tool", lambda name: name)
     monkeypatch.setattr(proof, "run", lambda args: b"koodam 0.3.0")
     monkeypatch.setattr(proof, "Cluster", lambda _: pytest.fail("the proof made a cluster"))
-    with pytest.raises(SystemExit, match=r"koodam CLI 0\.5\.0"):
+    with pytest.raises(SystemExit, match=r"koodam CLI 0\.7\.2"):
         proof.main()
 
 
@@ -157,7 +164,7 @@ def test_retry_stops_after_its_tries(proof, monkeypatch):
         proof.retry("API", check, tries=3)
 
 
-def test_profile_step_gives_the_launcher_and_the_lib(proof):
+def test_profile_step_adds_only_the_terminal_title_env(proof):
     writes = {}
 
     def sh(script, *, data=None, timeout=300):
@@ -167,10 +174,30 @@ def test_profile_step_gives_the_launcher_and_the_lib(proof):
     ws = proof.Workspace(SimpleNamespace())
     ws.sh = sh
     proof.setup_project(ws)
-    profile = writes[f"cat >> {proof.HOME}/.profile"].decode().split("\n")
-    assert f"export PATH={proof.PRESET_BIN}:$PATH" in profile
-    assert f"export PYTHONPATH={proof.PRESET_LIB} PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1" in profile
+    profile = writes[f"cat >> {proof.HOME}/.profile"].decode()
+    # The preset of the pinned Koodam tag gives the PATH (koodam#476) and the lib (koodam#478).
+    assert profile == "export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1\n"
     assert "(3, 11)" in proof.WORKSPACE_DOCKERFILE
     assert proof.ENTRY == ["python3", "service_entry.py"]
-    assert proof.PATH_ISSUE.endswith("/koodam/issues/476")
-    assert proof.LIB_ISSUE.startswith("https://github.com/mohanraj00/koodam/issues/")
+
+
+def test_nookku_children_reads_each_python_child(proof):
+    def sh(script, *, data=None, timeout=300):
+        assert "nookku.__main__" in script
+        boot = "import sys; from nookku.__main__ import main"
+        child = ["/usr/bin/python3", "-I", "-c", boot, proof.PRESET_LIB, "bridge"]
+        shell = ["bash", "-lc", "grep -qa nookku.__main__"]
+        env = [f"E:{k}={v}" for k, v in proof.CHILD_ENV.items()]
+        blocks = [
+            [*(f"A:{a}" for a in child), *env],
+            [f"A:{a}" for a in shell],
+            [*(f"A:{a}" for a in ["python3", "-I", "-c", boot, "/tmp/lib", "mcp"])],
+        ]
+        return "".join("---\n" + "\n".join(b) + "\n" for b in blocks)
+
+    ws = proof.Workspace(SimpleNamespace())
+    ws.sh = sh
+    assert proof.nookku_children(ws) == [
+        {"lib": proof.PRESET_LIB, "env": proof.CHILD_ENV},
+        {"lib": "/tmp/lib", "env": {}},
+    ]
