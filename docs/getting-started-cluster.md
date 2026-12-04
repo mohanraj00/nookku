@@ -4,9 +4,9 @@ Release: nookku 1.1.0.
 
 In this tutorial, you test the toy shop agent in a Kubernetes cluster. The agent runs behind a Service. Claude Code runs in a [Koodam](https://github.com/mohanraj00/koodam) Workspace with traced egress and the Nookku preset. You run a test with 3 messages, give the egress spans of the test to the [trace](reference/glossary.md#trace), and start the [evaluation](reference/glossary.md#evaluation).
 
-The Nookku preset of Koodam v0.7.2 gives the Workspace pod the pinned Nookku 1.0.0 on the PATH, the [plugin](reference/glossary.md#plugin) files and a [test folder](reference/glossary.md#test-folder) on the home volume. It does not load the plugin in the [harness](reference/glossary.md#harness).
+The Nookku preset of Koodam v0.7.3 gives the Workspace pod the pinned Nookku 1.0.0 on the PATH, the [plugin](reference/glossary.md#plugin) files and a [test folder](reference/glossary.md#test-folder) on the home volume. It does not load the plugin in the [harness](reference/glossary.md#harness).
 
-The values on this page come from one run of [scripts/proof_cluster.py](../scripts/proof_cluster.py) on 2026-12-03, on macOS, in a kind cluster, with Koodam v0.7.2 and Claude Code 2.1.319 ([data](../proofs/cluster/plugin-claude-code-no-evaluation.json), [records](../proofs/cluster/plugin-claude-code-no-evaluation/)). That run did steps 1 to 8 with the mock model of the bundled gateway and no login, so it has no evaluation. The script does each step of this page with `kubectl exec`, and gives each prompt to `claude -p` in the pod. The test id and the times are different on your cluster.
+The values on this page come from one run of [scripts/proof_cluster.py](../scripts/proof_cluster.py) on 2026-12-03, on macOS, in a kind cluster, with Koodam v0.7.3 and Claude Code 2.1.319 ([data](../proofs/cluster/plugin-claude-code-no-evaluation.json), [records](../proofs/cluster/plugin-claude-code-no-evaluation/)). That run did steps 1 to 8 with the mock model of the bundled gateway and no login, so it has no evaluation. The script does each step of this page with `kubectl exec`, and gives each prompt to `claude -p` in the pod. The test id and the times are different on your cluster.
 
 This page does not cover Codex in a Workspace. The last Codex proof used Koodam 0.3.0 and wrote no report ([Limits](#limits)).
 
@@ -15,7 +15,7 @@ If you do not know Nookku, do [Get started](getting-started.md) first. It explai
 ## What you need
 
 - A Kubernetes cluster. The proof used kind ([versions](../proofs/cluster/plugin-claude-code-no-evaluation.json)).
-- `kubectl`, `helm` and the `koodam` CLI 0.7.2 ([release](https://github.com/mohanraj00/koodam/releases/tag/v0.7.2)).
+- `kubectl`, `helm` and the `koodam` CLI 0.7.3 ([release](https://github.com/mohanraj00/koodam/releases/tag/v0.7.3)).
 - A Workspace image with `python3` 3.11 or later. The default Workspace image of Koodam has no Python, and the preset needs it. Step 3 builds one.
 - For the evaluation only: a Claude subscription for `claude setup-token`.
 - A clone of this repo, for the toy shop agent and its [entry](reference/glossary.md#entry):
@@ -36,11 +36,11 @@ kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
   -o jsonpath='{.items[0].endpoints[0].addresses[0]} {.items[0].ports[0].port}'
 ```
 
-Write `values.yaml`. Put the address and the port of the API server in `apiServer`. The `extraEgress` rule lets the Workspace pods call the toy shop Service directly, with no proxy. `nookku.image` is the Nookku data image of the Koodam release `v0.7.2`. The chart needs a digest in this reference:
+Write `values.yaml`. Put the address and the port of the API server in `apiServer`. The `extraEgress` rule lets the Workspace pods call the toy shop Service directly, with no proxy. `nookku.image` is the Nookku data image of the Koodam release `v0.7.3`. The chart needs a digest in this reference:
 
 ```yaml
 nookku:
-  image: ghcr.io/mohanraj00/koodam-nookku@sha256:d90423fa16b297b3bd7183fca03b0a89efb48c4fc79dcaeca9f19e482667e051
+  image: ghcr.io/mohanraj00/koodam-nookku@sha256:540c00f3df45c25e1d9a696cd3dc64937cf2fd674219a83175bcc8d021a0921d
 gateway:
   mode: bundled
   masterKeySecret:
@@ -95,7 +95,7 @@ kubectl create namespace dev-shop
 kubectl -n koodam-system create secret generic koodam-gateway \
   --from-literal=master-key="sk-$(openssl rand -hex 32)"
 helm install koodam \
-  oci://ghcr.io/mohanraj00/charts/koodam:0.7.2@sha256:d547b655b8b7c063beef7e0a1dbbf6b0f1a506222bb765e65554159e6185e956 \
+  oci://ghcr.io/mohanraj00/charts/koodam:0.7.3@sha256:6ed85adb9960c53a716328e176c6e27a99aa7b50f5fc33830c5eaa65754ec0a4 \
   -n koodam-system -f values.yaml --wait --timeout 10m
 ```
 
@@ -160,7 +160,7 @@ kubectl -n shop rollout status deployment/toy-shop
 Build a Workspace image with `python3` 3.11 or later. This `Dockerfile` adds the `python3` of Debian to the Workspace image of the release:
 
 ```dockerfile
-FROM ghcr.io/mohanraj00/koodam-workspace:0.7.2@sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e
+FROM ghcr.io/mohanraj00/koodam-workspace:0.7.3@sha256:1c710ac42d782bf00c1c1ac7ed8eb71ae318d8ac56d9baaf6753babb73daf20c
 USER 0:0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 \
@@ -172,8 +172,8 @@ USER 1000:1000
 Build the image and give it to the nodes. On kind:
 
 ```bash
-docker build -t nookku-proof/workspace-python:0.7.2 .
-kind load docker-image nookku-proof/workspace-python:0.7.2 --name <cluster>
+docker build -t nookku-proof/workspace-python:0.7.3 .
+kind load docker-image nookku-proof/workspace-python:0.7.3 --name <cluster>
 ```
 
 On another cluster, push the image to a registry that the cluster can read.
@@ -197,7 +197,7 @@ metadata:
   namespace: dev-shop
 spec:
   storage: 5Gi
-  image: nookku-proof/workspace-python:0.7.2
+  image: nookku-proof/workspace-python:0.7.3
   gateway:
     model: mock-1
     budgetPerDay: "1"
@@ -294,7 +294,7 @@ At the start, the test gives `TOY_SHOP_URL` the URL of a recording proxy. Thus `
 
 ## 7. Run the test
 
-In the pod, start `claude` in `~/toy-shop` with the plugin folder of the preset. Koodam v0.7.2 does not load the plugin:
+In the pod, start `claude` in `~/toy-shop` with the plugin folder of the preset. Koodam v0.7.3 does not load the plugin:
 
 ```bash
 claude --plugin-dir /koodam/nookku/plugin
@@ -323,7 +323,7 @@ The egress spans are in the logs of the proxy pods. Export them outside the pod,
 
 ```bash
 koodam -n dev-shop trace workspace/shop --json \
-  --since 2026-12-04T02:55:37Z --until 2026-12-04T02:55:54Z > spans.jsonl
+  --since 2026-12-04T07:24:45Z --until 2026-12-04T07:24:52Z > spans.jsonl
 kubectl cp spans.jsonl dev-shop/shop-0:/home/dev/spans.jsonl -c workspace
 ```
 
@@ -376,14 +376,14 @@ If you made a kind cluster for this tutorial, delete it with `kind delete cluste
 
 ## The Koodam release of the proof
 
-[scripts/proof_cluster.py](../scripts/proof_cluster.py) pins these values of the Koodam release `v0.7.2`:
+[scripts/proof_cluster.py](../scripts/proof_cluster.py) pins these values of the Koodam release `v0.7.3`:
 
 | Value | Where |
 |---|---|
-| The git tag `v0.7.2` and its commit `4dcefe0154c1e24d547ef7055f1d258509720ac2` | `KOODAM_TAG` and `KOODAM_COMMIT` |
-| The chart `oci://ghcr.io/mohanraj00/charts/koodam` version `0.7.2`, digest `sha256:d547b655b8b7c063beef7e0a1dbbf6b0f1a506222bb765e65554159e6185e956` | `CHART`, `KOODAM` and `CHART_DIGEST` |
-| The Nookku data image `ghcr.io/mohanraj00/koodam-nookku@sha256:d90423fa16b297b3bd7183fca03b0a89efb48c4fc79dcaeca9f19e482667e051` of the tag `0.7.2` | `NOOKKU_IMAGE`, the chart value `nookku.image` |
-| The Workspace image `ghcr.io/mohanraj00/koodam-workspace:0.7.2@sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e`, the base of the local image with `python3` | `WORKSPACE_BASE` |
+| The git tag `v0.7.3` and its commit `9eb81c87d9073e96c71d587edc05485d516cf86a` | `KOODAM_TAG` and `KOODAM_COMMIT` |
+| The chart `oci://ghcr.io/mohanraj00/charts/koodam` version `0.7.3`, digest `sha256:6ed85adb9960c53a716328e176c6e27a99aa7b50f5fc33830c5eaa65754ec0a4` | `CHART`, `KOODAM` and `CHART_DIGEST` |
+| The Nookku data image `ghcr.io/mohanraj00/koodam-nookku@sha256:540c00f3df45c25e1d9a696cd3dc64937cf2fd674219a83175bcc8d021a0921d` of the tag `0.7.3` | `NOOKKU_IMAGE`, the chart value `nookku.image` |
+| The Workspace image `ghcr.io/mohanraj00/koodam-workspace:0.7.3@sha256:1c710ac42d782bf00c1c1ac7ed8eb71ae318d8ac56d9baaf6753babb73daf20c`, the base of the local image with `python3` | `WORKSPACE_BASE` |
 | Nookku 1.0.0, the pin of the data image | `PRESET_NOOKKU`. W1 compares the plugin files with the files of the git tag `v1.0.0`. |
 
 To change the release:
@@ -395,18 +395,18 @@ To change the release:
 
 ## The Koodam tag of the CI job
 
-The tutorial on this page uses Koodam v0.7.2. The CI job `kind-testkey` uses a later tag, because a gateway key for each test came with Koodam `v0.4.0-alpha.1` ([koodam#192](https://github.com/mohanraj00/koodam/issues/192)). The job runs [scripts/kind_testkey.py](../scripts/kind_testkey.py). It installs the chart with `gateway.mode: bundled` and the mock model of the bundled gateway, so it needs no model key. It makes a TestKey for each of 2 tests, and runs each test in the Workspace with the key of the TestKey ([SPEC.md section 7.16](../SPEC.md#716-gateway-key-of-a-test)).
+The tutorial on this page uses Koodam v0.7.3. The CI job `kind-testkey` uses a later tag, because a gateway key for each test came with Koodam `v0.4.0-alpha.1` ([koodam#192](https://github.com/mohanraj00/koodam/issues/192)). The job runs [scripts/kind_testkey.py](../scripts/kind_testkey.py). It installs the chart with `gateway.mode: bundled` and the mock model of the bundled gateway, so it needs no model key. It makes a TestKey for each of 2 tests, and runs each test in the Workspace with the key of the TestKey ([SPEC.md section 7.16](../SPEC.md#716-gateway-key-of-a-test)).
 
 The job pins these values:
 
 | Value | Where |
 |---|---|
-| The git tag `v0.7.2` | `KOODAM_TAG` in [scripts/kind_testkey.py](../scripts/kind_testkey.py) |
-| The commit `4dcefe0154c1e24d547ef7055f1d258509720ac2` of the tag | `KOODAM_COMMIT` in the same file |
-| The chart `oci://ghcr.io/mohanraj00/charts/koodam` version `0.7.2` | The script removes the `v` of the tag. |
-| The SHA-256 `09ff3a824112f5bb6a01cd869050fc780fd9ad761b7639848fb9a1a511d85ccf` of the chart file, the digest of the chart layer in the registry | `CHART_SHA256` in the same file. The script pulls the chart and stops if the file has a different SHA-256. |
-| The image `ghcr.io/mohanraj00/koodam:0.7.2@sha256:a2881b2901ad42465fbcdd10f48c474445a4a28d9947b09d50f8bc0fe2153a77` | `IMAGE_DIGEST` in the same file. The chart value `image.tag` has the version and the digest. The controller, the conversion webhook and the egress proxy of the chart use this image. |
-| The image `ghcr.io/mohanraj00/koodam-workspace@sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e`, the index of the tag `0.7.2` | `WORKSPACE_DIGEST` in the same file. The chart value `workspace.image.tag` has the digest. |
+| The git tag `v0.7.3` | `KOODAM_TAG` in [scripts/kind_testkey.py](../scripts/kind_testkey.py) |
+| The commit `9eb81c87d9073e96c71d587edc05485d516cf86a` of the tag | `KOODAM_COMMIT` in the same file |
+| The chart `oci://ghcr.io/mohanraj00/charts/koodam` version `0.7.3` | The script removes the `v` of the tag. |
+| The SHA-256 `deefc23b8744c394c7cfe1914aed4c58efa19dfdaac0fddb2683f6edf792f2d8` of the chart file, the digest of the chart layer in the registry | `CHART_SHA256` in the same file. The script pulls the chart and stops if the file has a different SHA-256. |
+| The image `ghcr.io/mohanraj00/koodam:0.7.3@sha256:e0c965b772a246e55e47da460caf2558ed7ab6d1d3d60ae168a479ffda0b6ffc` | `IMAGE_DIGEST` in the same file. The chart value `image.tag` has the version and the digest. The controller, the conversion webhook and the egress proxy of the chart use this image. |
+| The image `ghcr.io/mohanraj00/koodam-workspace@sha256:1c710ac42d782bf00c1c1ac7ed8eb71ae318d8ac56d9baaf6753babb73daf20c`, the index of the tag `0.7.3` | `WORKSPACE_DIGEST` in the same file. The chart value `workspace.image.tag` has the digest. |
 
 To change the tag:
 
@@ -416,7 +416,7 @@ To change the tag:
 4. Change the tag in this section and in [SPEC.md section 7.16](../SPEC.md#716-gateway-key-of-a-test).
 5. Run `python scripts/kind_testkey.py` on a computer with Docker, kind, kubectl, helm and uv. Then open a PR. The CI job runs the script again.
 
-With the tag `v0.7.2`, the script makes the Profile, the Workspace and the TestKeys with the API `core.koodam.dev/v1beta1`. In v1beta1, the field `testID` of a TestKey is `testRunID`. Koodam v0.7.2 also serves `v1alpha1` and converts each object between the 2 versions.
+With the tag `v0.7.3`, the script makes the Profile, the Workspace and the TestKeys with the API `core.koodam.dev/v1beta1`. In v1beta1, the field `testID` of a TestKey is `testRunID`. Koodam v0.7.3 also serves `v1alpha1` and converts each object between the 2 versions.
 
 The job writes its result to the artifact `kind-testkey`. The result has no key value. Since 1.0.0, [proofs/testkey/kind.json](../proofs/testkey/kind.json) is this artifact of a CI run, with no change. The release notes of each version give the run.
 
@@ -435,11 +435,11 @@ The job pins these values:
 
 | Value | Where |
 |---|---|
-| The git tag `v0.7.2` | `KOODAM_TAG` in [scripts/release_samples.py](../scripts/release_samples.py) |
-| The commit `4dcefe0154c1e24d547ef7055f1d258509720ac2` of the tag | `KOODAM_COMMIT` in the same file |
+| The git tag `v0.7.3` | `KOODAM_TAG` in [scripts/release_samples.py](../scripts/release_samples.py) |
+| The commit `9eb81c87d9073e96c71d587edc05485d516cf86a` of the tag | `KOODAM_COMMIT` in the same file |
 | The SHA-256 of `egress-spans.jsonl`, of `gateway-log.jsonl` and of `app-ingress-spans.jsonl` | `SAMPLES` in the same file |
 
-With the tag `v0.7.2`, the span sample has 10 lines: 7 spans of contract version 2 that the reader keeps, and 3 spans of the kind `llm` that the reader counts and does not keep. The log sample has 1 log, and it is a model call. The ingress sample has 305 spans of version 1: 295 with the outcome `ok`, 5 with `syntax` and 5 with `signature` ([data](../proofs/release-samples/results.json)).
+With the tag `v0.7.3`, the span sample has 10 lines: 7 spans of contract version 2 that the reader keeps, and 3 spans of the kind `llm` that the reader counts and does not keep. The log sample has 1 log, and it is a model call. The ingress sample has 305 spans of version 1: 295 with the outcome `ok`, 5 with `syntax` and 5 with `signature` ([data](../proofs/release-samples/results.json)).
 
 If a span of a new tag has a version that this Nookku does not read, its reader stops, and the job fails with the message of the reader. The message names the line and the version. Then add the version to the reader before you change the pin.
 
@@ -456,7 +456,7 @@ If S1 fails for a tag that did not change, do not change the pin. A release does
 
 ## Limits
 
-- Koodam v0.7.2 does not load the plugin in the harness. Give `--plugin-dir /koodam/nookku/plugin` to `claude` each time.
+- Koodam v0.7.3 does not load the plugin in the harness. Give `--plugin-dir /koodam/nookku/plugin` to `claude` each time.
 - The default Workspace image has no Python. You build an image with `python3` 3.11 or later and give it to the cluster.
 - The proof of this page ran with the mock model and no login, so it has no evaluation. The last run with an evaluation (W4) used Koodam 0.3.0 and Nookku 0.5.7 ([data](../proofs/cluster/plugin-claude-code.json)).
 - This page does not cover Codex. The last Codex proof used Koodam 0.3.0. It passed W1 to W3, and Codex wrote no report ([data](../proofs/cluster/plugin-codex.json), [method of that run](https://github.com/mohanraj00/nookku/blob/3d4d6945/scripts/proof_cluster.py), [koodam#243](https://github.com/mohanraj00/koodam/issues/243)).

@@ -134,7 +134,7 @@ def test_main_refuses_another_koodam_cli(proof, monkeypatch):
     monkeypatch.setattr(proof, "tool", lambda name: name)
     monkeypatch.setattr(proof, "run", lambda args: b"koodam 0.3.0")
     monkeypatch.setattr(proof, "Cluster", lambda _: pytest.fail("the proof made a cluster"))
-    with pytest.raises(SystemExit, match=r"koodam CLI 0\.7\.2"):
+    with pytest.raises(SystemExit, match=r"koodam CLI 0\.7\.3"):
         proof.main()
 
 

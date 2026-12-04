@@ -2,22 +2,22 @@
  "date": "2026-12-03",
  "method": "scripts/proof_cluster.py",
  "guide": "docs/getting-started-cluster.md",
- "test": "20261204-025536-ee3c",
+ "test": "20261204-072444-1679",
  "versions": {
   "nookku_checkout": "1.1.0",
   "nookku_in_pod": "1.0.0",
   "claude-code": "2.1.319 (Claude Code)",
-  "koodam_tag": "v0.7.2",
-  "koodam_commit": "4dcefe0154c1e24d547ef7055f1d258509720ac2",
-  "koodam_chart": "0.7.2@sha256:d547b655b8b7c063beef7e0a1dbbf6b0f1a506222bb765e65554159e6185e956",
-  "koodam_controller": "ghcr.io/mohanraj00/koodam:0.7.2",
-  "koodam_nookku_image": "ghcr.io/mohanraj00/koodam-nookku@sha256:d90423fa16b297b3bd7183fca03b0a89efb48c4fc79dcaeca9f19e482667e051",
-  "koodam_nookku_image_in_pod": "ghcr.io/mohanraj00/koodam-nookku@sha256:d90423fa16b297b3bd7183fca03b0a89efb48c4fc79dcaeca9f19e482667e051",
-  "workspace_base": "ghcr.io/mohanraj00/koodam-workspace:0.7.2@sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e",
-  "workspace_image": "nookku-proof/workspace-python:0.7.2 sha256:27004c19eb66913b1ffa604c9da19fd7f8c7babe06f81bea4412838b046c6dc2",
-  "workspace_image_in_pod": "docker.io/library/import-2026-12-04@sha256:350f59dc1e464ee7786b46ea41a60063b1ebaf01bc0abd160f3871a9f1344364",
+  "koodam_tag": "v0.7.3",
+  "koodam_commit": "9eb81c87d9073e96c71d587edc05485d516cf86a",
+  "koodam_chart": "0.7.3@sha256:6ed85adb9960c53a716328e176c6e27a99aa7b50f5fc33830c5eaa65754ec0a4",
+  "koodam_controller": "ghcr.io/mohanraj00/koodam:0.7.3",
+  "koodam_nookku_image": "ghcr.io/mohanraj00/koodam-nookku@sha256:540c00f3df45c25e1d9a696cd3dc64937cf2fd674219a83175bcc8d021a0921d",
+  "koodam_nookku_image_in_pod": "ghcr.io/mohanraj00/koodam-nookku@sha256:540c00f3df45c25e1d9a696cd3dc64937cf2fd674219a83175bcc8d021a0921d",
+  "workspace_base": "ghcr.io/mohanraj00/koodam-workspace:0.7.3@sha256:1c710ac42d782bf00c1c1ac7ed8eb71ae318d8ac56d9baaf6753babb73daf20c",
+  "workspace_image": "nookku-proof/workspace-python:0.7.3 sha256:5a84913721f047c132fb74f51fa90501b8e192c7f4686405633f51e77b9c21e3",
+  "workspace_image_in_pod": "docker.io/library/import-2026-12-04@sha256:fd4cfc85c3ea66189494e2f09a1d90e375441ea5cc67c8e3db5a563ab54c5c6f",
   "python_in_pod": "Python 3.13.5",
-  "koodam_cli": "koodam 0.7.2",
+  "koodam_cli": "koodam 0.7.3",
   "app_image": "python:3.13-alpine",
   "kind": "v0.33.0",
   "kubernetes": "v1.37.0",
@@ -25,7 +25,7 @@
   "docker": "29.5.2",
   "os": "Darwin"
  },
- "disk_free_mb_after_install": 7730,
+ "disk_free_mb_after_install": 3521,
  "W1_workspace": {
   "phase": "Running",
   "conditions": {
@@ -79,7 +79,7 @@
   "pass": true
  },
  "W2_turns": {
-  "test_folder": "/home/dev/nookku-tests/20261204-025536-ee3c",
+  "test_folder": "/home/dev/nookku-tests/20261204-072444-1679",
   "turns": [
    {
     "message": 1,
@@ -108,7 +108,7 @@
   "pass": true
  },
  "W3_egress": {
-  "export_sha256": "173666ac8332d78549ac869936c92bde89bda384e5f871dec5d8bf11295b41a4",
+  "export_sha256": "f28fa56a9f862cc708bb658d997501768499797cee64373ab08c9b7aff3572fb",
   "export_rows": 12,
   "copy_same": true,
   "sealed": true,
@@ -149,7 +149,7 @@
  "W4_evaluation": {
   "report_written": false,
   "report_table_rows": 0,
-  "verify": "Test 20261204-025536-ee3c. Seal: intact. No record changed after the end of the test.",
+  "verify": "Test 20261204-072444-1679. Seal: intact. No record changed after the end of the test.",
   "answer": null,
   "pass": null
  },
