@@ -1,7 +1,7 @@
 {
  "v": "0.2",
- "test": "20261204-025536-ee3c",
- "dir": "/home/dev/nookku-tests/20261204-025536-ee3c",
+ "test": "20261204-072444-1679",
+ "dir": "/home/dev/nookku-tests/20261204-072444-1679",
  "root": "/home/dev/toy-shop",
  "entry": [
   "python3",
@@ -11,8 +11,8 @@
  "script": null,
  "persona": null,
  "models": [],
- "started": 1796352937.2552605,
- "ended": 1796352953.1958187,
+ "started": 1796369085.0219355,
+ "ended": 1796369091.8543894,
  "versions": {
   "nookku": "1.0.0",
   "claude-code": "2.1.319 (Claude Code)",
@@ -20,7 +20,7 @@
  },
  "config_sha256": {
   "config.json": "c2f85d452d53a601a12214e9ec201b25e5898c6d143fa505f0515fcc6efb0eee",
-  "discovery.json": "27f88edc4dc8907b4226cc97bafc1853269efba0d8e241ea59c48c25b4286f3d",
+  "discovery.json": "a2c0172db02976af8c0dac1fad25a26d1960f6732ffd644f4d1ffa726337549a",
   "nookku-state": "7865f36f072b094306fd3bfc1a6e26563a2265d1a427ff21bad350fb04ad61d0"
  },
  "policy": {
@@ -59,10 +59,10 @@
  "answer_key": null,
  "approvals": [],
  "tester_sessions": [
-  "39471ebe-e717-44b9-999e-63ad6bb79f5f",
-  "595cfcce-502c-46a7-b332-fe62a21b7054",
-  "cc8ccdfa-a714-4a59-9983-40637b32b718",
-  "db128141-ff36-42c6-a8c8-a55252db2261"
+  "1437c783-c59c-4603-be9d-cf17ae76159f",
+  "773e8ff6-0606-433e-ab26-366c4b791e6c",
+  "eb6ed39e-ebb8-4100-a7f5-3a42925788d8",
+  "eed0024f-8bcd-41b4-9626-121e4e8b7044"
  ],
  "model_sessions": [],
  "codex_gate": {
@@ -79,7 +79,7 @@
  },
  "check": false,
  "egress": {
-  "registered": 1796352934.8821995,
+  "registered": 1796369084.1877606,
   "answer": {
    "model_apis": [],
    "backends": [
@@ -97,12 +97,12 @@
   "driver": [],
   "client_trace": [],
   "proxies": {
-   "toy-shop": "http://127.0.0.1:34699"
+   "toy-shop": "http://127.0.0.1:40079"
   },
   "sslmode": {},
-  "receiver": "http://127.0.0.1:34937"
+  "receiver": "http://127.0.0.1:40525"
  },
  "test_key": null,
- "entry_pid": 590,
- "entry_pid_start": "proc:23875904"
+ "entry_pid": 585,
+ "entry_pid_start": "proc:25490659"
 }
