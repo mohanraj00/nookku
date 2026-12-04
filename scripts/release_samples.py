@@ -46,15 +46,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The pinned Koodam tag (docs/getting-started-cluster.md#the-koodam-tag-of-the-release-samples).
 # Use only a tag of a Koodam release.
-KOODAM_TAG = "v0.7.0"
+KOODAM_TAG = "v0.7.2"
 # The commit of the tag. The result records it. The SHA-256 values below pin the bytes.
-KOODAM_COMMIT = "bd258d0eb004c90ec263eef3fe9b620c8dab1f0e"
+KOODAM_COMMIT = "4dcefe0154c1e24d547ef7055f1d258509720ac2"
 SPANS, LOGS, INGRESS = "egress-spans.jsonl", "gateway-log.jsonl", "app-ingress-spans.jsonl"
 # The SHA-256 of each sample file of the pinned tag, from `checksums.txt` of the release.
 SAMPLES = {
-    SPANS: "6074964aa86a88709e992dccc819a777a3442d30aeaad1f78a1500ddaec98290",
-    LOGS: "0ea1d359a64b1f750c0ede413e3f9140ba967d5eaa01df77805b58b74ccce350",
-    INGRESS: "154564dad1029060a28d8d0b2fd515ac78e67f60360c7860f693dba301708967",
+    SPANS: "b66d04c02f92955dfb8e7c65e78e62ee04d5e99dbb9f975d47ea288afda461fb",
+    LOGS: "d35becbb0812a062ba85eb7783f12ad4413858553e49ef12322ec7fc54005c73",
+    INGRESS: "2d5a5a688c8095d662275477b4b92926b9f61dd92fbb68fcfc820688ea2b0ba5",
 }
 ASSET = "https://github.com/mohanraj00/koodam/releases/download/{tag}/{name}"
 # The most bytes of a sample file that the script reads. This is a chosen value.
