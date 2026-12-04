@@ -1,7 +1,7 @@
 {
  "proof": "release-samples",
- "koodam_commit": "bd258d0eb004c90ec263eef3fe9b620c8dab1f0e",
- "koodam": "v0.7.0",
+ "koodam_commit": "4dcefe0154c1e24d547ef7055f1d258509720ac2",
+ "koodam": "v0.7.2",
  "nookku": "1.1.0",
  "contract_versions": [
   1,
@@ -12,15 +12,15 @@
  ],
  "files": {
   "app-ingress-spans.jsonl": {
-   "sha256": "154564dad1029060a28d8d0b2fd515ac78e67f60360c7860f693dba301708967",
-   "bytes": 62464
+   "sha256": "2d5a5a688c8095d662275477b4b92926b9f61dd92fbb68fcfc820688ea2b0ba5",
+   "bytes": 62424
   },
   "egress-spans.jsonl": {
-   "sha256": "6074964aa86a88709e992dccc819a777a3442d30aeaad1f78a1500ddaec98290",
-   "bytes": 3602
+   "sha256": "b66d04c02f92955dfb8e7c65e78e62ee04d5e99dbb9f975d47ea288afda461fb",
+   "bytes": 4058
   },
   "gateway-log.jsonl": {
-   "sha256": "0ea1d359a64b1f750c0ede413e3f9140ba967d5eaa01df77805b58b74ccce350",
+   "sha256": "d35becbb0812a062ba85eb7783f12ad4413858553e49ef12322ec7fc54005c73",
    "bytes": 9052
   }
  },

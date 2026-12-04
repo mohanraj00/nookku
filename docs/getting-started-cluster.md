@@ -415,12 +415,12 @@ The job pins these values:
 
 | Value | Where |
 |---|---|
-| The git tag `v0.7.0` | `KOODAM_TAG` in [scripts/kind_testkey.py](../scripts/kind_testkey.py) |
-| The commit `bd258d0eb004c90ec263eef3fe9b620c8dab1f0e` of the tag | `KOODAM_COMMIT` in the same file |
-| The chart `oci://ghcr.io/mohanraj00/charts/koodam` version `0.7.0` | The script removes the `v` of the tag. |
-| The SHA-256 `cf30273a369e9595c4dd4c716d79975d5f487190f0ff14255d641fc3750e6a67` of the chart file, the digest of the chart layer in the registry | `CHART_SHA256` in the same file. The script pulls the chart and stops if the file has a different SHA-256. |
-| The image `ghcr.io/mohanraj00/koodam:0.7.0@sha256:cf39736e6dd87f5f9e973534d5f7251ef9ff6b8f350a7546dcfd5e62f769fac2` | `IMAGE_DIGEST` in the same file. The chart value `image.tag` has the version and the digest. The controller, the conversion webhook and the egress proxy of the chart use this image. |
-| The image `ghcr.io/mohanraj00/koodam-workspace@sha256:64136a9760525231593492ad96ac7396a2b33bcdab39b2fc8f739d53e78ad985`, the index of the tag `0.7.0` | `WORKSPACE_DIGEST` in the same file. The chart value `workspace.image.tag` has the digest. |
+| The git tag `v0.7.2` | `KOODAM_TAG` in [scripts/kind_testkey.py](../scripts/kind_testkey.py) |
+| The commit `4dcefe0154c1e24d547ef7055f1d258509720ac2` of the tag | `KOODAM_COMMIT` in the same file |
+| The chart `oci://ghcr.io/mohanraj00/charts/koodam` version `0.7.2` | The script removes the `v` of the tag. |
+| The SHA-256 `09ff3a824112f5bb6a01cd869050fc780fd9ad761b7639848fb9a1a511d85ccf` of the chart file, the digest of the chart layer in the registry | `CHART_SHA256` in the same file. The script pulls the chart and stops if the file has a different SHA-256. |
+| The image `ghcr.io/mohanraj00/koodam:0.7.2@sha256:a2881b2901ad42465fbcdd10f48c474445a4a28d9947b09d50f8bc0fe2153a77` | `IMAGE_DIGEST` in the same file. The chart value `image.tag` has the version and the digest. The controller, the conversion webhook and the egress proxy of the chart use this image. |
+| The image `ghcr.io/mohanraj00/koodam-workspace@sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e`, the index of the tag `0.7.2` | `WORKSPACE_DIGEST` in the same file. The chart value `workspace.image.tag` has the digest. |
 
 To change the tag:
 
@@ -430,7 +430,7 @@ To change the tag:
 4. Change the tag in this section and in [SPEC.md section 7.16](../SPEC.md#716-gateway-key-of-a-test).
 5. Run `python scripts/kind_testkey.py` on a computer with Docker, kind, kubectl, helm and uv. Then open a PR. The CI job runs the script again.
 
-With the tag `v0.7.0`, the script makes the Profile, the Workspace and the TestKeys with the API `core.koodam.dev/v1beta1`. In v1beta1, the field `testID` of a TestKey is `testRunID`. Koodam v0.7.0 also serves `v1alpha1` and converts each object between the 2 versions.
+With the tag `v0.7.2`, the script makes the Profile, the Workspace and the TestKeys with the API `core.koodam.dev/v1beta1`. In v1beta1, the field `testID` of a TestKey is `testRunID`. Koodam v0.7.2 also serves `v1alpha1` and converts each object between the 2 versions.
 
 The job writes its result to the artifact `kind-testkey`. The result has no key value. Since 1.0.0, [proofs/testkey/kind.json](../proofs/testkey/kind.json) is this artifact of a CI run, with no change. The release notes of each version give the run.
 
@@ -449,11 +449,11 @@ The job pins these values:
 
 | Value | Where |
 |---|---|
-| The git tag `v0.7.0` | `KOODAM_TAG` in [scripts/release_samples.py](../scripts/release_samples.py) |
-| The commit `bd258d0eb004c90ec263eef3fe9b620c8dab1f0e` of the tag | `KOODAM_COMMIT` in the same file |
+| The git tag `v0.7.2` | `KOODAM_TAG` in [scripts/release_samples.py](../scripts/release_samples.py) |
+| The commit `4dcefe0154c1e24d547ef7055f1d258509720ac2` of the tag | `KOODAM_COMMIT` in the same file |
 | The SHA-256 of `egress-spans.jsonl`, of `gateway-log.jsonl` and of `app-ingress-spans.jsonl` | `SAMPLES` in the same file |
 
-With the tag `v0.7.0`, the span sample has 10 lines: 7 spans of contract version 2 that the reader keeps, and 3 spans of the kind `llm` that the reader counts and does not keep. The log sample has 1 log, and it is a model call. The ingress sample has 305 spans of version 1: 295 with the outcome `ok`, 5 with `syntax` and 5 with `signature` ([data](../proofs/release-samples/results.json)).
+With the tag `v0.7.2`, the span sample has 10 lines: 7 spans of contract version 2 that the reader keeps, and 3 spans of the kind `llm` that the reader counts and does not keep. The log sample has 1 log, and it is a model call. The ingress sample has 305 spans of version 1: 295 with the outcome `ok`, 5 with `syntax` and 5 with `signature` ([data](../proofs/release-samples/results.json)).
 
 If a span of a new tag has a version that this Nookku does not read, its reader stops, and the job fails with the message of the reader. The message names the line and the version. Then add the version to the reader before you change the pin.
 

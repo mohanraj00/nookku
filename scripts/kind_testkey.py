@@ -52,19 +52,19 @@ from proof_cluster_tap import Cluster, run, tool
 
 ROOT = Path(__file__).resolve().parent.parent
 # The pinned Koodam tag (docs/getting-started-cluster.md#the-koodam-tag-of-the-ci-job). The git
-# tag is v0.7.0. The chart and the images have no "v".
-KOODAM_TAG = "v0.7.0"
-KOODAM_COMMIT = "bd258d0eb004c90ec263eef3fe9b620c8dab1f0e"
+# tag is v0.7.2. The chart and the images have no "v".
+KOODAM_TAG = "v0.7.2"
+KOODAM_COMMIT = "4dcefe0154c1e24d547ef7055f1d258509720ac2"
 KOODAM = KOODAM_TAG.removeprefix("v")
 CHART = "oci://ghcr.io/mohanraj00/charts/koodam"
 # The SHA-256 of the chart file of the pinned version. It is the digest of the chart layer of the
 # OCI manifest in the registry. The script installs only a chart file with this SHA-256.
-CHART_SHA256 = "cf30273a369e9595c4dd4c716d79975d5f487190f0ff14255d641fc3750e6a67"
-# The digests of the image indexes ghcr.io/mohanraj00/koodam:0.7.0 and
-# ghcr.io/mohanraj00/koodam-workspace:0.7.0 in the registry. The chart values pin them. The
+CHART_SHA256 = "09ff3a824112f5bb6a01cd869050fc780fd9ad761b7639848fb9a1a511d85ccf"
+# The digests of the image indexes ghcr.io/mohanraj00/koodam:0.7.2 and
+# ghcr.io/mohanraj00/koodam-workspace:0.7.2 in the registry. The chart values pin them. The
 # conversion webhook and the egress proxy of the chart use the controller image.
-IMAGE_DIGEST = "sha256:cf39736e6dd87f5f9e973534d5f7251ef9ff6b8f350a7546dcfd5e62f769fac2"
-WORKSPACE_DIGEST = "sha256:64136a9760525231593492ad96ac7396a2b33bcdab39b2fc8f739d53e78ad985"
+IMAGE_DIGEST = "sha256:a2881b2901ad42465fbcdd10f48c474445a4a28d9947b09d50f8bc0fe2153a77"
+WORKSPACE_DIGEST = "sha256:a898096fde87f6fdf50c4cc07d0e6e770e5149c0d4fb19709b27958cc1b1702e"
 MODEL = "mock-1"
 MOCK_ANSWER = "mock answer"
 NS, WORKSPACE, PROFILE = "dev-shop", "shop", "nookku-testkey"
@@ -102,8 +102,8 @@ gateway:
       persistence:
         enabled: false
 """
-# The objects use the API v1beta1 of Koodam v0.7.0. In v1beta1, the field testID of a TestKey
-# is testRunID.
+# The objects use the API v1beta1 of Koodam v0.7.0 and later. In v1beta1, the field testID of a
+# TestKey is testRunID.
 OBJECTS = f"""
 apiVersion: core.koodam.dev/v1beta1
 kind: Profile
