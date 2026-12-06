@@ -12,7 +12,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -25,6 +25,10 @@ jobs:
       - name: Make the account (Linux)
         if: runner.os == 'Linux'
         run: sudo useradd --system --no-create-home --shell /usr/sbin/nologin nookku-entry
+      - name: Install at and cron (Linux)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq at cron
       - name: Make the account (macOS)
         if: runner.os == 'macOS'
         run: sudo sysadminctl -addUser nookku-entry -shell /usr/bin/false -home /var/empty -password "$(uuidgen)"
