@@ -1,6 +1,6 @@
 # ADR 0004: Test an agent whose model and content reads run in one process
 
-Status: Proposed. Date: 2026-12-06. Issue: [#808](https://github.com/mohanraj00/nookku/issues/808).
+Status: accepted on 2026-12-06, with option 2. Date: 2026-12-06. Issue: [#808](https://github.com/mohanraj00/nookku/issues/808). The build is a separate issue.
 
 ## Context
 
@@ -73,12 +73,21 @@ An app with a defect can send a wrong span, for example a span that it makes fro
 
 The result must show the evidence of each locator, and a reader of the verdict must see that the verdict used `app` evidence.
 
-**The untrusted mode of [ADR 0003](0003-untrusted-gate-mode.md).** In that mode, a span is entry-supplied. A local MCP server of the app is also in the untrusted domain, so its answers are entry-supplied, also if a proxy records them. 2 rules follow:
+**The untrusted mode of [ADR 0003](0003-untrusted-gate-mode.md).** In that mode, these items are entry-supplied, because the [entry](../../reference/glossary.md#entry) or a process with its account controls their content:
 
-- `app` evidence does not count in the untrusted mode. The gate refuses a config that asks for it, and gives the reason. Else the verdict depends on bytes that the [entry](../../reference/glossary.md#entry) wrote.
-- The app starts the `mcp-stdio` wrapper, so the wrapper runs with the account of the entry. That account cannot write `mcp.jsonl`. The wrapper copies the bytes and writes no row if a write fails ([section 7.12](../../../SPEC.md#712-mcp-proxies)). Thus option 1 below gives no record in that mode, unless [#784](https://github.com/mohanraj00/nookku/issues/784) moves the recorder to the trusted domain. I read this from SPEC.md and the code. I did not test it, because the mode does not exist yet.
+- the session files of a harness, thus also a part of the `record` evidence;
+- the spans, thus all `app` evidence;
+- the answers of a server in the untrusted domain, for example a local MCP server of the app, also if a trusted process records them.
 
-An in-process agent can still use the untrusted mode with the checks of the reply: the answer key, `citation_missing` and `citation_out_of_scope`. They read only the [tap record](../../reference/glossary.md#tap-record) and the sealed key.
+[#784](https://github.com/mohanraj00/nookku/issues/784) builds the mode and plans one rule for all of these items. `app` evidence follows the same rule:
+
+- The items count as in the trusted mode, so the verdict does not change between the 2 modes.
+- For each test, the gate result names each check with a limit that trusted items alone do not prove. If only a span resolves a locator, the result names `citation_not_read`.
+- A consumer of the gate result can refuse such a result.
+
+Today, the app starts the recorder of a stdio MCP server (`mcp-stdio`), so in the mode the recorder would have the account of the entry and could not write `mcp.jsonl`. #784 plans to move this recorder to the trusted domain. The record then shows what the server sent. The answers stay entry-supplied.
+
+The answer key, `citation_missing` and `citation_out_of_scope` read no entry-supplied item. They read only the reply in the [tap record](../../reference/glossary.md#tap-record), the sealed key and the config. Thus a gate with only these limits has no such check in its result, also for an in-process agent.
 
 ## Question 4: how does an app on another host connect?
 
@@ -123,7 +132,7 @@ Thus the trace does not say it today. A `Verdict` row with the limit 0 for `repl
 ## Option 1: a stdio MCP server behind the proxy
 
 - **Change in the app:** the read moves to a child process, and the app needs an MCP client. The tested build is not the released build, unless the released app also uses the server.
-- **Trust claim:** a record of a proxy. In the untrusted mode, see question 3.
+- **Trust claim:** a record of a proxy. In the untrusted mode, #784 plans a trusted recorder, and the answers of the server stay entry-supplied.
 - **Evidence in the result:** the line of `mcp.jsonl` with the output.
 - **Platforms:** a desktop or a server app. A browser page and an iOS app cannot start a child process.
 - **Cost:** no change of Nookku. Each app pays the cost. A recorded replay is not possible.
@@ -133,7 +142,7 @@ Thus the trace does not say it today. A `Verdict` row with the limit 0 for `repl
 A new config key, for example `citation_evidence`, has the value `record` (the default) or `app`. With `app`, `citation_not_read` also reads the tool spans of the turn with the rule of question 2. `findings.json` gives the evidence of each locator: `record`, `app` or none, with the file and the line. The verdict and its output line give the count of the locators that only `app` evidence resolved. `findings.json` also names each check that had no source.
 
 - **Change in the app:** one span for each read, with the result. The read stays in the process. The app needs an OTLP exporter, or an entry that carries the spans.
-- **Trust claim:** a statement of the app. The untrusted mode refuses it.
+- **Trust claim:** a statement of the app. In the untrusted mode, it is entry-supplied: it counts, and the gate result names the check.
 - **Evidence in the result:** the type of the evidence, and the line of `otel.jsonl`.
 - **Platforms:** each one, with the entry rule of question 4.
 - **Cost:** 1 config key, the span rule in the check, new optional fields in `findings.json` and `verdict.json`, the SPEC.md text and the conformance cases. No new dependency, and no change of the [relay](../../reference/glossary.md#relay) path or of the tap record.
@@ -143,7 +152,7 @@ A new config key, for example `citation_evidence`, has the value `record` (the d
 The output line gets an optional field, for example `reads`, with the name and the output of each read. The tap writes them to a record.
 
 - **Change in the app:** the app gives its reads to the entry. It needs no OpenTelemetry.
-- **Trust claim:** a statement of the app, as in option 2.
+- **Trust claim:** a statement of the app, as in option 2, also in the untrusted mode.
 - **Evidence in the result:** the new record, with the exact turn. The `id` of the line gives the turn, so no clock is necessary.
 - **Platforms:** each one.
 - **Cost:** a change of the agent contract, the tap and the record format, which are released contracts. It is a second form for data that OpenTelemetry already has.
@@ -168,7 +177,7 @@ The tester removes the limit of `citation_not_read`. `citation_scope` names each
 | Evidence | proxy record | app | app | reply only |
 | iPhone, Android phone, browser page | no, or only with a different build | yes | yes | yes |
 | Change of a released contract | no | only new optional parts | yes | no |
-| Untrusted mode | no record, see question 3 | refused | refused | yes |
+| Untrusted mode (the planned rule of #784) | counts, and the result names the check | counts, and the result names the check | counts, and the result names the check | no entry-supplied evidence |
 
 ## Recommendation
 
@@ -177,17 +186,16 @@ I recommend option 2, for these reasons:
 1. It tests the app with its reads in the process. Option 1 tests a different build.
 2. It finds the fault that no other check finds for this agent: a correct locator that the app did not read.
 3. It uses the OpenTelemetry names and the receiver that exist. Option 3 changes the agent contract for the same claim.
-4. The default does not change, and the result names the weaker evidence.
+4. The default does not change, and the result names the weaker evidence. In the untrusted mode, it follows the rule of all entry-supplied evidence, with no special case.
 
-Use option 4 until the build exists, and always in the untrusted mode. Use option 1 if the released app already has an MCP server, or if a proxy record is necessary.
+Use option 4 until the build exists, and also if a consumer of the gate result refuses entry-supplied evidence. Use option 1 if the released app already has an MCP server, or if a proxy record is necessary.
 
-## What the owner must decide
+## What the owner decided
 
-1. Accept option 2, or select another option.
-2. In the untrusted mode, refuse `app` evidence. The alternative is to accept it with a mark, as ADR 0003 does for a trace point. I recommend the refusal, because `app` evidence removes a finding.
+The owner accepted this record on 2026-12-06, with option 2.
 
 ## Consequences
 
-- The build of option 2 is a separate issue, because it changes the trace and a check.
+- The build of option 2 is a separate issue, because it changes the trace and a check. Its time is after 1.2.0, together with [#806](https://github.com/mohanraj00/nookku/issues/806) and [#807](https://github.com/mohanraj00/nookku/issues/807). 1.2.0 has only this design note and the example.
 - Until then, [limits.md](../../limits.md) says what a test of an in-process agent shows. The test of the example asserts the false findings, so the build must change that test.
-- #784 must decide where the recorder of a stdio MCP server runs.
+- #784 owns the rule for entry-supplied evidence and the trusted recorder of a stdio MCP server. The build of option 2 uses that rule.
