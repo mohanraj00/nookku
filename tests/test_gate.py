@@ -1278,6 +1278,45 @@ def test_a_gate_limit_counts_the_replies_with_no_locator(
     assert main(["gate", "verify", "--root", str(root)]) == 1
 
 
+# The same agent, which answers in plain text.
+PLAIN_AGENT = UNCITED_AGENT.replace(
+    'json.dumps({"kind": "answer", "text": answer(request["message"]), "sources": []})',
+    'answer(request["message"])',
+)
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_gate_limit_counts_the_plain_text_replies_only_with_the_json_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], on: bool
+) -> None:
+    assert "sources" not in PLAIN_AGENT
+    tests = [{"name": "price", "script": "scripts/price.jsonl", "limits": {"citation_missing": 0}}]
+    root, path = _shop(tmp_path, tests)
+    agent = tmp_path / "plain.py"
+    agent.write_text(PLAIN_AGENT)
+    conf = json.loads((root / ".nookku" / "config.json").read_text())
+    conf["entry"] = [sys.executable, str(agent)]
+    conf["citation_field"] = "sources"
+    conf["citation_required"] = {"kind": "answer"}
+    conf["citation_required_json"] = on
+    (root / ".nookku" / "config.json").write_text(json.dumps(conf))
+    code, out = _run(root, path, capsys)
+    result = out["result"]
+    folder = root / ".nookku" / "tests" / result["tests"][0]["test"]
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert manifest["trace"].get("citation_required_json") is (True if on else None)
+    limits = next(c for c in result["tests"][0]["checks"] if c["check"] == "limits")
+    if on:
+        assert code == 1, out
+        assert result["reasons"] == [{"test": "price", "check": "limits"}]
+        assert limits["text"] == f"citation_missing: {len(PRICE)}, the limit is 0."
+    else:
+        # The control: with no key, the same agent passes.
+        assert (code, result["verdict"], limits["verdict"]) == (0, "pass", "pass"), out
+    assert gate.verify(_folder(root, out))[1] is None
+    assert main(["gate", "verify", "--root", str(root)]) == int(on)
+
+
 def _totals(path: Path, tests: list[dict], totals: list[dict], groups: dict | None = None) -> None:
     data: dict = {"v": 1, "tests": tests, "totals": totals}
     if groups is not None:

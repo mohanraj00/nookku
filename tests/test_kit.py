@@ -805,6 +805,15 @@ def test_model_reply_field_must_be_empty_or_a_dot_path(tmp_path, value):
             {f"k{n}": 1 for n in range(21)},
             "'citation_required' must be an object of 20 dot paths or fewer",
         ),
+        ("citation_required_json", "true", "'citation_required_json' must be true or false"),
+        ("citation_required_json", 1, "'citation_required_json' must be true or false"),
+        ("citation_required_json", None, "'citation_required_json' must be true or false"),
+        # A new file has an empty citation_field.
+        (
+            "citation_required_json",
+            True,
+            "'citation_required_json' is true, but 'citation_field' is empty",
+        ),
     ],
 )
 def test_the_citation_keys_have_a_type(tmp_path, key, value, error):
@@ -813,6 +822,19 @@ def test_the_citation_keys_have_a_type(tmp_path, key, value, error):
     path.write_text(json.dumps({**json.loads(path.read_text()), key: value}))
     with pytest.raises(ValueError, match=error):
         kit.Config.load(tmp_path)
+
+
+def test_the_json_key_of_the_citations_needs_the_field(tmp_path):
+    kit.init(tmp_path, "codex", {})
+    path = tmp_path / ".nookku" / "config.json"
+    data = {"citation_field": "sources", "citation_required_json": True}
+    path.write_text(json.dumps({**json.loads(path.read_text()), **data}))
+    assert kit.Config.load(tmp_path).citation_required_json is True
+    # An init that empties the field is refused and keeps the file.
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="'citation_required_json' is true, but"):
+        kit.init(tmp_path, "codex", {"citation_field": ""})
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("value", ["Exact", "normal", "", None, True])

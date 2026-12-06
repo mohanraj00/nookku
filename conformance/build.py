@@ -2398,9 +2398,10 @@ def scope_case(
         lines.append(cc_line("user", t, question))
         rows.append(item(n, "claude-code", t, "message", len(lines), role="user", output=question))
         try:
-            sources = json.loads(text).get("sources") or []
+            body = json.loads(text)
         except ValueError:
-            sources = []
+            body = None
+        sources = (body.get("sources") or []) if isinstance(body, dict) else []
         sources = [sources] if isinstance(sources, str) else sources
         page = " ".join(s.removeprefix("kb:") for s in sources) or "index"
         args = {"page": "index"}
@@ -2581,6 +2582,34 @@ CITATION_MISSING_ANY_REPLY_CASE = scope_case(
 )
 CITATION_MISSING_NO_FIELD_CASE = scope_case(
     "20261201-080000-cm03", {"citation_required": {"kind": "answer"}}, MISSING_TURNS, []
+)
+# The config key citation_required_json. Turn 1 cites a page, turn 2 is plain text, turn 3 is a
+# JSON list, turn 4 is a JSON string, turn 5 is a refusal that the rule does not take, and turn 6
+# is an answer with an empty list. The case citation_missing_json_off has the same turns and no
+# citation_required_json, as each manifest from before the key.
+MISSING_JSON_TURNS: list[tuple[str, str]] = [
+    MISSING_TURNS[0],
+    ("When does the south branch open?", "At 10."),
+    ("When does the east branch open?", '["At 8."]'),
+    ("Where is the west branch?", '"On Elm Road."'),
+    MISSING_TURNS[3],
+    ("When does the main branch open?", '{"kind": "answer", "text": "At 7.", "sources": []}'),
+]
+
+
+def not_json(turn: int) -> dict:
+    detail = "the reply is not a JSON object, so it has no source locator at sources"
+    return {"check": "citation_missing", "turn": turn, "detail": detail}
+
+
+CITATION_MISSING_JSON_CASE = scope_case(
+    "20261206-080000-cm04",
+    {**MISSING_KEYS, "citation_required_json": True},
+    MISSING_JSON_TURNS,
+    [not_json(2), not_json(3), not_json(4), missing(6)],
+)
+CITATION_MISSING_JSON_OFF_CASE = scope_case(
+    "20261206-080000-cm05", MISSING_KEYS, MISSING_JSON_TURNS, [missing(6)]
 )
 CITATION_SCOPE_NO_FIELD_CASE = scope_case(
     "20261130-080000-cs04",
@@ -8845,6 +8874,8 @@ TRACE_CASES = {
     "citation_missing": CITATION_MISSING_CASE,
     "citation_missing_any_reply": CITATION_MISSING_ANY_REPLY_CASE,
     "citation_missing_no_field": CITATION_MISSING_NO_FIELD_CASE,
+    "citation_missing_json": CITATION_MISSING_JSON_CASE,
+    "citation_missing_json_off": CITATION_MISSING_JSON_OFF_CASE,
     "answer_key": ANSWER_KEY_CASE,
     "answer_key_rules": ANSWER_KEY_RULES_CASE,
     "answer_key_fields": ANSWER_KEY_FIELDS_CASE,

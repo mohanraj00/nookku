@@ -24,6 +24,7 @@ LIST_KEYS = {
     "egress_ignore",
     "citation_scope",
     "citation_required",
+    "citation_required_json",
     "replay_ignore",
     "persona_runner",
 }

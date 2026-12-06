@@ -27,6 +27,7 @@ from nookku import (
     app_spec,
     approvals,
     backend,
+    check_keys,
     db_proxy,
     discovery,
     issues,
@@ -223,7 +224,7 @@ def load_config(root: Path, entry_name: str | None = None) -> TestConfig:
         raise BridgeError(NO_ENTRY)
     otel = data.get("otel", True) is not False
     message = data.get("check_message", CHECK_MESSAGE)
-    keys = {k: data.get(k, default) for k, default in trace.TRACE_KEYS.items()}
+    keys = check_keys.recorded_keys(data)
     limit = data.get("record_limit", backend.RECORD_LIMIT)
     copies = [b for _, b in contents]
     return TestConfig(

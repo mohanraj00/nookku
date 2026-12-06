@@ -10,7 +10,8 @@ from .config import MATCHES, is_host_list, is_required, is_scope
 # The default of the config key repeated_reply: the count of consecutive turns with the same
 # reply that gives a repeated_reply finding (SPEC.md section 8.6).
 REPEATED_REPLY = 2
-# The config keys of the checks, with their defaults. The manifest records their values.
+# The config keys of the checks, with their defaults. The manifest records their values
+# (recorded_keys).
 TRACE_KEYS: dict[str, Any] = {
     "repeated_reply": REPEATED_REPLY,
     "model_reply_field": "",
@@ -25,9 +26,21 @@ TRACE_KEYS: dict[str, Any] = {
     # The rule of the replies that must have a locator (citation_missing). Empty: each reply
     # with a JSON object.
     "citation_required": {},
+    # True: a reply that is not a JSON object gives a citation_missing finding.
+    "citation_required_json": False,
     # The hosts that the checks of the egress spans skip (SPEC.md section 8.8).
     "egress_ignore": [],
 }
+
+
+def recorded_keys(data: dict[str, Any]) -> dict[str, Any]:
+    """The value of each config key of the checks for `trace` in the manifest (SPEC.md section
+    7.2), from a checked config. The manifest has citation_required_json only if it is true, so
+    the manifest of a test that does not use the key is the same as in 1.1.0."""
+    out = {k: data.get(k, default) for k, default in TRACE_KEYS.items()}
+    if not out["citation_required_json"]:
+        del out["citation_required_json"]
+    return out
 
 
 def trace_keys(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -56,6 +69,8 @@ def trace_keys(manifest: dict[str, Any]) -> dict[str, Any]:
     # A rule that is not valid gives the default, the rule with the most replies.
     if is_required(keys.get("citation_required")):
         out["citation_required"] = keys["citation_required"]
+    # A value that is not a boolean is true, the value with the most findings.
+    out["citation_required_json"] = keys.get("citation_required_json", False) is not False
     ignore = keys.get("egress_ignore")
     if is_host_list(ignore):
         out["egress_ignore"] = ignore

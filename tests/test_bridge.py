@@ -89,7 +89,9 @@ def test_a_test_relays_and_records_both_sides(tmp_path: Path, homes: tuple) -> N
     assert manifest["tester_sessions"] == ["tester-1"]
     assert manifest["model_sessions"] == []
     assert "config.json" in manifest["config_sha256"]
-    assert manifest["trace"] == trace.TRACE_KEYS
+    # The manifest has citation_required_json only if it is true (SPEC.md section 7.2).
+    off = {k: v for k, v in trace.TRACE_KEYS.items() if k != "citation_required_json"}
+    assert manifest["trace"] == off
     folder = Path(cur["dir"])
     assert not (root / ".nookku" / "current.json").exists()
     assert "toy shop agent: ready" in (folder / "app.log").read_text()
