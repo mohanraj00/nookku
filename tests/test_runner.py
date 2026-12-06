@@ -1,6 +1,6 @@
-"""The start and the stop of the code under test (runner.py). The tests use the callers, so they
-also run on the code before the runner."""
+"""The start and the stop of the code under test (runner.py)."""
 
+import contextlib
 import json
 import os
 import signal
@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from nookku import verifier
+from nookku.runner import TRUSTED
 from nookku.stdio import Agent
 
 # The entry writes its facts to stdout, then each step of its stop to stderr, which is app.log.
@@ -88,3 +89,73 @@ def test_a_verifier_stops_a_child_that_holds_stdout_after_its_entry_exits(tmp_pa
     child = (tmp_path / "child").read_text()
     alive = subprocess.run(["ps", "-o", "stat=", "-p", child], capture_output=True, text=True)
     assert alive.stdout.strip()[:1] in ("", "Z")
+
+
+# The entry starts a child that ignores SIGTERM and writes the time to a file again and again. The
+# child does not hold the stdout of the entry.
+PARENT = """
+import signal, subprocess, sys, time
+child = (
+    "import signal, sys, time\\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN)\\n"
+    "print('ready', flush=True)\\n"
+    "while True:\\n"
+    "    open(sys.argv[1], 'a').write('x')\\n"
+    "    time.sleep(0.02)\\n"
+)
+if sys.argv[1] == "sigkill":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+proc = subprocess.Popen([sys.executable, "-c", child, sys.argv[2]], stdout=subprocess.PIPE)
+proc.stdout.readline()
+print(proc.pid, flush=True)
+line = sys.stdin.readline()
+if sys.argv[1] == "crash" and line:
+    sys.exit(3)
+while sys.argv[1] in ("sigterm", "sigkill"):
+    time.sleep(0.05)
+"""
+
+
+def _runs(pid: int) -> bool:
+    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return out.stdout.strip()[:1] not in ("", "Z")
+
+
+@pytest.mark.parametrize("end", ["stdin", "sigterm", "sigkill", "crash"])
+def test_a_child_of_the_entry_stops_with_each_end_of_the_entry(tmp_path: Path, end: str) -> None:
+    argv = [sys.executable, "-c", PARENT, end, str(tmp_path / "beat")]
+    agent = Agent(argv, tmp_path, tmp_path / "app.log", timeout=30)
+    agent.start()
+    child = int(agent._lines.get(timeout=30) or b"0")
+    try:
+        assert _runs(child)
+        if end == "crash":
+            # The tap sees the crash during the turn. The child stops before the end of the test.
+            assert agent.ask(b"{}", "m-1", lambda _: None) == (
+                "exited",
+                "the agent exited (code 3)",
+            )
+        agent.stop(grace=5.0 if end in ("stdin", "crash") else 1.0)
+        # The caller writes the seal after stop(), so no wait is permitted here.
+        size = (tmp_path / "beat").stat().st_size
+        assert not _runs(child)
+        assert (tmp_path / "beat").stat().st_size == size
+    finally:
+        with contextlib.suppress(OSError):
+            os.kill(child, signal.SIGKILL)
+
+
+def test_no_signal_goes_to_the_group_id_after_the_process_is_reaped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The system keeps the pid of a process that is not reaped. After that, it can give the pid,
+    # and thus the group id, to a new process.
+    reaped = []
+    argv = [sys.executable, "-c", "pass"]
+    proc = TRUSTED.start(argv, tmp_path, subprocess.DEVNULL)
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: reaped.append((sig, proc.returncode)))
+    assert TRUSTED.wait(proc, 30) == 0
+    assert reaped == [(signal.SIGKILL, None)]
+    TRUSTED.kill(proc)
+    assert TRUSTED.poll(proc) == 0
+    assert reaped == [(signal.SIGKILL, None)]

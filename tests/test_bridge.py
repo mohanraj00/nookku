@@ -346,6 +346,28 @@ def test_end_stops_the_group_of_an_entry_that_stopped(
             os.killpg(entry, 9)
 
 
+def test_a_helper_of_the_entry_stops_before_the_seal(tmp_path: Path, homes: tuple) -> None:
+    # The entry starts a helper that writes to the test folder, then stops at the end of its stdin.
+    helper = 'while :; do echo x >> "$NOOKKU_TEST_DIR/helper.txt"; sleep 0.02; done'
+    shell = f"({helper}) & exec {shlex.quote(sys.executable)} -c 'import sys; sys.stdin.read()'"
+    root = project(tmp_path, ["sh", "-c", shell])
+    cur = bridge.start(root)
+    folder = Path(cur["dir"])
+    entry = json.loads((folder / "manifest.json").read_text())["entry_pid"]
+    try:
+        assert bridge.end(root) is not None
+        assert (folder / "helper.txt").stat().st_size > 0
+        assert not bridge._group(entry)
+        assert seal.verify(folder)["intact"]
+        # No process of the first test is there when the next test starts.
+        bridge.start(root)
+        assert not bridge._group(entry)
+        bridge.end(root)
+    finally:
+        with contextlib.suppress(OSError):
+            os.killpg(entry, 9)
+
+
 def test_a_group_with_another_test_id_gets_no_signal() -> None:
     # The leader of the group exits, and a process with no test id stays in the group. This is
     # the group of a new process that got the pid of the entry after the entry stopped.
