@@ -1,0 +1,14 @@
+{
+  "entry": ["python3", "agent.py", "offline"],
+  "entries": {
+    "hosted": ["python3", "agent.py", "hosted"],
+    "offline": ["python3", "agent.py", "offline"],
+    "offline-spans": ["python3", "agent.py", "offline-spans"],
+    "offline-mcp": ["python3", "agent.py", "offline-mcp"]
+  },
+  "models": [],
+  "spec": ["APP_SPEC.md"],
+  "citation_field": "source",
+  "citation_required": {"kind": "answer"},
+  "citation_scope": ["articles/*"]
+}

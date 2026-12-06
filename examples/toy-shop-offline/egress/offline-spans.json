@@ -1,0 +1,9 @@
+{
+  "model_apis": [],
+  "backends": [],
+  "mcp_servers": [],
+  "databases": [
+    {"name": "articles", "kind": "sqlite", "env": null, "address": "articles.db", "record": "driver"}
+  ],
+  "other": []
+}

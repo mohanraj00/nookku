@@ -1,0 +1,9 @@
+{
+  "source": "articles.sql of the offline toy shop example",
+  "version": "1",
+  "answers": [
+    {"question": "My teapot came damaged. What can I do?", "answer": "articles/returns#damaged"},
+    {"question": "Do you ship to Pune?", "answer": "articles/shipping#cities"},
+    {"question": "How long does delivery take?", "answer": "articles/shipping#time"}
+  ]
+}

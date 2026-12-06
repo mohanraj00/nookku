@@ -1,0 +1,7 @@
+{
+  "model_apis": [{"api": "openai", "env": "OPENAI_BASE_URL", "url": "http://127.0.0.1:9320/v1"}],
+  "backends": [{"name": "articles", "env": "ARTICLES_URL", "url": "http://127.0.0.1:9320"}],
+  "mcp_servers": [],
+  "databases": [],
+  "other": []
+}
