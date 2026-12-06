@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import hmac
 import json
-import os
 import queue
 import secrets
 import signal
@@ -20,6 +18,7 @@ from pathlib import Path
 
 from nookku import contract
 from nookku.record import Writer, lone_surrogate
+from nookku.runner import TRUSTED, TrustedRunner
 from nookku.state import DURING_HEADER, TOKEN_HEADER
 
 # The agent timeout of both taps, HTTP and stdio. Each tap answers well before the relay
@@ -37,21 +36,6 @@ TOKEN_ENV = "NOOKKU_TAP_TOKEN"
 TOKEN_MIN = 43
 
 
-def start_entry(
-    argv: Sequence[str], cwd: Path, stderr: int, env: dict[str, str] | None = None
-) -> subprocess.Popen[bytes]:
-    """Start an entry with stdin and stdout pipes in its own process group."""
-    return subprocess.Popen(
-        argv,
-        cwd=cwd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=stderr,
-        start_new_session=True,
-        env={**os.environ, **env} if env else None,
-    )
-
-
 class Agent:
     """The agent process. One line in and one line out for each request. The tap reads the
     reply of one request at a time. It can write the line of a second request during the turn
@@ -64,7 +48,9 @@ class Agent:
         log: Path,
         timeout: float = TIMEOUT,
         env: dict[str, str] | None = None,
+        runner: TrustedRunner = TRUSTED,
     ):
+        self.runner = runner
         self.argv, self.cwd, self.log, self.timeout = list(argv), cwd, log, timeout
         # Variables that the bridge adds to the environment of the agent, for example OTLP.
         self.env = env or {}
@@ -84,7 +70,7 @@ class Agent:
 
     def start(self) -> None:
         with self.log.open("ab") as err:
-            self.proc = start_entry(self.argv, self.cwd, err.fileno(), self.env)
+            self.proc = self.runner.start(self.argv, self.cwd, err.fileno(), self.env)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -243,27 +229,13 @@ class Agent:
         return "\n".join(lines[-TAIL:])
 
     def kill(self, sig: int = signal.SIGKILL) -> None:
-        if self.proc is not None and self.proc.poll() is None:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, sig)
+        if self.proc is not None:
+            self.runner.kill(self.proc, sig)
 
     def stop(self, grace: float = 5.0) -> None:
         """Close stdin, then SIGTERM the process group, then SIGKILL it."""
-        if self.proc is None:
-            return
-        if self.proc.stdin is not None:
-            with contextlib.suppress(OSError):
-                self.proc.stdin.close()
-        for sig in (None, signal.SIGTERM, signal.SIGKILL):
-            if sig is not None:
-                self.kill(sig)
-            try:
-                self.proc.wait(timeout=grace)
-                break
-            except subprocess.TimeoutExpired:
-                continue
-        # The children of the agent are in its group. Stop the ones that are still alive.
-        self.kill(signal.SIGKILL)
+        if self.proc is not None:
+            self.runner.stop(self.proc, grace)
 
 
 def _no_reply(rid: str, timeout: float, strays: list[bytes]) -> str:

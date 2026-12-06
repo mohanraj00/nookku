@@ -214,7 +214,7 @@ The first line is stderr. The second line is the reply line on stdout. Compare t
 
 ### 4. Check the interpreter, the environment file and the working folder
 
-The tap starts the entry with these settings ([stdio.py](../../src/nookku/stdio.py)):
+The tap starts the entry with these settings ([runner.py](../../src/nookku/runner.py)):
 
 - **Interpreter.** The command is `entry` in `.nookku/config.json`. Its first word is the interpreter. Use the interpreter of your app, for example `.venv/bin/python`. If you use a different interpreter, the packages of your app can be missing.
 - **Working folder.** The entry runs in the project root. If your app reads a file with a relative path, for example `.env` or a config file in its own folder, give the app the correct path in the entry.

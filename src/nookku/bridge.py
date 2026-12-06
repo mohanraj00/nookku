@@ -62,6 +62,7 @@ from nookku.config import NO_ENTRY as NO_ENTRY
 from nookku.config import STATE_DIR as STATE_DIR
 from nookku.config import has_entry as has_entry
 from nookku.record import RecordError, Writer, loads, read_rows, turns
+from nookku.runner import TRUSTED
 from nookku.state import (
     TESTS_DIRS,
     TOKEN_KEY,
@@ -626,7 +627,7 @@ def _stop_entry(manifest: dict[str, Any], grace: float = 5.0) -> list[int]:
             return unproven
     for sig in (signal.SIGTERM, signal.SIGKILL):
         with contextlib.suppress(OSError):
-            os.killpg(pid, sig)
+            TRUSTED.signal_group(pid, sig)
         deadline = time.monotonic() + grace
         while _group(pid) and time.monotonic() < deadline:
             time.sleep(0.1)

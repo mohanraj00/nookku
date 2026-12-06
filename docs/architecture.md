@@ -261,7 +261,7 @@ Each wait on the relay path ends before the wait around it, so that the relay ca
 
 | Order | Wait | Seconds | Constant |
 |---|---|---|---|
-| 1 | The tap waits for the agent, in HTTP mode and in stdio mode. | [240](../src/nookku/stdio.py#L27) | `stdio.TIMEOUT` |
+| 1 | The tap waits for the agent, in HTTP mode and in stdio mode. | [240](../src/nookku/stdio.py#L26) | `stdio.TIMEOUT` |
 | 2 | The tap answers the relay, at most [5 seconds](../tests/test_timeouts.py#L21) after the agent timeout. | [245](../tests/test_timeouts.py#L21) | `stdio.TIMEOUT + ANSWER` |
 | 3 | The relay waits for the tap of a test. | [270](../src/nookku/state.py#L21) | `state.TIMEOUT` |
 | 3 | The relay waits for a tap in HTTP mode, with no test. | [280](../src/nookku/kit.py#L34) | `kit.TIMEOUT` |
@@ -278,7 +278,7 @@ Each number links to its constant. The [5 seconds](../tests/test_timeouts.py#L21
 | Codex hook gate | [src/nookku/codex_gate.py](../src/nookku/codex_gate.py) |
 | Plugin | [plugins/nookku/hooks/hooks.json](../plugins/nookku/hooks/hooks.json), [nookku-hook.sh](../plugins/nookku/hooks/nookku-hook.sh), [.mcp.json](../plugins/nookku/.mcp.json), the display layer [register.tsx](../plugins/nookku/hooks/register.tsx) |
 | Tap, HTTP mode | [src/nookku/tap.py](../src/nookku/tap.py), [adapters.py](../src/nookku/adapters.py) |
-| Tap, stdio mode | [src/nookku/stdio.py](../src/nookku/stdio.py) |
+| Tap, stdio mode | [src/nookku/stdio.py](../src/nookku/stdio.py), [runner.py](../src/nookku/runner.py) |
 | Agent contract | [src/nookku/contract.py](../src/nookku/contract.py), [agent.py](../src/nookku/agent.py) |
 | Bridge | [src/nookku/bridge.py](../src/nookku/bridge.py) |
 | Proxies and receiver | [backend.py](../src/nookku/backend.py), [model_api.py](../src/nookku/model_api.py), [otlp.py](../src/nookku/otlp.py) |
