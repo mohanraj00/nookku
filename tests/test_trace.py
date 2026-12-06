@@ -677,7 +677,8 @@ def test_with_no_rule_each_reply_with_a_json_object_must_have_a_locator() -> Non
 def test_with_the_json_key_a_reply_that_is_not_a_json_object_is_a_finding(rule: dict) -> None:
     cited = json.dumps({"kind": "answer", "sources": ["kb:hours/north"]})
     fenced = f"```json\n{cited}\n```"
-    texts = ["At 9.", "", '["At 9."]', '"At 9."', "9", "null", cited, fenced, None]
+    around = f"Here it is: {cited} Bye."
+    texts = ["At 9.", "", '["At 9."]', '"At 9."', "9", "null", cited, fenced, around, None]
     turns = [{"input": "Q?", "reply": text} for text in texts]
     found = trace.citations_missing(turns, "sources", rule, True)
     assert [f["turn"] for f in found] == [1, 2, 3, 4, 5, 6]
