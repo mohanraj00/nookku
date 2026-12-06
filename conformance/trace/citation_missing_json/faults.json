@@ -1,0 +1,20 @@
+{
+ "faults": [
+  {
+   "check": "citation_missing",
+   "turn": 2
+  },
+  {
+   "check": "citation_missing",
+   "turn": 3
+  },
+  {
+   "check": "citation_missing",
+   "turn": 4
+  },
+  {
+   "check": "citation_missing",
+   "turn": 6
+  }
+ ]
+}

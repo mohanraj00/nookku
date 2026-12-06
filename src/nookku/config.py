@@ -125,6 +125,9 @@ class Config:
     # The rule of the replies that must have a source locator: a dot path and its value for each
     # field. Empty: each reply with a JSON object (SPEC.md section 8.6, citation_missing).
     citation_required: dict[str, Any] = field(default_factory=dict)
+    # True: a reply that is not a JSON object gives a citation_missing finding. It needs
+    # citation_field (SPEC.md section 8.6).
+    citation_required_json: bool = False
     # True: nookku transcript --trace shows a repeated text one time (SPEC.md section 9.2).
     transcript_compact: bool = False
     # False: start does not start the chat page with the test (SPEC.md section 5, #328).
@@ -188,7 +191,14 @@ STRING_KEYS = (
     "record",
     "citation_prefix",
 )
-BOOLEAN_KEYS = ("openai_stream", "evaluate", "otel", "transcript_compact", "page")
+BOOLEAN_KEYS = (
+    "openai_stream",
+    "evaluate",
+    "otel",
+    "citation_required_json",
+    "transcript_compact",
+    "page",
+)
 
 
 def _check_types(data: dict[str, Any]) -> None:
@@ -360,6 +370,11 @@ def check(data: Any) -> dict[str, Any]:
         raise ConfigError(
             f"{FILE}: 'citation_required' must be an object of 20 dot paths or fewer, each with "
             "a string, a number or a boolean"
+        )
+    if data.get("citation_required_json", False) and not data.get("citation_field", ""):
+        raise ConfigError(
+            f"{FILE}: 'citation_required_json' is true, but 'citation_field' is empty, so the "
+            "check does not run. Set 'citation_field' to a dot path such as sources"
         )
     if not is_rules(data.get("replay_ignore", {})):
         raise ConfigError(RULES_ERROR)

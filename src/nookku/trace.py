@@ -1956,7 +1956,12 @@ def check(
     out += not_from_model(exchanges, items, keys["model_reply_field"], keys["model_reply_match"])
     out += citations_not_read(exchanges, items, keys["citation_field"], keys["citation_prefix"])
     out += citations_out_of_scope(exchanges, keys, key)
-    out += citations_missing(exchanges, keys["citation_field"], keys["citation_required"])
+    out += citations_missing(
+        exchanges,
+        keys["citation_field"],
+        keys["citation_required"],
+        keys["citation_required_json"],
+    )
     out += answers_not_in_key(exchanges, key)
     # The lines of otel.jsonl with a driver query (with_driver_queries).
     driven = {it["source"]["line"] for it in items if it["harness"] == "driver"}

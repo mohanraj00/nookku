@@ -151,20 +151,25 @@ def must_cite(body: Any, rule: dict[str, Any]) -> bool:
 
 
 def citations_missing(
-    exchanges: list[dict[str, Any]], field: str, rule: dict[str, Any]
+    exchanges: list[dict[str, Any]], field: str, rule: dict[str, Any], need_json: bool = False
 ) -> list[dict[str, Any]]:
     """One citation_missing finding for each reply that must have a source locator and has
     none: an empty list, an empty string, no value at `field`, or a value that is not a locator,
-    also a JSON null. Such a value also gives its citation_not_read finding. An empty field
-    turns the check off."""
+    also a JSON null. Such a value also gives its citation_not_read finding. If `need_json` is
+    True (the config key citation_required_json), a reply that is not a JSON object also gives
+    one, with any rule. An empty field turns the check off."""
     out: list[dict[str, Any]] = []
     if not field:
         return out
     for i, r in enumerate(exchanges, 1):
         reply = r.get("reply")
-        if not isinstance(reply, str) or not must_cite(_structured(reply), rule):
+        if not isinstance(reply, str):
             continue
-        if not locators(reply, field):
+        body = _structured(reply)
+        if need_json and not isinstance(body, dict):
+            detail = f"the reply is not a JSON object, so it has no source locator at {field}"
+            out.append(_found("citation_missing", i, detail))
+        elif must_cite(body, rule) and not locators(reply, field):
             detail = f"the reply has no source locator at {field}"
             out.append(_found("citation_missing", i, detail))
     return out

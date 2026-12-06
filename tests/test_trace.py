@@ -673,6 +673,46 @@ def test_with_no_rule_each_reply_with_a_json_object_must_have_a_locator() -> Non
     assert trace.citations_missing(turns, "", {}) == []
 
 
+@pytest.mark.parametrize("rule", [{}, {"kind": "answer"}])
+def test_with_the_json_key_a_reply_that_is_not_a_json_object_is_a_finding(rule: dict) -> None:
+    cited = json.dumps({"kind": "answer", "sources": ["kb:hours/north"]})
+    fenced = f"```json\n{cited}\n```"
+    texts = ["At 9.", "", '["At 9."]', '"At 9."', "9", "null", cited, fenced, None]
+    turns = [{"input": "Q?", "reply": text} for text in texts]
+    found = trace.citations_missing(turns, "sources", rule, True)
+    assert [f["turn"] for f in found] == [1, 2, 3, 4, 5, 6]
+    assert found[0] == {
+        "check": "citation_missing",
+        "turn": 1,
+        "detail": "the reply is not a JSON object, so it has no source locator at sources",
+    }
+    assert trace.citations_missing(turns, "sources", rule, False) == []
+    assert trace.citations_missing(turns, "", rule, True) == []
+
+
+def test_the_json_key_does_not_change_the_rule_for_a_json_object() -> None:
+    turns = [_reply(kind="refusal"), _reply(kind="answer", sources=[])]
+    found = trace.citations_missing(turns, "sources", {"kind": "answer"}, True)
+    assert [(f["turn"], f["detail"]) for f in found] == [
+        (2, "the reply has no source locator at sources")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("keys", "value"),
+    [
+        ({}, False),
+        ({"citation_required_json": False}, False),
+        ({"citation_required_json": True}, True),
+        ({"citation_required_json": "false"}, True),
+        ({"citation_required_json": None}, True),
+        ({"citation_required_json": 0}, True),
+    ],
+)
+def test_a_json_key_of_a_manifest_that_is_not_a_boolean_is_true(keys: dict, value: bool) -> None:
+    assert trace.trace_keys({"trace": keys})["citation_required_json"] is value
+
+
 @pytest.mark.parametrize(
     ("rule", "taken"),
     [
