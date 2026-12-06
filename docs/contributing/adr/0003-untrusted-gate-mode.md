@@ -1,6 +1,6 @@
 # ADR 0003: A gate mode that does not trust the tested code
 
-Status: accepted on 2026-12-02, with option A. Date: 2026-12-02. Issue: [#747](https://github.com/mohanraj00/nookku/issues/747). The SPEC claim and the tests of the mode are in [#784](https://github.com/mohanraj00/nookku/issues/784).
+Status: accepted on 2026-12-02, with option A, and [amended on 2026-12-06](#amendment-of-2026-12-06). Date: 2026-12-02. Issue: [#747](https://github.com/mohanraj00/nookku/issues/747). The SPEC claim and the tests of the mode are in [#784](https://github.com/mohanraj00/nookku/issues/784).
 
 ## Context
 
@@ -33,7 +33,7 @@ All options use the same 2 trust domains:
 Each option must give these 7 properties:
 
 1. The untrusted domain cannot write the checkout, `.nookku/`, the tests folder, the gate folder, `$NOOKKU_HOME` or the [harness](../../reference/glossary.md#harness) state of the [tester](../../reference/glossary.md#tester).
-2. Each test gets a new, empty scratch folder. The entry gets it as its working folder, as `HOME` and as `TMPDIR`.
+2. Each test gets a new, empty scratch folder. The entry gets it as `HOME` and as `TMPDIR`. The working folder of the entry is the project folder, which the entry can read and cannot write (property 1).
 3. At the end of a test, the bridge copies `app-state/` and the model session files from the scratch folder into the test folder. The copy refuses links and special files, as the seal does. The seal covers the copy, and the record marks these files as entry-supplied.
 4. The entry gets only an explicit list of variables: the 2 variables of [SPEC.md section 6.1](../../../SPEC.md#61-environment-of-the-entry), the proxy variables of section 7, the variables that the config names, and the credentials of the test. It does not get the environment of the bridge.
 5. At the end of each test, the trusted domain stops each process of the untrusted domain. Thus an earlier test cannot leave a process that changes a later test.
@@ -53,7 +53,7 @@ The mode does not cover these items, with each option:
 
 The owner of the machine makes one account for the entry, for example `nookku-entry`, one time. One sudo rule lets the gate account run commands as that account. The bridge starts each untrusted process with `sudo -n -u nookku-entry`, with a clean environment. At the end of a test, it stops each process of that account with one `kill` as that account. One gate run at a time can use the account, and a lock file enforces this.
 
-The scratch folder is in a folder that the entry account owns, and the gate account can read it through a shared group. If the bridge cannot read a file of the scratch folder, the test fails. The tap token stays in `current.json` with mode `0600`, so the entry cannot read it.
+Only the entry account can read the scratch folder. At the end of a test, after each process of the entry account stopped, the bridge starts a trusted script as the entry account. The script reads the files of property 3 and sends them to the bridge over its stdout. The bridge checks each name, each size and the limits, and writes the files itself. If the script cannot read a file, or if a check fails, the test fails. The tap token stays in `current.json` with mode `0600`, so the entry cannot read it.
 
 The trust claim comes from the user IDs of the operating system. The entry account cannot write a file of the gate account, cannot send a signal to its processes and cannot attach a debugger to them.
 
@@ -144,6 +144,19 @@ A Workspace pod with no root does not get the mode in the first version. The gat
 ## What the owner decided
 
 The owner accepted this record on 2026-12-02, with option A. Option C is the planned later step for a Workspace pod with no root.
+
+## Amendment of 2026-12-06
+
+The owner accepted 2 changes on 2026-12-06, with the words "Accept both changes". The text above has the changes. The claim of the mode does not change.
+
+1. **The working folder of the entry is the project folder, with read access only.** Before, it was the scratch folder. The scratch folder stays for `HOME` and `TMPDIR`. Reason: the entry runs in the project folder today, so a command such as `python3 agent.py` has a relative path. Nookku also finds the Codex sessions of a test by a working folder in the project. With the scratch folder, such a command does not start, and Nookku does not find these sessions. Property 1 already stops each write to the project folder.
+2. **A trusted script sends the files of the entry to the bridge.** Before, the gate account read the scratch folder through a shared group. Reasons:
+   - A process that runs does not get a new group, so a shell or a CI runner that started before the setup cannot read the folder.
+   - A harness can write a session file that only its owner can read. A group does not help there.
+   - The gate account opens no path that the entry made.
+   - The setup stays at 1 account and 1 sudo rule, and option C can use the same stream with no shared volume for these files.
+
+   The content of the files is entry-supplied in the 2 forms, so the trust does not change.
 
 ## Consequences
 
