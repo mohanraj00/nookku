@@ -1,0 +1,37 @@
+# Do not merge. This job measures a second account on the hosted runners (#784). The account and
+# the sudo rule exist only on the runner, which GitHub deletes after the job.
+name: Measure the entry account
+on:
+  pull_request:
+    paths: [".github/measure/**", ".github/workflows/measure-entry-account.yml"]
+permissions: {}
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Make the account (Linux)
+        if: runner.os == 'Linux'
+        run: sudo useradd --system --no-create-home --shell /usr/sbin/nologin nookku-entry
+      - name: Make the account (macOS)
+        if: runner.os == 'macOS'
+        run: sudo sysadminctl -addUser nookku-entry -shell /usr/bin/false -home /var/empty -password "$(uuidgen)"
+      - name: Add the sudo rule
+        run: |
+          echo "$(id -un) ALL=(nookku-entry) NOPASSWD: ALL" > "$RUNNER_TEMP/rule"
+          sudo visudo -cf "$RUNNER_TEMP/rule"
+          sudo install -m 0440 -o root -g "$(id -gn root)" "$RUNNER_TEMP/rule" /etc/sudoers.d/nookku-entry
+          sudo -n -u nookku-entry -- /usr/bin/id
+      - run: python .github/measure/entry_account.py
