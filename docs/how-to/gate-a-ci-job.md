@@ -96,5 +96,5 @@ The last command prints `Verdict: pass (3 limits).` and `PASS`, and exits with 0
 ## Limits
 
 - The answer key checks the value of a field of the reply. It does not check that the agent read the cited section. The [trace](../reference/glossary.md#trace) check `citation_not_read` checks that, but it needs the tool results of a model session ([SPEC.md section 8.6](../../SPEC.md#86-findings)).
-- Without the config key [`citation_required_json`](../reference/config.md#test-keys), a gate that limits `citation_missing` does not check a plain-text reply. A gate that depends on this check sets the key to `true`.
+- Without the config key [`citation_required_json`](../reference/config.md#test-keys), a gate that limits `citation_missing` does not check a plain-text reply. A gate that depends on this check sets the key to `true`. A gate that must check each reply also keeps `citation_required` empty, because text next to a JSON object that the rule does not take gives no finding.
 - A set of tests with one verdict is a gate run. [Gate a release](gate-a-release.md) gives the steps.

@@ -699,6 +699,15 @@ def test_the_json_key_does_not_change_the_rule_for_a_json_object() -> None:
     ]
 
 
+@pytest.mark.parametrize(("rule", "count"), [({"kind": "answer"}, 0), ({}, 1)])
+def test_text_next_to_an_object_is_a_finding_only_if_the_rule_takes_the_object(
+    rule: dict, count: int
+) -> None:
+    turns = [{"input": "Q?", "reply": 'At 9. {"kind": "chat"}'}]
+    details = [f["detail"] for f in trace.citations_missing(turns, "sources", rule, True)]
+    assert details == ["the reply has no source locator at sources"] * count
+
+
 @pytest.mark.parametrize(
     ("keys", "value"),
     [
