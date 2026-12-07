@@ -18,7 +18,7 @@ Measure a verifier on a declared claim set. The report records each verdict and 
 - `--entry NAME` selects a name in the config key `entries`. It is required.
 - `--out FILE` gives the report path. The default is `verifier.json` beside `CLAIMS`.
 - `--root PATH` gives the project folder with `.nookku/config.json`. The default is the current folder.
-- `--timeout SECONDS` gives the maximum time for each claim. The default is [240 seconds](../../../src/nookku/stdio.py#L27).
+- `--timeout SECONDS` gives the maximum time for each claim. The default is [240 seconds](../../../src/nookku/stdio.py#L26).
 
 | Exit code | Meaning |
 |---|---|

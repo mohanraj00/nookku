@@ -6,7 +6,6 @@ import contextlib
 import hashlib
 import json
 import math
-import os
 import signal
 import subprocess
 import tempfile
@@ -16,6 +15,7 @@ from typing import Any, TypedDict
 from . import stdio
 from .config import named_entry, read_config
 from .record import json_text, loads, lone_surrogate
+from .runner import TRUSTED
 
 FILE = "verifier.json"
 TIMEOUT = stdio.TIMEOUT
@@ -95,7 +95,7 @@ def _verify(argv: list[str], root: Path, claim: Claim, timeout: float) -> tuple[
     # The verifier gets the claim without its expected truth value.
     line = json.dumps({"id": claim["id"], "text": claim["text"]}, ensure_ascii=False) + "\n"
     try:
-        proc = stdio.start_entry(argv, root, subprocess.DEVNULL)
+        proc = TRUSTED.start(argv, root, subprocess.DEVNULL)
     except (OSError, ValueError) as e:
         return "error", f"cannot start the entry: {e}"
     with proc:
@@ -107,7 +107,7 @@ def _verify(argv: list[str], root: Path, claim: Claim, timeout: float) -> tuple[
             if proc.returncode is None:
                 # A child can hold the stdout pipe open after the entry exits.
                 with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    TRUSTED.signal_group(proc.pid, signal.SIGKILL)
     if proc.returncode != 0:
         return "error", f"entry exited with code {proc.returncode}"
     verdict = _reply(stdout)
