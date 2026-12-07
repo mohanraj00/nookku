@@ -201,9 +201,62 @@ jobs:
           /tmp/clean/bin/pip install -q dist/*.whl pytest
           /tmp/clean/bin/nookku --version
           /tmp/clean/bin/python -m pytest -p no:cacheprovider tests
+  # The second account of the entry on Linux (ADR 0003, #784). The job makes 2 accounts on the
+  # hosted runner, which GitHub deletes after the job. With NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT, a
+  # test that has no account fails, so no test of this file can skip. The macOS runners of the job
+  # test check the refusal on macOS. It runs only for a change that is not docs-only.
+  entry-account:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --python 3.12
+      - name: Install cron and at
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq at cron
+      # A system account has a locked password and no range of subordinate IDs.
+      - name: Make the entry account
+        run: |
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin nookku-entry
+          ! grep -E '^nookku-entry:' /etc/subuid /etc/subgid
+          echo nookku-entry | sudo tee -a /etc/cron.deny /etc/at.deny
+          test ! -f /etc/cron.allow || ! grep -qx nookku-entry /etc/cron.allow
+          test ! -f /etc/at.allow || ! grep -qx nookku-entry /etc/at.allow
+          echo "$(id -un) ALL=(nookku-entry) NOPASSWD: /usr/bin/python3" > "$RUNNER_TEMP/rule"
+          sudo visudo -cf "$RUNNER_TEMP/rule"
+          sudo install -m 0440 -o root -g root "$RUNNER_TEMP/rule" /etc/sudoers.d/nookku-entry
+      # The log shows if a normal account gets a range by default. The runner must refuse it.
+      - name: Make an account with a range of subordinate IDs
+        run: |
+          sudo useradd --create-home --shell /usr/sbin/nologin nookku-range
+          echo "The default ranges of a normal account:"
+          grep -E '^nookku-range:' /etc/subuid /etc/subgid || echo "none"
+          grep -qE '^nookku-range:' /etc/subuid ||
+            sudo usermod --add-subuids 700000-765535 --add-subgids 700000-765535 nookku-range
+      # The entry account reads the checkout and the Python of the job. It must not write them.
+      - name: Set the file rights
+        run: |
+          chmod o+x "$HOME"
+          base="$(uv run --no-sync python -c 'import sys; print(sys.base_prefix)')"
+          echo "The Python of the job: $base"
+          case "$base" in /usr) ;; *) sudo chmod -R go-w "$base" ;; esac
+      - name: Run the tests with the second account
+        env:
+          NOOKKU_TEST_ENTRY_ACCOUNT: nookku-entry
+          NOOKKU_TEST_RANGE_ACCOUNT: nookku-range
+          NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT: "1"
+        run: |
+          sudo --version | head -n 1
+          uv run --no-sync pytest -v -rs tests/test_runner_account.py tests/test_runner_account_linux.py
   # The required check. Add each project job to needs. A skipped job passes. A failed or cancelled job fails.
   ci-ok:
-    needs: [changes, lint, test, claude-code-plugin, kind-testkey, dashboard, release-samples, release-tests]
+    needs: [changes, lint, test, claude-code-plugin, kind-testkey, dashboard, entry-account, release-samples, release-tests]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
