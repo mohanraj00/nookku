@@ -1,0 +1,32 @@
+# Do not merge. Run 4 of the #784 measurements, Linux only. It measures a second account on the
+# hosted runner, which GitHub deletes after the job.
+name: Measure run 4
+on:
+  pull_request:
+    paths: [".github/measure4/**", ".github/workflows/measure-run4.yml"]
+permissions: {}
+jobs:
+  run4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the user session tools
+        continue-on-error: true
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-user-session
+      - name: Make the account
+        run: sudo useradd --create-home --shell /usr/sbin/nologin nookku-entry
+      - name: Add the sudo rule
+        run: |
+          echo "$(id -un) ALL=(nookku-entry) NOPASSWD: ALL" > "$RUNNER_TEMP/rule"
+          sudo visudo -cf "$RUNNER_TEMP/rule"
+          sudo install -m 0440 -o root -g "$(id -gn root)" "$RUNNER_TEMP/rule" /etc/sudoers.d/nookku-entry
+          sudo -n -u nookku-entry -- /usr/bin/id
+      - run: python .github/measure4/run4.py
