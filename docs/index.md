@@ -112,6 +112,7 @@ Pages for people who change the code of Nookku. You do not need them to test you
 - [ADR 0001: One core, one plugin](contributing/adr/0001-one-core-one-plugin.md): why one Python core and one plugin serve Claude Code and Codex, and what the spikes measured.
 - [ADR 0002: Seeded faults, persona sets, answer keys and verifiers](contributing/adr/0002-seeded-faults-personas-answer-keys-verifiers.md): the proposed design of #546 to #549, for the owner to decide.
 - [ADR 0003: A gate mode that does not trust the tested code](contributing/adr/0003-untrusted-gate-mode.md): the options for #747, their platforms and their cost. The owner chose a second account.
+- [ADR 0004: Test an agent whose model and content reads run in one process](contributing/adr/0004-in-process-agent.md): the options for #808, their trust claims and the results of today. The owner chose a tool span of the app as opt-in evidence.
 - [Codex display spike](contributing/codex-display.md): the plugin display mechanisms, the CLI measurements and the desktop check.
 - [Run the proofs](contributing/run-the-proofs.md): run the proofs again after a change to a [relay](reference/glossary.md#relay) or for a new [harness](reference/glossary.md#harness) version.
 - [Proof gaps](contributing/proof-gaps.md): the tutorial, plugin load and egress proof fixes and their results.
