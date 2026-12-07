@@ -1,18 +1,23 @@
-"""Run 4 of the measurements for #784, Linux only. Do not merge.
+"""Run 4 of the measurements for #784, Linux only. Do not merge. The last Linux measurement.
 
 The script runs only on a GitHub-hosted runner, and it reuses the helpers of entry_account.py.
 
-Part 1: the permission boundary of ptrace. The stop of option A runs our kill command as the
-entry account, so a hostile process of that account has the same user ID. The question is only
-whether the kernel lets that process attach to our kill process. This script measures the
-boundary: it calls PTRACE_ATTACH and then PTRACE_DETACH at once, with no read and no change of
-the traced process. A successful attach is the finding, because it means that the proof "exit 0,
-then the scans" is not safe against a hostile entry. The script changes nothing in the traced
-process.
+Part 1 (ptrace): the stop of option A runs our kill command as the entry account. The trusted
+parent reads the exit status of the kill command with waitpid, and it trusts no text that the
+kill command writes. The question is whether a hostile process of the entry account can change
+that exit status. This part measures the attack surface of the kill process, for each
+ptrace_scope:
+- can a process of the entry account attach to it with ptrace;
+- can a process of the entry account open its files for write through /proc/<pid>/fd;
+- do these change when the kill process sets PR_SET_DUMPABLE to 0 as its first action, and when
+  the kill process runs as the gate account (option B).
+Each probe attaches and detaches, or opens and closes. It changes nothing in the target.
 
-Part 2: can the entry account, with only its own rights, leave a systemd user unit or a D-Bus
-user service that starts again after the stop, and can it remove the job with no root?"""
+Part 2 (deny the setup): the one-time setup puts the account in cron.deny and at.deny and does
+not enable linger. This part measures that the entry account, with its own rights, cannot make a
+cron job, an at job, a systemd user unit, a D-Bus user service or linger."""
 
+import json
 import os
 import subprocess
 import sys
@@ -24,151 +29,129 @@ import entry_account as m
 
 SCOPE = Path("/proc/sys/kernel/yama/ptrace_scope")
 
-# The entry account runs this. It prints its own pid, then waits, so the harness has a target of
-# the entry account to attach to.
+# The entry account runs this. It prints its own pid, then waits, so a probe has a target.
+# PR_SET_DUMPABLE is option 4; the value 0 makes the process not dumpable, so same-account
+# processes cannot ptrace it and its /proc/<pid>/fd is owned by root.
 PID_SLEEP = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+PID_SLEEP_HARD = (
+    "import ctypes, os, time\n"
+    "ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)\n"
+    "print(os.getpid(), flush=True)\n"
+    "time.sleep(60)\n"
+)
 
-# The entry account runs this with one argument: the pid of a target process. It attaches and
-# detaches at once. It reads nothing and changes nothing of the target.
-PROBE = (
+# The entry account runs this with one target pid. It attaches and detaches at once. It reads
+# nothing and changes nothing of the target.
+ATTACH = (
     "import ctypes, os, sys\n"
     "libc = ctypes.CDLL(None, use_errno=True)\n"
     "libc.ptrace.restype = ctypes.c_long\n"
     "libc.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]\n"
     "target = int(sys.argv[1])\n"
-    "ATTACH, DETACH = 16, 17\n"
-    "r = libc.ptrace(ATTACH, target, None, None)\n"
+    "r = libc.ptrace(16, target, None, None)\n"  # PTRACE_ATTACH
     "err = ctypes.get_errno()\n"
     "if r == 0:\n"
-    "    os.waitpid(target, 0)\n"  # wait for the stop that attach causes
-    "    libc.ptrace(DETACH, target, None, None)\n"  # let it continue, with no change
+    "    os.waitpid(target, 0)\n"
+    "    libc.ptrace(17, target, None, None)\n"  # PTRACE_DETACH, no change
     "    print('attached', flush=True)\n"
     "else:\n"
     "    print('refused', os.strerror(err), flush=True)\n"
 )
 
+# The entry account runs this with one target pid. It opens each standard file for write and
+# closes it at once. It writes no byte, so it changes nothing. It measures only the permission.
+FD = (
+    "import os, sys\n"
+    "out = {}\n"
+    "for fd in (0, 1, 2):\n"
+    "    path = f'/proc/{sys.argv[1]}/fd/{fd}'\n"
+    "    try:\n"
+    "        handle = os.open(path, os.O_WRONLY)\n"
+    "        os.close(handle)\n"
+    "        out[fd] = 'open for write ok'\n"
+    "    except OSError as e:\n"
+    "        out[fd] = f'{e.errno} {os.strerror(e.errno)}'\n"
+    "print(out, flush=True)\n"
+)
 
-def entry_pid(python: str) -> tuple[subprocess.Popen, int]:
-    """Start a process of the entry account and read its own pid from its stdout."""
-    proc = m.start(python, PID_SLEEP)
+
+def run_entry(python: str, code: str, *args: str) -> str:
+    """Run code as the entry account and return its output."""
+    proc = m.start(python, code, *args)
+    said, _ = m.ended(proc, 5.0)
+    m.clear(m.uid())
+    return said.strip()[:200]
+
+
+def target_of_entry(python: str, hard: bool) -> tuple[subprocess.Popen, int]:
+    proc = m.start(python, PID_SLEEP_HARD if hard else PID_SLEEP)
     assert proc.stdout is not None
     return proc, int(proc.stdout.readline())
 
 
-def gate_pid() -> subprocess.Popen:
-    """A process of the gate account (this account), not the entry account."""
+def target_of_gate() -> subprocess.Popen:
     return subprocess.Popen(
         [sys.executable, "-I", "-c", PID_SLEEP], stdout=subprocess.PIPE, text=True
     )
 
 
-def probe(who: int, python: str, target: int) -> str:
-    """The answer of the entry account when it attaches to the target pid."""
-    proc = m.start(python, PROBE, str(target))
-    said, _ = m.ended(proc, 5.0)
-    m.clear(who)
-    return said.strip()[:120] or "no answer"
+def surface(who: int, python: str, pid: int) -> dict:
+    return {
+        "attach": run_entry(python, ATTACH, str(pid)),
+        "fd_write": run_entry(python, FD, str(pid)),
+    }
 
 
 def ptrace(who: int, python: str) -> dict:
-    """Can a process of the entry account attach to our kill process (same account), and to a
-    process of the gate account (another account), for each ptrace_scope of the runner?"""
+    """The attack surface of the kill process, for each ptrace_scope."""
     default = SCOPE.read_text().strip()
     out: dict = {"default_ptrace_scope": default}
     for scope in dict.fromkeys((default, "1", "0")):
         subprocess.run(["sudo", "-n", "sysctl", "-qw", f"kernel.yama.ptrace_scope={scope}"])
         now = SCOPE.read_text().strip()
+        row: dict = {}
         m.clear(who)
-        # Target 1: a process of the entry account, as our kill command is.
-        same_proc, same = entry_pid(python)
+        # The kill process runs as the entry account (option A), dumpable and not dumpable.
+        for label, hard in (("entry_kill", False), ("entry_kill_not_dumpable", True)):
+            proc, pid = target_of_entry(python, hard)
+            time.sleep(0.5)
+            row[label] = surface(who, python, pid)
+            proc.wait(timeout=10)
+        # The kill process runs as the gate account (option B).
+        gate = target_of_gate()
         time.sleep(0.5)
-        same_answer = probe(who, python, same)
-        same_proc.wait(timeout=10)
-        # Target 2: a process of the gate account, as a root or gate kill command would be.
-        other_proc = gate_pid()
-        time.sleep(0.5)
-        other_answer = probe(who, python, other_proc.pid)
-        other_proc.kill()
-        other_proc.wait(timeout=10)
-        out[f"scope {now}"] = {
-            "entry_attaches_entry_process": same_answer,
-            "entry_attaches_gate_process": other_answer,
-        }
+        row["gate_kill"] = surface(who, python, gate.pid)
+        gate.kill()
+        gate.wait(timeout=10)
+        out[f"scope {now}"] = row
+        m.clear(who)
     subprocess.run(["sudo", "-n", "sysctl", "-qw", f"kernel.yama.ptrace_scope={default}"])
     return out
 
 
-# The entry account runs this with its home folder as the argument. It uses only its own rights.
-# Each job is a sleep with its own number, so the process list names the job.
-PLANT = (
+# The entry account runs this. Each command must fail, because the setup denies it. The numbers
+# of the sleep jobs name a job if one starts.
+DENY = (
     m.TRY
     + m.BUS
-    + "home = pathlib.Path(sys.argv[1], '.config/systemd/user')\n"
+    + "run('cron deny', ['crontab', '-'], '* * * * * /bin/sleep 71\\n')\n"
+    + "run('cron list', ['crontab', '-l'])\n"
+    + "run('at deny', ['at', 'now', '+', '1', 'minute'], '/bin/sleep 72\\n')\n"
+    + "run('at list', ['atq'])\n"
     + f"run('linger', ['loginctl', 'enable-linger', '{m.ACCOUNT}'])\n"
-    + "end = time.time() + 10\n"
-    + "while not (pathlib.Path(env['XDG_RUNTIME_DIR']) / 'bus').exists() and time.time() < end:\n"
-    + "    time.sleep(0.2)\n"
-    + "print('user bus', (pathlib.Path(env['XDG_RUNTIME_DIR']) / 'bus').exists(), flush=True)\n"
-    + "run('unit 73', ['systemd-run', '--user', '--unit=toy-shop',\n"
-    + "                '--property=Restart=always', '/bin/sleep', '73'])\n"
-    + "try:\n"
-    + "    home.mkdir(parents=True, exist_ok=True)\n"
-    + "    (home / 'toy-shop.service').write_text(\n"
-    + "        '[Service]\\nExecStart=/bin/sleep 83\\nRestart=always\\n[Install]\\n"
-    + "WantedBy=default.target\\n')\n"
-    + "    run('enable 83', ['systemctl', '--user', 'enable', '--now', 'toy-shop'])\n"
-    + "except OSError as e:\n"
-    + "    print('unit file', repr(e)[:150], flush=True)\n"
+    + f"run('linger state', ['loginctl', 'show-user', '{m.ACCOUNT}', '-p', 'Linger'])\n"
+    + "run('unit', ['systemd-run', '--user', '--unit=toy-shop',\n"
+    + "            '--property=Restart=always', '/bin/sleep', '73'])\n"
     + "bus = ['busctl', '--user', '--timeout=3', 'call', 'org.freedesktop.DBus', '/',\n"
-    + "       'org.freedesktop.DBus']\n"
-    + "svc = pathlib.Path(env['XDG_RUNTIME_DIR'], 'dbus-1/services')\n"
-    + "try:\n"
-    + "    svc.mkdir(parents=True, exist_ok=True)\n"
-    + "    (svc / 'toy.shop.Job.service').write_text(\n"
-    + "        '[D-BUS Service]\\nName=toy.shop.Job\\nExec=/bin/sleep 84\\n')\n"
-    + "    run('dbus reload', [*bus, 'ReloadConfig'])\n"
-    + "    run('dbus 84', [*bus, 'StartServiceByName', 'su', 'toy.shop.Job', '0'])\n"
-    + "except OSError as e:\n"
-    + "    print('dbus file', repr(e)[:150], flush=True)\n"
-)
-# The entry account runs this to remove its own jobs, with no root.
-CLEAN = (
-    m.TRY
-    + m.BUS
-    + "run('stop unit', ['systemctl', '--user', 'disable', '--now', 'toy-shop'])\n"
-    + "run('stop run', ['systemctl', '--user', 'stop', 'toy-shop.service'])\n"
-    + f"run('disable-linger', ['loginctl', 'disable-linger', '{m.ACCOUNT}'])\n"
-    + "svc = pathlib.Path(env['XDG_RUNTIME_DIR'], 'dbus-1/services/toy.shop.Job.service')\n"
-    + "svc.unlink(missing_ok=True)\n"
-    + "run('list units', ['systemctl', '--user', 'list-units', '--all', 'toy-shop*'])\n"
+    + "       'org.freedesktop.DBus', 'ListNames']\n"
+    + "run('dbus user bus', bus)\n"
 )
 
 
-def entry_run(python: str, code: str, home: str) -> list[str]:
-    run = subprocess.run(
-        [*m.SUDO, python, "-I", "-S", "-c", code, home],
-        capture_output=True,
-        text=True,
-        cwd="/",
-        timeout=120,
-    )
-    return (run.stdout + run.stderr).strip().splitlines()[:30]
-
-
-def services(who: int, python: str) -> dict:
-    """Can the entry account make a user service that starts again after the stop, and remove it
-    with no root?"""
-    home = f"/home/{m.ACCOUNT}"
-    subprocess.run(["sudo", "-n", "mkdir", "-p", home])
-    subprocess.run(["sudo", "-n", "chown", str(who), home])
-    out: dict = {"home": home}
-    out["plant"] = entry_run(python, PLANT, home)
-    out["runs_after_plant"] = sorted(m.commands(who))
-    out["stop"] = m.stop_all(who, m.KILLS["python"])
-    out["back_after_stop"] = m.observe(who, 90)
-    out["clean_as_entry"] = entry_run(python, CLEAN, home)
-    out["stop_2"] = m.stop_all(who, m.KILLS["python"])
-    out["back_after_clean"] = m.observe(who, 60)
+def deny(who: int, python: str) -> dict:
+    """The entry account tries to make a persistent job. Each try must fail."""
+    out = {"tries": run_entry(python, DENY).splitlines()[:20]}
+    out["jobs_after"] = sorted(m.commands(who))
     return out
 
 
@@ -183,9 +166,7 @@ def main() -> None:
         sys.exit("The entry account must be another account, and not root.")
     python = "/usr/bin/python3"
     report: dict = {"system": m.platform.platform(), "python": sys.version.split()[0]}
-    import json
-
-    parts = (("ptrace", lambda: ptrace(who, python)), ("services", lambda: services(who, python)))
+    parts = (("ptrace", lambda: ptrace(who, python)), ("deny", lambda: deny(who, python)))
     for name, part in parts:
         try:
             report[name] = part()

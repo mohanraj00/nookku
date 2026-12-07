@@ -20,9 +20,16 @@ jobs:
           python-version: "3.13"
       - name: Install the user session tools
         continue-on-error: true
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-user-session
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-user-session at cron
       - name: Make the account
         run: sudo useradd --create-home --shell /usr/sbin/nologin nookku-entry
+      - name: Deny cron and at for the account
+        run: |
+          echo nookku-entry | sudo tee -a /etc/cron.deny
+          echo nookku-entry | sudo tee -a /etc/at.deny
+          # If an allow file exists, the account must not be in it.
+          test ! -f /etc/cron.allow || ! grep -qx nookku-entry /etc/cron.allow
+          test ! -f /etc/at.allow || ! grep -qx nookku-entry /etc/at.allow
       - name: Add the sudo rule
         run: |
           echo "$(id -un) ALL=(nookku-entry) NOPASSWD: ALL" > "$RUNNER_TEMP/rule"
