@@ -75,12 +75,14 @@ FD = (
 )
 
 
-def run_entry(python: str, code: str, *args: str) -> str:
-    """Run code as the entry account and return its output."""
+def run_entry(python: str, code: str, *args: str, clear: bool = True, wait: float = 5.0) -> str:
+    """Run code as the entry account and return its output. `m.ended` gives (ended, text), so
+    the text is the second value. Keep `clear` False while a target process must stay alive."""
     proc = m.start(python, code, *args)
-    said, _ = m.ended(proc, 5.0)
-    m.clear(m.uid())
-    return said.strip()[:200]
+    _, said = m.ended(proc, wait)
+    if clear:
+        m.clear(m.uid())
+    return said.strip()[:4000]
 
 
 def target_of_entry(python: str, hard: bool) -> tuple[subprocess.Popen, int]:
@@ -96,9 +98,10 @@ def target_of_gate() -> subprocess.Popen:
 
 
 def surface(who: int, python: str, pid: int) -> dict:
+    # The target must stay alive for both probes, so neither probe clears the account.
     return {
-        "attach": run_entry(python, ATTACH, str(pid)),
-        "fd_write": run_entry(python, FD, str(pid)),
+        "attach": run_entry(python, ATTACH, str(pid), clear=False),
+        "fd_write": run_entry(python, FD, str(pid), clear=False),
     }
 
 
@@ -116,6 +119,7 @@ def ptrace(who: int, python: str) -> dict:
             proc, pid = target_of_entry(python, hard)
             time.sleep(0.5)
             row[label] = surface(who, python, pid)
+            m.clear(who)  # the probes did not clear, so stop the target now
             proc.wait(timeout=10)
         # The kill process runs as the gate account (option B).
         gate = target_of_gate()
@@ -150,7 +154,7 @@ DENY = (
 
 def deny(who: int, python: str) -> dict:
     """The entry account tries to make a persistent job. Each try must fail."""
-    out = {"tries": run_entry(python, DENY).splitlines()[:20]}
+    out = {"tries": run_entry(python, DENY, wait=60.0).splitlines()[:20]}
     out["jobs_after"] = sorted(m.commands(who))
     return out
 
