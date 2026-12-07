@@ -70,7 +70,7 @@ def _line(proc: subprocess.Popen[bytes]) -> bytes:
 def _exit(proc: subprocess.Popen[bytes]) -> None:
     with contextlib.ExitStack() as stack:
         for pipe in (proc.stdin, proc.stdout, proc.stderr):
-            if pipe is not None:
+            if pipe is not None and not pipe.closed:
                 stack.enter_context(pipe)
         proc.wait(timeout=10)
 
