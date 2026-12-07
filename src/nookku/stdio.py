@@ -83,10 +83,10 @@ class Agent:
     def _exited(self) -> str:
         assert self.proc is not None
         try:
-            code = self.proc.wait(timeout=5)
+            code = self.runner.wait(self.proc, 5)
         except subprocess.TimeoutExpired:
             self.kill()
-            code = self.proc.wait()
+            code = self.runner.wait(self.proc)
         self.failed = f"the agent exited (code {code})"
         return self.failed
 

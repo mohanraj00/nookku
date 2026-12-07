@@ -63,6 +63,7 @@ from nookku.config import STATE_DIR as STATE_DIR
 from nookku.config import has_entry as has_entry
 from nookku.record import RecordError, Writer, loads, read_rows, turns
 from nookku.runner import TRUSTED
+from nookku.runner import group_exists as _group
 from nookku.state import (
     TESTS_DIRS,
     TOKEN_KEY,
@@ -531,17 +532,6 @@ def stopped(root: Path) -> Path | None:
         if isinstance(started, (int, float)) and time.time() - started >= START_WAIT:
             found.append((float(started), folder.name, folder))
     return max(found, default=(0.0, "", None))[2]
-
-
-def _group(pid: int) -> bool:
-    """True if a process group with the id `pid` has a process in it."""
-    try:
-        os.killpg(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
 
 
 def _members(pgid: int) -> list[int]:
@@ -1040,7 +1030,7 @@ def codex_sessions(
 def _exits_at_start(proc: subprocess.Popen[bytes], wait: float = START_CHECK) -> bool:
     """True if the entry exits in `wait` seconds. The function returns when the entry exits."""
     try:
-        proc.wait(timeout=wait)
+        TRUSTED.wait(proc, wait)
     except subprocess.TimeoutExpired:
         return False
     return True
