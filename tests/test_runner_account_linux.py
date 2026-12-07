@@ -22,19 +22,22 @@ CHECKOUT = Path(__file__).resolve().parents[1]
 TOY_ENV = {"LANG": "C.UTF-8", "SHOP_KEY": "toy-token"}
 
 
-def _account_name(variable: str = "NOOKKU_TEST_ENTRY_ACCOUNT") -> str:
-    name = os.environ.get(variable)
-    if not name:
-        reason = f"set {variable} to the dedicated Linux test account"
+def _entry_setting(
+    variable: str = "NOOKKU_TEST_ENTRY_ACCOUNT",
+    description: str = "the dedicated Linux test account",
+) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        reason = f"set {variable} to {description}"
         if os.environ.get("NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT") == "1":
             pytest.fail(reason)
         pytest.skip(reason)
-    return name
+    return value
 
 
 @pytest.fixture
 def runner() -> Iterator[account.AccountRunner]:
-    with account.AccountRunner(_account_name()) as runner:
+    with account.AccountRunner(_entry_setting()) as runner:
         runner.check_idle()
         try:
             yield runner
@@ -293,7 +296,7 @@ def _set_linger(runner: account.AccountRunner, action: str) -> None:
 
 
 def test_a_new_gate_recovers_only_the_recorded_scratch() -> None:
-    name = _account_name()
+    name = _entry_setting()
     crash = """
 import json, os, secrets, sys
 from nookku.runner_account import AccountRunner
@@ -323,7 +326,7 @@ os._exit(0)
 
 
 def test_a_new_gate_clears_the_record_if_the_scratch_folder_was_not_made() -> None:
-    name = _account_name()
+    name = _entry_setting()
     crash = """
 import json, os, sys
 from nookku.runner_account import AccountRunner
@@ -357,7 +360,7 @@ with AccountRunner(sys.argv[1]) as runner:
 
 
 def test_a_new_gate_keeps_a_record_and_folder_owned_by_the_gate() -> None:
-    name = _account_name()
+    name = _entry_setting()
     old = account.SCRATCH / f"nookku-entry-{secrets.token_hex(16)}"
     old.mkdir(mode=0o700)
     stock = old / "stock"
@@ -387,7 +390,7 @@ def test_a_new_gate_keeps_a_record_and_folder_owned_by_the_gate() -> None:
 
 
 def test_idle_refuses_an_account_with_a_range_before_sudo(monkeypatch: pytest.MonkeyPatch) -> None:
-    name = _account_name("NOOKKU_TEST_RANGE_ACCOUNT")
+    name = _entry_setting("NOOKKU_TEST_RANGE_ACCOUNT")
     with account.AccountRunner(name) as runner:
         monkeypatch.setattr(runner, "_spawn", lambda *_a, **_kw: pytest.fail("started sudo"))
         with pytest.raises(account.AccountError, match=r"/etc/sub(uid|gid)\b") as failure:
@@ -395,6 +398,19 @@ def test_idle_refuses_an_account_with_a_range_before_sudo(monkeypatch: pytest.Mo
         message = str(failure.value)
         assert "Remove the range with usermod" in message
         assert "use a system account with no range" in message
+
+
+def test_idle_refuses_the_sudo_cases() -> None:
+    raw = _entry_setting("NOOKKU_TEST_SUDO_CASES", "a JSON object with the sudo test accounts")
+    cases = json.loads(raw)
+    assert isinstance(cases, dict) and cases, "NOOKKU_TEST_SUDO_CASES needs at least one account"
+    messages = {"rights": "can use sudo", "unknown": "cannot check the sudo rights"}
+    for name, result in cases.items():
+        assert name and result in ("rights", "unknown"), f"invalid sudo case for {name!r}"
+        with account.AccountRunner(name) as runner:
+            with pytest.raises(account.AccountError) as failure:
+                runner.check_idle()
+            assert messages[result] in str(failure.value), f"{name}: {failure.value}"
 
 
 def test_collect_removes_a_read_only_scratch_folder(

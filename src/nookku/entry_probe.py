@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import errno
 import json
 import os
 import re
@@ -27,6 +29,28 @@ ROOTS = (("app-state",), (".claude", "projects"), (".claude", "sessions"), (".co
 READ_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
 DIR_FLAGS = READ_FLAGS | getattr(os, "O_DIRECTORY", 0)
 
+if os.name == "posix":
+    _libc_access = ctypes.CDLL(None, use_errno=True).access
+    _libc_access.argtypes = (ctypes.c_char_p, ctypes.c_int)
+    _libc_access.restype = ctypes.c_int
+
+
+def _access_errno(path: str | Path, mode: int) -> int:
+    name = os.fsencode(path)
+    if b"\0" in name:
+        raise ValueError
+    return 0 if _libc_access(name, mode) == 0 else ctypes.get_errno()
+
+
+def _access(path: str | Path, mode: int) -> bool:
+    # os.access gives the same result for denied access and for other errors.
+    error = _access_errno(path, mode)
+    if error in (errno.EACCES, errno.EPERM, errno.ENOENT, errno.ENOTDIR, errno.EROFS):
+        return False
+    if error:
+        raise OSError(error, os.strerror(error), path)
+    return True
+
 
 def _tool(*args: str) -> tuple[int, str]:
     result = subprocess.run(
@@ -37,7 +61,7 @@ def _tool(*args: str) -> tuple[int, str]:
         env=TOOL_ENV,
         timeout=2,
     )
-    return result.returncode, result.stdout.decode("ascii", errors="replace").strip()
+    return result.returncode, result.stdout.decode("ascii", errors="replace")
 
 
 def job_state(tool: str, account: str, code: int, output: str) -> str:
@@ -53,11 +77,12 @@ def job_state(tool: str, account: str, code: int, output: str) -> str:
         if tool == "cron"
         else ("You do not have permission to use atq.",)
     )
-    return "clear" if code == 1 and output in clear else "unknown"
+    return "clear" if code == 1 and output.removesuffix("\n") in clear else "unknown"
 
 
 def linger_state(uid: int, code: int, output: str) -> str:
     """Return clear, jobs or unknown for the answer from the login manager."""
+    output = output.removesuffix("\n")
     if code == 0 and output in ("Linger=yes", "Linger=no"):
         return "jobs" if output == "Linger=yes" else "clear"
     absent = f"Failed to get user: User ID {uid} is not logged in or lingering"
@@ -82,24 +107,29 @@ def _jobs(account: str) -> str:
 
 
 def _rights(account: str) -> str:
-    code, output = _tool(SUDO, "-n", "-l")
+    try:
+        code, output = _tool(SUDO, "-n", "-l")
+    except (OSError, subprocess.TimeoutExpired):
+        return "sudo-unknown"
     if code == 0:
         return "sudo-rights"
     denied = re.fullmatch(
-        rf"(?:Sorry, user {re.escape(account)} (?:may not|is not allowed to) run sudo on [^\n]+\."
-        rf"|{re.escape(account)} is not in the sudoers file\."
-        r"|a password is required|interactive authentication is required)",
-        output.removeprefix("sudo: "),
+        rf"(?:Sorry, user {re.escape(account)} (?:may not|is not allowed to) run sudo on \S+\."
+        rf"|{re.escape(account)} is not in the sudoers file\.)",
+        output.removesuffix("\n").removeprefix("sudo: "),
     )
     if code != 1 or not denied:
         return "sudo-unknown"
-    return "docker-rights" if os.access("/var/run/docker.sock", os.W_OK) else ""
+    try:
+        return "docker-rights" if _access("/var/run/docker.sock", os.W_OK) else ""
+    except OSError:
+        return "docker-unknown"
 
 
 def _can_change(path: Path, info: os.stat_result, child: Path | None) -> bool:
     if info.st_uid == os.getuid():
         return True
-    if not os.access(path, os.W_OK):
+    if not _access(path, os.W_OK):
         return False
     if child is None or not info.st_mode & stat.S_ISVTX:
         return True
@@ -170,7 +200,7 @@ def _tree_writable(path: Path, parents: frozenset[tuple[int, int]] = frozenset()
     identity = (info.st_dev, info.st_ino)
     if not stat.S_ISDIR(info.st_mode) or identity in parents:
         return None
-    if not os.access(path, os.X_OK):
+    if not _access(path, os.X_OK):
         return None
     for child in path.iterdir():
         change = _tree_writable(child, parents | {identity})
@@ -190,8 +220,8 @@ def _path_error(mode: str, path: Path) -> tuple[str, str] | None:
             search = stat.S_ISDIR(info.st_mode)
             if mode == "read":
                 access = os.R_OK | (os.X_OK if search else 0)
-                return None if os.access(path, access) else ("read", str(path))
-            if os.access(path, os.R_OK) or (search and os.access(path, os.X_OK)):
+                return None if _access(path, access) else ("read", str(path))
+            if _access(path, os.R_OK) or (search and _access(path, os.X_OK)):
                 return "private", str(path)
     change = _tree_writable(path) if mode == "tree" else _writable(path)
     return ("write", str(change)) if change is not None else None
@@ -376,9 +406,9 @@ def _remove_scratch(scratch: Path) -> None:
 def _main(args: list[str]) -> None:
     action, *params = args
     if action == "jobs":
-        print(_jobs(params[0]))
+        print(_jobs(params[0]) or "clear")
     elif action == "rights":
-        print(_rights(params[0]))
+        print(_rights(params[0]) or "clear")
     elif action == "stdlib":
         print(json.dumps(sysconfig.get_path("stdlib")))
     elif action == "paths":

@@ -16,7 +16,7 @@ import subprocess
 import sys
 import sysconfig
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -209,21 +209,36 @@ def _mapped_files() -> list[Path]:
     return list(files)
 
 
-def _check_subids(name: str, uid: int) -> None:
-    for path in (ETC / "subuid", ETC / "subgid"):
+def _subid_lines(path: Path) -> Iterator[bytes]:
+    try:
         try:
-            with path.open(encoding="utf-8", errors="surrogateescape") as rules:
-                for rule in rules:
-                    owner, sep, _ = rule.partition(":")
-                    if sep and (owner == name or owner.lstrip("0") == str(uid)):
-                        raise AccountError(
-                            f"the entry account has a range in {path}. "
-                            "Remove the range with usermod or use a system account with no range"
-                        )
+            source = path.open("rb")
         except FileNotFoundError:
-            continue
-        except OSError:
-            raise AccountError(f"cannot read {path}. Give the gate read access") from None
+            return
+        with source:
+            yield from source
+    except OSError:
+        raise AccountError(f"cannot read {path}. Give the gate read access") from None
+
+
+def _check_subids(name: str, uid: int) -> None:
+    config = ETC / "nsswitch.conf"
+    for line in _subid_lines(config):
+        key, sep, value = line.partition(b"#")[0].partition(b":")
+        if sep and key.strip() == b"subid" and value.split() != [b"files"]:
+            raise AccountError(
+                f"cannot check the subordinate IDs in {config}. Set the subid source to files"
+            )
+    account = os.fsencode(name)
+    number = str(uid).encode("ascii")
+    for path in (ETC / "subuid", ETC / "subgid"):
+        for rule in _subid_lines(path):
+            owner, sep, _ = rule.partition(b":")
+            if sep and (owner == account or owner.lstrip(b"0") == number):
+                raise AccountError(
+                    f"the entry account has a range in {path}. "
+                    "Remove the range with usermod or use a system account with no range"
+                )
 
 
 def _prove_stop(
@@ -375,8 +390,13 @@ _JOB_ERRORS = {
 }
 _RIGHTS_ERRORS = {
     "sudo-rights": "the entry account can use sudo. Remove its sudo rights",
-    "sudo-unknown": "cannot check the sudo rights of the entry account. Check sudo access",
+    "sudo-unknown": (
+        "cannot check the sudo rights of the entry account. With sudo from sudo.ws, ask the "
+        "administrator to add Defaults:{account} listpw=never to sudoers. "
+        "This lets sudo list the rights without a password"
+    ),
     "docker-rights": "the entry account can write the Docker socket. Remove its access",
+    "docker-unknown": "cannot check access to the Docker socket. Check the socket path",
 }
 
 
@@ -578,7 +598,7 @@ class AccountRunner:
 
     def _check_jobs(self) -> None:
         reason = self._probe("jobs", self.account).strip().decode("ascii", errors="replace")
-        if reason:
+        if reason != "clear":
             raise AccountError(_JOB_ERRORS.get(reason, "the entry job check gave no clear answer"))
 
     def check_idle(self) -> None:
@@ -600,10 +620,9 @@ class AccountRunner:
         try:
             self._check_jobs()
             rights = self._probe("rights", self.account).strip().decode("ascii", errors="replace")
-            if rights:
-                raise AccountError(
-                    _RIGHTS_ERRORS.get(rights, "the entry rights check gave no clear answer")
-                )
+            if rights != "clear":
+                message = _RIGHTS_ERRORS.get(rights, "the entry rights check gave no clear answer")
+                raise AccountError(message.format(account=self.account))
             if self._scratch is None:
                 old = self._read_scratch_record()
                 if old is not None:

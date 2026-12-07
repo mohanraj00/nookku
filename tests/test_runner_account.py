@@ -1,5 +1,6 @@
 """Check the second-account runner without using sudo."""
 
+import errno
 import io
 import json
 import os
@@ -291,6 +292,7 @@ def test_idle_refuses_a_process_before_any_sudo(
         ("cron", 1, "Permission denied", "unknown"),
         ("at", 0, "1 Sat Dec 12 00:00:00 2026 a shop", "jobs"),
         ("at", 0, "", "clear"),
+        ("at", 0, "\n", "jobs"),
         ("at", 1, "You do not have permission to use atq.", "clear"),
         ("at", 1, "Permission denied", "unknown"),
     ],
@@ -323,8 +325,15 @@ def test_linger_output(code: int, out: str, want: str) -> None:
         ("jobs", b"at-unknown", "cannot check at"),
         ("jobs", b"linger-unknown", "cannot check linger"),
         ("rights", b"sudo-rights", "can use sudo"),
-        ("rights", b"sudo-unknown", r"cannot check.*sudo"),
+        (
+            "rights",
+            b"sudo-unknown",
+            r"cannot check the sudo rights.*sudo\.ws.*Defaults:shop listpw=never",
+        ),
         ("rights", b"docker-rights", "can write the Docker socket"),
+        ("rights", b"docker-unknown", "cannot check access to the Docker socket"),
+        ("jobs", b"", "job check gave no clear answer"),
+        ("rights", b"", "rights check gave no clear answer"),
     ],
 )
 def test_idle_refuses_jobs_or_unclear_results(
@@ -338,7 +347,9 @@ def test_idle_refuses_jobs_or_unclear_results(
     _preflight(tmp_path, monkeypatch)
     monkeypatch.setattr(runner, "_scan", lambda *_: [])
     monkeypatch.setattr(runner, "_kill", lambda _: 0)
-    monkeypatch.setattr(runner, "_probe", lambda action, *_: reason if operation == action else b"")
+    monkeypatch.setattr(
+        runner, "_probe", lambda action, *_: reason if operation == action else b"clear\n"
+    )
     with runner, pytest.raises(account.AccountError, match=match):
         runner.check_idle()
     assert not runner._stopped
@@ -370,7 +381,7 @@ def test_the_probe_checks_the_target_of_a_link(
     link.symlink_to(target)
     monkeypatch.setattr(os, "getuid", lambda: os.geteuid() + 1)
     monkeypatch.setattr(
-        os, "access", lambda path, mode: path == target.resolve() and mode == os.W_OK
+        probe, "_access", lambda path, mode: path == target.resolve() and mode == os.W_OK
     )
     assert probe._path_error("write", link) == ("write", str(target.resolve()))
 
@@ -606,6 +617,8 @@ def test_start_checks_runtime_paths(
     def reply(action: str, *params: str) -> bytes:
         if action == "stdlib":
             return json.dumps(str(helper)).encode()
+        if action in ("jobs", "rights"):
+            return b"clear\n"
         if action != "paths":
             return b""
         checks = json.loads(params[0])
@@ -673,7 +686,7 @@ def test_start_refuses_an_unclear_file_mapping(
     (tmp_path / "self/maps").write_text(f"1000-2000 r-xp 00000000 08:01 42 {name}\n")
     monkeypatch.setattr(account, "SCRATCH", tmp_path)
     monkeypatch.setattr(
-        runner, "_probe", lambda action, *_: b'"/toy/stdlib"' if action == "stdlib" else b""
+        runner, "_probe", lambda action, *_: b'"/toy/stdlib"' if action == "stdlib" else b"clear\n"
     )
     monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: pytest.fail("entry started"))
     with runner:
@@ -693,20 +706,85 @@ def test_path_probe_reports_its_own_stdlib(capsys: pytest.CaptureFixture[str]) -
         (0, "", "sudo-rights"),
         (1, "Sorry, user shop may not run sudo on toy.", ""),
         (1, "sudo: Sorry, user shop may not run sudo on toy.", ""),
+        (1, "Sorry, user shop is not allowed to run sudo on toy.", ""),
         (1, "shop is not in the sudoers file.", ""),
-        (1, "sudo: a password is required", ""),
-        (1, "sudo: interactive authentication is required", ""),
-        (1, "interactive authentication is required", ""),
+        (1, "shop is not in the sudoers file.\n", ""),
+        (1, "shop is not in the sudoers file.\n\n", "sudo-unknown"),
+        (1, "sudo: a password is required", "sudo-unknown"),
+        (1, "a password is required", "sudo-unknown"),
+        (1, "sudo: interactive authentication is required", "sudo-unknown"),
+        (1, "interactive authentication is required", "sudo-unknown"),
         (2, "sudo: interactive authentication is required", "sudo-unknown"),
+        (2, "Sorry, user shop may not run sudo on toy.", "sudo-unknown"),
+        (1, "Sorry, user shop may not run sudo on toy. Warning.", "sudo-unknown"),
         (1, "sudo: Sorry, user other may not run sudo on toy.", "sudo-unknown"),
+        (1, "sudo: se requiere una contraseña", "sudo-unknown"),
         (1, "sudo: a policy error", "sudo-unknown"),
         (1, "sudo: sudo: a password is required", "sudo-unknown"),
     ],
 )
 def test_sudo_output(monkeypatch: pytest.MonkeyPatch, code: int, output: str, want: str) -> None:
     monkeypatch.setattr(probe, "_tool", lambda *_: (code, output))
-    monkeypatch.setattr(os, "access", lambda *_: False)
+    monkeypatch.setattr(probe, "_access", lambda *_: False)
     assert probe._rights("shop") == want
+
+
+@pytest.mark.parametrize(
+    "error",
+    [subprocess.TimeoutExpired([probe.SUDO, "-n", "-l"], 2), OSError(errno.EIO, "I/O error")],
+)
+def test_sudo_tool_failure_is_unknown(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    assert probe._rights("shop") == "sudo-unknown"
+
+
+@pytest.mark.parametrize(
+    ("access_errno", "want"),
+    [(0, "docker-rights"), (errno.ENOENT, ""), (errno.EACCES, ""), (errno.EIO, "docker-unknown")],
+)
+def test_docker_socket_access(
+    monkeypatch: pytest.MonkeyPatch, access_errno: int, want: str
+) -> None:
+    monkeypatch.setattr(probe, "_tool", lambda *_: (1, "shop is not in the sudoers file."))
+    monkeypatch.setattr(probe, "_access_errno", lambda *_: access_errno)
+    assert probe._rights("shop") == want
+
+
+@pytest.mark.parametrize("mode", ["write", "private", "tree"])
+@pytest.mark.parametrize("access_errno", [errno.EACCES, errno.EIO])
+def test_path_probe_checks_the_access_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, access_errno: int
+) -> None:
+    monkeypatch.setattr(os, "getuid", lambda: -1)
+    monkeypatch.setattr(probe, "_access_errno", lambda *_: access_errno)
+    if access_errno == errno.EACCES:
+        assert probe._path_error(mode, tmp_path.resolve()) is None
+    else:
+        with pytest.raises(OSError) as failure:
+            probe._path_error(mode, tmp_path.resolve())
+        assert failure.value.errno == errno.EIO
+
+
+def test_access_reads_the_os_error(tmp_path: Path) -> None:
+    path = tmp_path / "stock"
+    assert probe._access(tmp_path, os.R_OK)
+    assert not probe._access(path, os.R_OK)
+    path.symlink_to(path.name)
+    with pytest.raises(OSError) as failure:
+        probe._access(path, os.R_OK)
+    assert failure.value.errno == errno.ELOOP
+
+
+@pytest.mark.parametrize("action", ["jobs", "rights"])
+def test_probe_reports_a_clear_answer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], action: str
+) -> None:
+    monkeypatch.setattr(probe, f"_{action}", lambda _: "")
+    probe._main([action, "shop"])
+    assert capsys.readouterr().out == "clear\n"
 
 
 @pytest.mark.parametrize("failure", [FileNotFoundError, ProcessLookupError, PermissionError])
@@ -800,7 +878,7 @@ def test_scratch_recovers_only_the_recorded_folder_after_a_stop(
             assert stat.S_IMODE(record.stat().st_mode) == 0o600
             assert not path.exists()
             path.mkdir()
-        return b""
+        return b"clear\n" if action in ("jobs", "rights") else b""
 
     monkeypatch.setattr(runner, "_probe", reply)
     with runner:
@@ -849,7 +927,7 @@ def test_discard_clears_the_record_only_after_remove(
             assert record.read_bytes() == os.fsencode(params[0])
             if fail:
                 raise account.AccountError("remove failed")
-        return b""
+        return b"clear\n" if action in ("jobs", "rights") else b""
 
     monkeypatch.setattr(runner, "_probe", reply)
     with runner:
@@ -886,7 +964,7 @@ def test_scratch_syncs_the_record_before_it_makes_the_folder(
         if action == "scratch":
             assert not sync_fails
             assert synced == ["file", "dir"]
-        return b""
+        return b"clear\n" if action in ("jobs", "rights") else b""
 
     with runner:
         monkeypatch.setattr(os, "fsync", fsync)
@@ -1036,7 +1114,7 @@ def test_idle_refuses_subordinate_id_ranges(
     elif kind != "missing":
         who = {"name": "shop", "uid": "784", "other": "other"}[kind]
         rule.write_text(f"{who}:100000:65536\n")
-    monkeypatch.setattr(runner, "_probe", lambda *_: b"")
+    monkeypatch.setattr(runner, "_probe", lambda *_: b"clear\n")
     with runner:
         if kind in ("name", "uid", "unreadable"):
             with pytest.raises(account.AccountError, match=file) as failure:
@@ -1048,6 +1126,60 @@ def test_idle_refuses_subordinate_id_ranges(
         else:
             runner.check_idle()
             assert runner._stopped
+
+
+@pytest.mark.parametrize(
+    ("config", "refuses"),
+    [
+        (None, False),
+        ("passwd: files\n# subid: plugin\n", False),
+        ("  subid: files # local ranges\n", False),
+        ("subid: plugin\n", True),
+        ("subid: files plugin\n", True),
+        ("subid: files\nsubid: plugin\n", True),
+        ("subid: # no source\n", True),
+    ],
+)
+def test_subordinate_id_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str | None, refuses: bool
+) -> None:
+    monkeypatch.setattr(account, "ETC", tmp_path)
+    if config is not None:
+        (tmp_path / "nsswitch.conf").write_text(config)
+    if refuses:
+        with pytest.raises(account.AccountError, match=r"nsswitch\.conf.*subid"):
+            account._check_subids("shop", 784)
+    else:
+        account._check_subids("shop", 784)
+
+
+def test_idle_refuses_unreadable_nsswitch_before_sudo(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    (tmp_path / "etc" / "nsswitch.conf").mkdir(parents=True)
+    monkeypatch.setattr(runner, "_spawn", lambda *_: pytest.fail("started sudo"))
+    with runner, pytest.raises(account.AccountError, match=r"cannot read .*nsswitch\.conf"):
+        runner.check_idle()
+
+
+@pytest.mark.parametrize("file", ["nsswitch.conf", "subuid", "subgid"])
+def test_subordinate_id_files_refuse_a_read_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, file: str
+) -> None:
+    class FailedRead(io.BytesIO):
+        def __iter__(self) -> Iterator[bytes]:
+            raise FileNotFoundError
+
+    real_open = Path.open
+
+    def opened(path: Path, *args, **kwargs):
+        return FailedRead() if path.name == file else real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(account, "ETC", tmp_path)
+    monkeypatch.setattr(Path, "open", opened)
+    with pytest.raises(account.AccountError, match=rf"cannot read .*{file}"):
+        account._check_subids("shop", 784)
 
 
 def test_path_probe_has_its_own_time_limit(
@@ -1120,7 +1252,7 @@ def test_collect_has_one_deadline(
         monkeypatch.setattr(account.time, "monotonic", clock.read)
         monkeypatch.setattr(account.selectors.DefaultSelector, "select", select)
         monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: child)
-        monkeypatch.setattr(runner, "_probe", lambda *_: b"")
+        monkeypatch.setattr(runner, "_probe", lambda *_: b"clear\n")
         monkeypatch.setattr(runner, "check_paths", lambda **_: None)
         monkeypatch.setattr(runner, "discard", lambda _: None)
         monkeypatch.setattr(runner, "stop_all", lambda: None)
@@ -1153,6 +1285,8 @@ def test_collect_keeps_good_copies_when_only_cleanup_fails(
     def reply(action: str, *_params: str) -> bytes:
         if action == "remove" and cleanup_fails:
             raise account.AccountError("remove failed")
+        if action in ("jobs", "rights"):
+            return b"clear\n"
         return b"null" if action == "paths" else b""
 
     monkeypatch.setattr(runner, "_probe", reply)
