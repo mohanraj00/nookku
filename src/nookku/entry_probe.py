@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 SUDO = "/usr/bin/sudo"
+SYSTEMD_STATE = Path("/var/lib/systemd")
 TOOL_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
 FILE_BYTES = 64 * 1024**2
 TOTAL_BYTES = 512 * 1024**2
@@ -89,6 +90,26 @@ def linger_state(uid: int, code: int, output: str) -> str:
     return "clear" if code == 1 and output == absent else "unknown"
 
 
+def _linger_file_state(account: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", account):
+        return "unknown"
+    try:
+        if not stat.S_ISDIR(SYSTEMD_STATE.lstat().st_mode):
+            return "unknown"
+    except OSError:
+        return "unknown"
+    folder = SYSTEMD_STATE / "linger"
+    try:
+        if not stat.S_ISDIR(folder.lstat().st_mode):
+            return "unknown"
+        (folder / account).lstat()
+    except FileNotFoundError:
+        return "clear"
+    except OSError:
+        return "unknown"
+    return "jobs"
+
+
 def _jobs(account: str) -> str:
     for kind, argv in (("cron", ("/usr/bin/crontab", "-l")), ("at", ("/usr/bin/atq",))):
         try:
@@ -103,6 +124,10 @@ def _jobs(account: str) -> str:
         )
     except (OSError, subprocess.TimeoutExpired):
         state = "unknown"
+    # Logind can forget the user. Check the linger file after loginctl.
+    file_state = _linger_file_state(account)
+    if file_state != "clear":
+        state = file_state
     return "" if state == "clear" else f"linger-{state}"
 
 

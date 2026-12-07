@@ -316,6 +316,87 @@ def test_linger_output(code: int, out: str, want: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("case", "name", "want"),
+    [
+        ("file", "shop", "linger-jobs"),
+        ("file-during-loginctl", "shop", "linger-jobs"),
+        ("account-directory", "shop", "linger-jobs"),
+        ("account-link", "shop", "linger-jobs"),
+        ("no-file", "Shop_1.test-user", "clear"),
+        ("no-file-loginctl-no", "shop", "clear"),
+        ("no-file-loginctl-yes", "shop", "linger-jobs"),
+        ("no-file-loginctl-error", "shop", "linger-unknown"),
+        ("no-linger-folder", "shop", "clear"),
+        ("no-systemd-folder", "shop", "linger-unknown"),
+        ("systemd-file", "shop", "linger-unknown"),
+        ("linger-file", "shop", "linger-unknown"),
+        ("linger-link", "shop", "linger-unknown"),
+        ("denied", "shop", "linger-unknown"),
+        ("no-file", "shop@local", "linger-unknown"),
+        ("no-file", "shop$", "linger-unknown"),
+    ],
+)
+def test_jobs_checks_the_linger_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    name: str,
+    want: str,
+) -> None:
+    systemd = tmp_path / "systemd"
+    linger = systemd / "linger"
+    marker = linger / name
+    if case == "systemd-file":
+        systemd.touch()
+    elif case != "no-systemd-folder":
+        systemd.mkdir()
+        if case == "linger-file":
+            linger.touch()
+        elif case == "linger-link":
+            target = tmp_path / "other"
+            target.mkdir()
+            linger.symlink_to(target)
+        elif case != "no-linger-folder":
+            linger.mkdir()
+    if case == "file":
+        marker.touch()
+    elif case == "account-directory":
+        marker.mkdir()
+    elif case == "account-link":
+        marker.symlink_to(tmp_path / "missing")
+    elif case == "denied":
+        lstat = Path.lstat
+
+        def deny_marker(path: Path) -> os.stat_result:
+            if path == marker:
+                raise PermissionError(errno.EACCES, "Permission denied", path)
+            return lstat(path)
+
+        monkeypatch.setattr(Path, "lstat", deny_marker)
+
+    def tool(*args: str) -> tuple[int, str]:
+        if args in (("/usr/bin/crontab", "-l"), ("/usr/bin/atq",)):
+            return 0, ""
+        assert args == ("/usr/bin/loginctl", "show-user", "-p", "Linger", "784")
+        if case == "file-during-loginctl":
+            marker.touch()
+        if case == "no-file-loginctl-no":
+            return 0, "Linger=no\n"
+        if case == "no-file-loginctl-yes":
+            return 0, "Linger=yes\n"
+        if case == "no-file-loginctl-error":
+            return 1, "Failed to connect to bus\n"
+        return 1, "Failed to get user: User ID 784 is not logged in or lingering\n"
+
+    monkeypatch.setattr(probe, "SYSTEMD_STATE", systemd)
+    monkeypatch.setattr(probe, "_tool", tool)
+    monkeypatch.setattr(os, "getuid", lambda: 784)
+    probe._main(["jobs", name])
+    assert capsys.readouterr().out == f"{want}\n"
+
+
+@pytest.mark.parametrize(
     ("operation", "reason", "match"),
     [
         ("jobs", b"cron-jobs", "has a cron job"),
