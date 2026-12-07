@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import inspect
+import io
 import json
 import os
+import re
 import secrets
 import selectors
 import shutil
@@ -19,9 +21,12 @@ from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import TracebackType
-from typing import IO
+from typing import IO, TYPE_CHECKING
 
 from nookku import entry_probe as probe
+
+if TYPE_CHECKING:
+    from _typeshed import WriteableBuffer
 
 if os.name == "posix":
     import fcntl
@@ -29,11 +34,15 @@ if os.name == "posix":
 
 PYTHON = "/usr/bin/python3"
 PROC = Path("/proc")
+ETC = Path("/etc")
 SCRATCH = Path("/tmp")
 STOP_LIMIT = 10.0
 POLL = 0.02
 KILL_WAIT = 1.0
 HELPER_WAIT = 10.0
+PATH_WAIT = 60.0
+COLLECT_LIMIT = HELPER_WAIT
+SCRATCH_NAME = re.compile(r"nookku-entry-[0-9a-f]{32}")
 PROBE = inspect.getsource(probe)
 KILL = """\
 import ctypes
@@ -46,6 +55,7 @@ os.kill(-1, signal.SIGKILL)
 BOOT = """\
 import json
 import os
+import signal
 import struct
 import sys
 
@@ -63,6 +73,8 @@ try:
     what = json.loads(read(length))
     os.umask(0o027)
     os.chdir(what["cwd"])
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
     os.execvpe(what["argv"][0], what["argv"], what["env"])
 except (OSError, ValueError, TypeError):
     sys.exit(1)
@@ -124,14 +136,14 @@ def _process_has_uid(
                 break
             if not task.name.isdecimal() or task.name == folder.name:
                 continue
+            seen += 1
             try:
                 task_uids, task_state, _ = _process_status(task / "status")
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
                 continue
-            seen += 1
             if task_state != "Z" and (uid in uids or uid in task_uids):
                 return True
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         pass  # Linux can remove the task list when the first thread ends.
     return uid in uids and seen < threads
 
@@ -154,7 +166,7 @@ def scan_processes(proc: Path, uid: int, wait: float = float("inf")) -> list[int
                 status = first if folder.name == "1" else _process_status(folder / "status")
                 if _process_has_uid(folder, uid, status, deadline):
                     found.append(int(folder.name))
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
                 # The process exited while the gate read /proc.
                 continue
     except (OSError, ValueError, KeyError, IndexError):
@@ -169,6 +181,46 @@ def _check_ptrace(proc: Path) -> None:
         scope = ""
     if scope not in ("1", "2", "3"):
         raise AccountError("cannot use the entry account. Set a readable, nonzero ptrace_scope")
+
+
+def _mapped_files() -> list[Path]:
+    files: dict[Path, None] = {}
+    try:
+        for line in os.fsdecode((PROC / "self/maps").read_bytes()).split("\n"):
+            if not line:
+                continue
+            _, _, _, device, inode, *names = line.split(None, 5)
+            if (
+                device == "00:00"
+                and inode == "0"
+                and (not names or (names[0].startswith("[") and names[0].endswith("]")))
+            ):
+                continue
+            (name,) = names
+            if not name.startswith("/") or name.endswith(" (deleted)") or "\\012" in name:
+                raise ValueError
+            path = Path(name)
+            if path not in files and stat.S_ISREG(path.stat().st_mode):
+                files[path] = None
+    except (OSError, ValueError):
+        raise AccountError(
+            "cannot check the files in /proc/self/maps. Check the gate runtime"
+        ) from None
+    return list(files)
+
+
+def _check_subids(name: str, uid: int) -> None:
+    for path in (ETC / "subuid", ETC / "subgid"):
+        try:
+            with path.open(encoding="utf-8", errors="surrogateescape") as rules:
+                for rule in rules:
+                    owner, sep, _ = rule.partition(":")
+                    if sep and (owner == name or owner.lstrip("0") == str(uid)):
+                        raise AccountError(f"the entry account has a range in {path}. Remove it")
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise AccountError(f"cannot read {path}. Give the gate read access") from None
 
 
 def _prove_stop(
@@ -239,6 +291,32 @@ def _read_header(source: IO[bytes]) -> dict[str, object]:
     return data
 
 
+class _CollectPipe(io.FileIO):
+    def __init__(self, fd: int, selector: selectors.BaseSelector, deadline: float) -> None:
+        super().__init__(fd, "rb", closefd=False)
+        self.selector = selector
+        self.deadline = deadline
+
+    def readinto(self, buffer: WriteableBuffer, /) -> int:
+        while True:
+            left = self.deadline - time.monotonic()
+            if left <= 0 or not self.selector.select(left):
+                raise AccountError("the entry file copy timed out. Check the scratch files")
+            count = super().readinto(buffer)
+            if count is not None:
+                return count
+
+
+def _make_copy_folders(folder: Path, name: str) -> None:
+    for part in reversed(Path(name).parents):
+        path = folder / part
+        try:
+            path.mkdir(mode=0o700)
+        except FileExistsError:
+            continue
+        path.chmod(0o700)
+
+
 def _read_files(source: IO[bytes], folder: Path) -> list[str]:
     """Check the stream and write new files in an empty trusted folder."""
     names: dict[str, None] = {}
@@ -264,7 +342,7 @@ def _read_files(source: IO[bytes], folder: Path) -> list[str]:
             names[name] = None
             total += size
             target = folder / name
-            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            _make_copy_folders(folder, name)
             fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, "wb") as out:
                 os.fchmod(out.fileno(), 0o600)
@@ -325,6 +403,8 @@ class AccountRunner:
         self.account = user.pw_name
         self.uid = user.pw_uid
         self._lock: int | None = None
+        self._lock_dir: int = -1
+        self._record: Path
         self._stopped = False
         self._scratch: Path | None = None
         self._used_scratch = False
@@ -334,37 +414,38 @@ class AccountRunner:
         if self._lock is not None:
             raise AccountError("this runner already holds the entry account lock")
         fd = None
+        parent = None
         try:
             home = Path(pwd.getpwuid(os.getuid()).pw_dir)
             folder = home / ".nookku"
             folder.mkdir(mode=0o700, exist_ok=True)
             parent = os.open(folder, probe.DIR_FLAGS)
-            try:
-                info = os.fstat(parent)
-                if info.st_uid != os.getuid() or info.st_mode & 0o022:
-                    raise PermissionError
-                name = f"entry-{self.uid}.lock"
-                fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=parent)
-                info = os.fstat(fd)
-                if (
-                    not stat.S_ISREG(info.st_mode)
-                    or info.st_uid != os.getuid()
-                    or info.st_nlink != 1
-                ):
-                    raise PermissionError
-            finally:
-                os.close(parent)
+            info = os.fstat(parent)
+            if info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise PermissionError
+            name = f"entry-{self.uid}.lock"
+            fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+            if not self._gate_file(os.fstat(fd)):
+                raise PermissionError
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except (KeyError, OSError) as error:
             if fd is not None:
                 os.close(fd)
+            if parent is not None:
+                os.close(parent)
             if isinstance(error, BlockingIOError):
                 raise AccountError("another run holds the entry account lock") from None
             raise AccountError(
                 "cannot lock the entry account. Check the gate home folder"
             ) from None
         self._lock = fd
+        self._lock_dir = parent
+        self._record = folder / f"entry-{self.uid}.scratch"
         return self
+
+    @staticmethod
+    def _gate_file(info: os.stat_result) -> bool:
+        return stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
 
     def __exit__(
         self,
@@ -373,9 +454,30 @@ class AccountRunner:
         trace: TracebackType | None,
     ) -> None:
         assert self._lock is not None
-        self._stopped = False
-        os.close(self._lock)
-        self._lock = None
+        try:
+            if not self._stopped and (self._used_scratch or self._pending):
+                try:
+                    self.stop_all()
+                except (AccountError, OSError) as cause:
+                    failure = cause if isinstance(cause, NotStopped) else NotStopped([])
+                    if error is None:
+                        if failure is cause:
+                            raise
+                        raise failure from cause
+                    note = str(failure) if failure is cause else f"{failure}. {cause}"
+                    add_note = getattr(error, "add_note", None)
+                    if add_note is not None:
+                        add_note(note)
+                    else:
+                        error.__dict__.setdefault("__notes__", []).append(note)
+        finally:
+            self._stopped = False
+            self._used_scratch = False
+            self._scratch = None
+            os.close(self._lock_dir)
+            os.close(self._lock)
+            self._lock = None
+            self._lock_dir = -1
 
     def _require_lock(self) -> None:
         if self._lock is None:
@@ -437,11 +539,33 @@ class AccountRunner:
         self._stopped = True
         self._pending = [proc for proc in self._pending if proc.poll() is None]
 
+    def stop(self, proc: subprocess.Popen[bytes], grace: float) -> None:
+        """Close stdin, give the entry time to exit, then prove the stop."""
+        self._require_lock()
+        try:
+            if proc.stdin is not None and not proc.stdin.closed:
+                os.set_blocking(proc.stdin.fileno(), False)
+                with suppress(BrokenPipeError, BlockingIOError):
+                    proc.stdin.close()
+            with suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=max(0, grace))
+        finally:
+            try:
+                self.stop_all()
+            finally:
+                try:
+                    proc.wait(timeout=HELPER_WAIT)
+                except subprocess.TimeoutExpired:
+                    if self._stopped:
+                        raise AccountError(
+                            "cannot reap the entry after the stop. Check sudo"
+                        ) from None
+
     def _probe(self, *args: str) -> bytes:
         self._require_stop()
         proc = self._spawn(PROBE, *args, stdout=subprocess.PIPE)
         try:
-            out, _ = proc.communicate(timeout=HELPER_WAIT)
+            out, _ = proc.communicate(timeout=PATH_WAIT if args[0] == "paths" else HELPER_WAIT)
         except subprocess.TimeoutExpired:
             self._abandon(proc)
             raise AccountError("the entry probe timed out. Check the entry account") from None
@@ -465,6 +589,7 @@ class AccountRunner:
             nnp = None
         if nnp != ["0"] or not os.access(probe.SUDO, os.X_OK):
             raise AccountError("the entry account needs sudo. Use a Linux host that permits sudo")
+        _check_subids(self.account, self.uid)
         pids = self._scan()
         if pids:
             raise AccountError(f"the entry account has live process IDs {pids}. Stop them first")
@@ -476,6 +601,10 @@ class AccountRunner:
                 raise AccountError(
                     _RIGHTS_ERRORS.get(rights, "the entry rights check gave no clear answer")
                 )
+            if self._scratch is None:
+                old = self._read_scratch_record()
+                if old is not None:
+                    self._remove_recorded_scratch(old)
         except AccountError:
             self._stopped = False
             raise
@@ -489,7 +618,7 @@ class AccountRunner:
         trees: Sequence[Path] = (),
     ) -> None:
         """Use the entry account to check the paths that the caller supplies."""
-        checks = [
+        checks = dict.fromkeys(
             (mode, str(path.absolute()))
             for mode, paths in (
                 ("read", readable),
@@ -498,8 +627,8 @@ class AccountRunner:
                 ("tree", trees),
             )
             for path in paths
-        ]
-        out = self._probe("paths", json.dumps(checks))
+        )
+        out = self._probe("paths", json.dumps(list(checks)))
         try:
             error = json.loads(out)
         except (ValueError, RecursionError):
@@ -515,6 +644,70 @@ class AccountRunner:
                 raise AccountError(f"the entry account can {right} {path!r}. Remove that access")
         raise AccountError("the entry path probe gave no clear answer")
 
+    def _scratch_error(self) -> AccountError:
+        return AccountError(
+            f"cannot clear scratch record {str(self._record)!r}. Check it as the gate account"
+        )
+
+    def _read_scratch_record(self) -> Path | None:
+        self._require_stop()
+        try:
+            try:
+                info = os.stat(self._record.name, dir_fd=self._lock_dir, follow_symlinks=False)
+            except FileNotFoundError:
+                return None
+            if not self._gate_file(info) or stat.S_IMODE(info.st_mode) != 0o600:
+                raise ValueError
+            fd = os.open(self._record.name, probe.READ_FLAGS, dir_fd=self._lock_dir)
+            with os.fdopen(fd, "rb") as record:
+                opened = os.fstat(record.fileno())
+                if not os.path.samestat(info, opened) or not self._gate_file(opened):
+                    raise ValueError
+                limit = len(os.fsencode(SCRATCH / "nookku-entry-")) + 32
+                raw = os.fsdecode(record.read(limit + 1))
+            folder = Path(raw)
+            if (
+                str(folder) != raw
+                or folder.parent != SCRATCH
+                or not SCRATCH_NAME.fullmatch(folder.name)
+            ):
+                raise ValueError
+        except (OSError, ValueError):
+            raise self._scratch_error() from None
+        return folder
+
+    def _write_scratch_record(self, folder: Path) -> None:
+        self._require_stop()
+        temp = f".{self._record.name}.{secrets.token_hex(16)}"
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            fd = os.open(temp, flags, 0o600, dir_fd=self._lock_dir)
+            try:
+                with os.fdopen(fd, "wb") as record:
+                    os.fchmod(record.fileno(), 0o600)
+                    record.write(os.fsencode(folder))
+                    record.flush()
+                    os.fsync(record.fileno())
+                os.replace(
+                    temp, self._record.name, src_dir_fd=self._lock_dir, dst_dir_fd=self._lock_dir
+                )
+            finally:
+                with suppress(FileNotFoundError):
+                    os.unlink(temp, dir_fd=self._lock_dir)
+            os.fsync(self._lock_dir)
+        except OSError:
+            raise AccountError(
+                f"cannot write scratch record {str(self._record)!r}. Check the gate home folder"
+            ) from None
+
+    def _remove_recorded_scratch(self, folder: Path) -> None:
+        try:
+            self._probe("remove", str(folder))
+            os.unlink(self._record.name, dir_fd=self._lock_dir)
+            os.fsync(self._lock_dir)
+        except (OSError, AccountError):
+            raise self._scratch_error() from None
+
     def scratch(self) -> Path:
         """Check the account and make a private, empty scratch folder."""
         self._require_lock()
@@ -522,6 +715,7 @@ class AccountRunner:
             raise AccountError("finish the current entry scratch folder before the next test")
         self.check_idle()
         folder = SCRATCH / f"nookku-entry-{secrets.token_hex(16)}"
+        self._write_scratch_record(folder)
         self._probe("scratch", str(folder))
         self._scratch = folder
         self._used_scratch = False
@@ -531,6 +725,8 @@ class AccountRunner:
         self._require_stop()
         if self._scratch is None or scratch != self._scratch:
             raise AccountError("use the scratch folder of this runner")
+        if self._read_scratch_record() != scratch:
+            raise self._scratch_error()
 
     def start(
         self,
@@ -550,19 +746,34 @@ class AccountRunner:
         full_env = {**env, "HOME": where, "TMPDIR": where, "NOOKKU_TEST_DIR": where}
         packet = _packet(argv, cwd, full_env)
         helper_python = Path(PYTHON)
+        mapped = _mapped_files()
+        try:
+            stdlib = json.loads(self._probe("stdlib"))
+            if not isinstance(stdlib, str) or not Path(stdlib).is_absolute() or "\0" in stdlib:
+                raise ValueError
+        except (ValueError, RecursionError):
+            raise AccountError("the entry Python gave no clear stdlib path") from None
+        runtime = sysconfig.get_paths()
         self.check_paths(
             readable=(cwd, helper_python),
-            protected=(helper_python, Path(sys.executable)),
-            trees=(cwd, Path(__file__).parent, Path(sysconfig.get_path("stdlib"))),
+            protected=(helper_python, Path(sys.executable), *mapped),
+            trees=(
+                cwd,
+                Path(__file__).parent,
+                Path(runtime["stdlib"]),
+                Path(runtime["purelib"]),
+                Path(runtime["platlib"]),
+                Path(stdlib),
+            ),
         )
         self._stopped = False
-        self._used_scratch = True
         proc = self._spawn(
             BOOT,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=stderr,
         )
+        self._used_scratch = True
         assert proc.stdin is not None
         try:
             _write_packet(proc.stdin, packet)
@@ -576,7 +787,7 @@ class AccountRunner:
     def discard(self, scratch: Path) -> None:
         """Remove the scratch folder after a proven stop."""
         self._require_scratch(scratch)
-        self._probe("remove", str(scratch))
+        self._remove_recorded_scratch(scratch)
         self._scratch = None
 
     def collect(self, scratch: Path, to: Path) -> list[str]:
@@ -588,13 +799,28 @@ class AccountRunner:
         try:
             with TemporaryDirectory(dir=to) as tmp:
                 stage = Path(tmp)
+                deadline = time.monotonic() + COLLECT_LIMIT
                 proc = self._spawn(PROBE, "collect", str(scratch), stdout=subprocess.PIPE)
                 assert proc.stdout is not None
                 try:
-                    with proc.stdout:
-                        names = _read_files(proc.stdout, stage)
-                    if proc.wait(HELPER_WAIT):
+                    with proc.stdout, selectors.DefaultSelector() as selector:
+                        fd = proc.stdout.fileno()
+                        os.set_blocking(fd, False)
+                        selector.register(fd, selectors.EVENT_READ)
+                        with io.BufferedReader(_CollectPipe(fd, selector, deadline)) as source:
+                            names = _read_files(source, stage)
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise subprocess.TimeoutExpired("entry file copy", COLLECT_LIMIT)
+                    status = proc.wait(left)
+                    if time.monotonic() >= deadline:
+                        raise subprocess.TimeoutExpired("entry file copy", COLLECT_LIMIT)
+                    if status:
                         raise AccountError("the entry file copy failed. Check the scratch files")
+                except subprocess.TimeoutExpired:
+                    raise AccountError(
+                        "the entry file copy timed out. Check the scratch files"
+                    ) from None
                 finally:
                     if proc.poll() is None:
                         self._abandon(proc)
@@ -605,12 +831,15 @@ class AccountRunner:
                     target = to / path.name
                     path.rename(target)
                     moved.append(target)
-                self.discard(scratch)
-        except (OSError, subprocess.TimeoutExpired, AccountError) as error:
+        except (OSError, AccountError) as error:
             for path in moved:
                 # The gate made these folders and the entry account cannot change them.
                 shutil.rmtree(path)
             if isinstance(error, AccountError):
                 raise
             raise AccountError("cannot finish the entry file copy. Check the test folder") from None
+        try:
+            self.discard(scratch)
+        except AccountError as error:
+            raise AccountError(f"entry file copies were kept. {error}") from None
         return names

@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import stat
 import subprocess
 import sys
+import sysconfig
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -83,14 +83,14 @@ def _jobs(account: str) -> str:
 
 def _rights(account: str) -> str:
     code, output = _tool(SUDO, "-n", "-l")
+    if code == 0:
+        return "sudo-rights"
     denied = re.fullmatch(
         rf"(?:Sorry, user {re.escape(account)} (?:may not|is not allowed to) run sudo on [^\n]+\."
         rf"|{re.escape(account)} is not in the sudoers file\."
-        r"|sudo: a password is required)",
-        output,
+        r"|a password is required|interactive authentication is required)",
+        output.removeprefix("sudo: "),
     )
-    if code == 0:
-        return "sudo-rights"
     if code != 1 or not denied:
         return "sudo-unknown"
     return "docker-rights" if os.access("/var/run/docker.sock", os.W_OK) else ""
@@ -312,12 +312,59 @@ def send_files(scratch: Path, out: BinaryIO) -> None:
     _header(out, {"end": True})
 
 
+def _remove_folder(parent: int, name: str) -> None:
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError
+    flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_NOFOLLOW | os.O_DIRECTORY
+    fd = os.open(name, flags, dir_fd=parent)
+    try:
+        if not os.path.samestat(info, os.fstat(fd)):
+            raise ValueError
+        if info.st_mode & 0o700 != 0o700:
+            mode = stat.S_IMODE(info.st_mode) | 0o700
+            if hasattr(os, "O_PATH"):
+                # Use the kernel link to the open folder. The folder can have mode 000.
+                os.chmod(f"/proc/self/fd/{fd}", mode)
+            else:
+                os.fchmod(fd, mode)
+        folder = os.open(".", DIR_FLAGS, dir_fd=fd)
+        try:
+            for child in os.listdir(folder):
+                mode = os.stat(child, dir_fd=folder, follow_symlinks=False).st_mode
+                if stat.S_ISDIR(mode):
+                    _remove_folder(folder, child)
+                else:
+                    os.unlink(child, dir_fd=folder)
+        finally:
+            os.close(folder)
+        if not os.path.samestat(info, os.stat(name, dir_fd=parent, follow_symlinks=False)):
+            raise ValueError
+        os.rmdir(name, dir_fd=parent)
+    finally:
+        os.close(fd)
+
+
+def _remove_scratch(scratch: Path) -> None:
+    parent = os.open(scratch.parent, DIR_FLAGS)
+    try:
+        try:
+            os.stat(scratch.name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        _remove_folder(parent, scratch.name)
+    finally:
+        os.close(parent)
+
+
 def _main(args: list[str]) -> None:
     action, *params = args
     if action == "jobs":
         print(_jobs(params[0]))
     elif action == "rights":
         print(_rights(params[0]))
+    elif action == "stdlib":
+        print(json.dumps(sysconfig.get_path("stdlib")))
     elif action == "paths":
         checks = json.loads(params[0])
         for mode, text in checks:
@@ -331,8 +378,7 @@ def _main(args: list[str]) -> None:
     elif action == "collect":
         send_files(Path(params[0]), sys.stdout.buffer)
     elif action == "remove":
-        # rmtree uses file descriptors on Linux. It refuses a link at the root.
-        shutil.rmtree(params[0])
+        _remove_scratch(Path(params[0]))
     else:
         raise ValueError
 
@@ -340,6 +386,6 @@ def _main(args: list[str]) -> None:
 if __name__ == "__main__":
     try:
         _main(sys.argv[1:])
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
         # The entry can choose file names. Do not send them in an error.
         sys.exit(1)

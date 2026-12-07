@@ -4,9 +4,11 @@ import contextlib
 import json
 import os
 import select
+import signal
 import stat
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -19,15 +21,19 @@ CHECKOUT = Path(__file__).resolve().parents[1]
 TOY_ENV = {"LANG": "C.UTF-8", "SHOP_KEY": "toy-token"}
 
 
-@pytest.fixture
-def runner() -> Iterator[account.AccountRunner]:
+def _account_name() -> str:
     name = os.environ.get("NOOKKU_TEST_ENTRY_ACCOUNT")
     if not name:
         reason = "set NOOKKU_TEST_ENTRY_ACCOUNT to the dedicated Linux test account"
         if os.environ.get("NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT") == "1":
             pytest.fail(reason)
         pytest.skip(reason)
-    with account.AccountRunner(name) as runner:
+    return name
+
+
+@pytest.fixture
+def runner() -> Iterator[account.AccountRunner]:
+    with account.AccountRunner(_account_name()) as runner:
         runner.check_idle()
         try:
             yield runner
@@ -259,10 +265,21 @@ def test_linger_refuses_the_test_account(runner: account.AccountRunner) -> None:
     # Check the real refusal with the same account that can set its linger flag.
     try:
         _set_linger(runner, "enable-linger")
+        runner.stop_all()
         with pytest.raises(account.AccountError, match="has linger enabled"):
-            runner.check_idle()
+            runner._check_jobs()
     finally:
         _set_linger(runner, "disable-linger")
+        runner.stop_all()
+        deadline = time.monotonic() + account.STOP_LIMIT
+        while True:
+            try:
+                runner.check_idle()
+                break
+            except account.AccountError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(account.POLL)
 
 
 def _set_linger(runner: account.AccountRunner, action: str) -> None:
@@ -272,3 +289,86 @@ def _set_linger(runner: account.AccountRunner, action: str) -> None:
     )
     proc = runner._spawn(code, action, runner.account)
     assert proc.wait(timeout=10) == 0
+
+
+def test_a_new_gate_recovers_only_the_recorded_scratch() -> None:
+    name = _account_name()
+    crash = """
+import json, os, secrets, sys
+from nookku.runner_account import AccountRunner
+runner = AccountRunner(sys.argv[1])
+runner.__enter__()
+scratch = runner.scratch()
+other = scratch.with_name("nookku-entry-" + secrets.token_hex(16))
+runner._probe("scratch", str(other))
+print(json.dumps([str(scratch), str(other)]), flush=True)
+os._exit(0)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", crash, name], capture_output=True, check=True, timeout=60
+    )
+    scratch, other = map(Path, json.loads(result.stdout))
+    assert scratch.is_dir() and other.is_dir()
+    with account.AccountRunner(name) as runner:
+        try:
+            new = runner.scratch()
+            assert new not in (scratch, other) and new.is_dir()
+            assert not scratch.exists()
+            assert other.is_dir()
+            runner.discard(new)
+        finally:
+            runner.stop_all()
+            runner._probe("remove", str(other))
+
+
+def test_collect_removes_a_read_only_scratch_folder(
+    runner: account.AccountRunner, tmp_path: Path
+) -> None:
+    script = """
+from pathlib import Path
+stock = Path.home() / "app-state" / "stock"
+stock.parent.mkdir()
+stock.write_bytes(b"mug")
+stock.parent.chmod(0o500)
+(Path.home() / "closed").mkdir(mode=0)
+"""
+    scratch, proc = _start(runner, script)
+    try:
+        assert proc.wait(timeout=10) == 0
+        runner.stop_all()
+        assert runner.collect(scratch, tmp_path) == ["app-state/stock"]
+        assert (tmp_path / "app-state/stock").read_bytes() == b"mug"
+        assert not scratch.exists()
+    finally:
+        _end(runner, proc)
+
+
+def test_entry_gets_default_sigpipe(runner: account.AccountRunner) -> None:
+    scratch = runner.scratch()
+    proc = runner.start(["/bin/sh", "-c", "kill -PIPE $$; exit 33"], CHECKOUT, scratch, TOY_ENV)
+    try:
+        assert proc.wait(timeout=10) in (-signal.SIGPIPE, 128 + signal.SIGPIPE)
+    finally:
+        _end(runner, proc)
+
+
+@pytest.mark.parametrize("responds", [True, False])
+def test_stop_gives_the_entry_time_to_end(runner: account.AccountRunner, responds: bool) -> None:
+    script = """
+import select, sys
+print("ready", flush=True)
+sys.stdin.buffer.read()
+if sys.argv[1] == "slow":
+    select.select([], [], [], 60)
+print("closed", flush=True)
+"""
+    _, proc = _start(runner, script, "ready" if responds else "slow")
+    try:
+        assert _line(proc) == b"ready\n"
+        runner.stop(proc, grace=2)
+        assert runner._stopped and runner._scan() == []
+        assert proc.stdout is not None
+        assert proc.stdout.read() == (b"closed\n" if responds else b"")
+        assert proc.returncode is not None and (proc.returncode == 0) == responds
+    finally:
+        _end(runner, proc)

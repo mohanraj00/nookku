@@ -7,6 +7,7 @@ import signal
 import stat
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -247,6 +248,7 @@ def _preflight(
     own.parent.mkdir()
     own.write_text(f"NoNewPrivs: {nnp}\n")
     monkeypatch.setattr(account, "PROC", tmp_path)
+    monkeypatch.setattr(account, "ETC", tmp_path / "etc", raising=False)
     monkeypatch.setattr(account.os, "access", lambda *_: sudo)
 
 
@@ -551,3 +553,573 @@ def test_macos_refuses_before_a_process_or_file(
         with pytest.raises(account.AccountError, match="needs Linux"):
             account.AccountRunner("shop")
     assert list(tmp_path.iterdir()) == []
+
+
+def _ready_runner(runner: account.AccountRunner, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "_scan", lambda *_: [])
+    monkeypatch.setattr(runner, "_kill", lambda _: 0)
+
+
+@pytest.mark.parametrize(
+    ("kind", "refuses"),
+    [("mapped", False), ("mapped", True), ("purelib", True), ("platlib", True), ("helper", True)],
+)
+def test_start_checks_runtime_paths(
+    runner: account.AccountRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    refuses: bool,
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    _ready_runner(runner, monkeypatch)
+    mapped = tmp_path / "stock library.so"
+    mapped.touch()
+    row = f"1000-2000 r-xp 00000000 08:01 42 {mapped}\n"
+    (tmp_path / "self/maps").write_text(row * 2 + "2000-3000 rw-p 00000000 00:00 0 [heap]\n")
+    helper = tmp_path / "helper"
+    runtime = {name: str(tmp_path / name) for name in ("purelib", "platlib", "stdlib")}
+    monkeypatch.setattr(account.sysconfig, "get_paths", lambda: runtime)
+    monkeypatch.setattr(account.sysconfig, "get_path", runtime.__getitem__)
+    monkeypatch.setattr(account, "SCRATCH", tmp_path)
+    blocked = str(mapped) if kind == "mapped" else str(tmp_path / kind)
+
+    def reply(action: str, *params: str) -> bytes:
+        if action == "stdlib":
+            return json.dumps(str(helper)).encode()
+        if action != "paths":
+            return b""
+        checks = json.loads(params[0])
+        for mode, path in (
+            ("write", mapped),
+            ("tree", helper),
+            ("tree", tmp_path / "purelib"),
+            ("tree", tmp_path / "platlib"),
+            ("tree", tmp_path / "stdlib"),
+        ):
+            assert checks.count([mode, str(path)]) == 1
+        return json.dumps(["write", blocked] if refuses else None).encode()
+
+    monkeypatch.setattr(runner, "_probe", reply)
+    monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: pytest.fail("entry started"))
+    with runner:
+        scratch = runner.scratch()
+        if refuses:
+            with pytest.raises(account.AccountError, match="can write"):
+                runner.start(["/bin/true"], tmp_path, scratch, {})
+        else:
+            started = SimpleNamespace(stdin=io.BytesIO())
+            monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: started)
+            monkeypatch.setattr(account, "_write_packet", lambda *_: None)
+            assert runner.start(["/bin/true"], tmp_path, scratch, {}) is started
+
+
+@pytest.mark.parametrize("name", ["/toy/stock.so (deleted)", "stock.so", "/toy/stock\\012.so", ""])
+def test_start_refuses_an_unclear_file_mapping(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    _ready_runner(runner, monkeypatch)
+    (tmp_path / "self/maps").write_text(f"1000-2000 r-xp 00000000 08:01 42 {name}\n")
+    monkeypatch.setattr(account, "SCRATCH", tmp_path)
+    monkeypatch.setattr(
+        runner, "_probe", lambda action, *_: b'"/toy/stdlib"' if action == "stdlib" else b""
+    )
+    monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: pytest.fail("entry started"))
+    with runner:
+        scratch = runner.scratch()
+        with pytest.raises(account.AccountError, match="/proc/self/maps"):
+            runner.start(["/bin/true"], tmp_path, scratch, {})
+
+
+def test_path_probe_reports_its_own_stdlib(capsys: pytest.CaptureFixture[str]) -> None:
+    probe._main(["stdlib"])
+    assert json.loads(capsys.readouterr().out) == account.sysconfig.get_path("stdlib")
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "want"),
+    [
+        (0, "", "sudo-rights"),
+        (1, "Sorry, user shop may not run sudo on toy.", ""),
+        (1, "sudo: Sorry, user shop may not run sudo on toy.", ""),
+        (1, "shop is not in the sudoers file.", ""),
+        (1, "sudo: a password is required", ""),
+        (1, "sudo: interactive authentication is required", ""),
+        (1, "interactive authentication is required", ""),
+        (2, "sudo: interactive authentication is required", "sudo-unknown"),
+        (1, "sudo: Sorry, user other may not run sudo on toy.", "sudo-unknown"),
+        (1, "sudo: a policy error", "sudo-unknown"),
+        (1, "sudo: sudo: a password is required", "sudo-unknown"),
+    ],
+)
+def test_sudo_output(monkeypatch: pytest.MonkeyPatch, code: int, output: str, want: str) -> None:
+    monkeypatch.setattr(probe, "_tool", lambda *_: (code, output))
+    monkeypatch.setattr(os, "access", lambda *_: False)
+    assert probe._rights("shop") == want
+
+
+@pytest.mark.parametrize("failure", [FileNotFoundError, ProcessLookupError, PermissionError])
+@pytest.mark.parametrize("name", ["1/status", "17/status", "19/task/20/status", "22/task"])
+def test_scan_skips_only_a_process_or_thread_that_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[OSError], name: str
+) -> None:
+    _status(tmp_path / "1/status", "0 0 0 0")
+    _status(tmp_path / "17/status", "1 1 1 1")
+    _status(tmp_path / "19/status", "784 784 784 784", "Z", 2)
+    _status(tmp_path / "19/task/20/status", "1 1 1 1")
+    _status(tmp_path / "22/status", "1 1 1 1", threads=2)
+    _status(tmp_path / "22/task/23/status", "1 1 1 1")
+    _status(tmp_path / "24/status", "784 784 784 784")
+    read = Path.read_text
+    iterdir = Path.iterdir
+
+    def status(path: Path, **kwargs: str) -> str:
+        if path == tmp_path / name:
+            raise failure
+        return read(path, **kwargs)
+
+    def children(path: Path) -> Iterator[Path]:
+        if path == tmp_path / name:
+            raise failure
+        return iterdir(path)
+
+    monkeypatch.setattr(Path, "read_text", status)
+    monkeypatch.setattr(Path, "iterdir", children)
+    if name == "1/status" or failure is PermissionError:
+        with pytest.raises(account.AccountError, match="cannot read"):
+            account.scan_processes(tmp_path, 784)
+    else:
+        assert account.scan_processes(tmp_path, 784) == (
+            [24] if name == "19/task/20/status" else [19, 24]
+        )
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "valid",
+        "missing",
+        "bad-path",
+        "newline",
+        "record-link",
+        "hardlink",
+        "folder-link",
+        "other-folder-owner",
+        "other-record-owner",
+        "record-folder",
+    ],
+)
+def test_scratch_recovers_only_the_recorded_folder_after_a_stop(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    events = []
+    monkeypatch.setattr(runner, "_scan", lambda *_: [])
+    monkeypatch.setattr(runner, "_kill", lambda _: events.append("stop") or 0)
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    monkeypatch.setattr(account, "SCRATCH", tmp)
+    old = tmp / ("nookku-entry-" + "a" * 32)
+    other = tmp / ("nookku-entry-" + "b" * 32)
+    other.mkdir()
+    record = tmp_path / ".nookku/entry-784.scratch"
+    real_stat = os.stat
+
+    def owned(path, *args, **kwargs):
+        info = real_stat(path, *args, **kwargs)
+        if (kind == "other-folder-owner" and path == old.name) or (
+            kind == "other-record-owner" and path == record.name
+        ):
+            return SimpleNamespace(st_mode=info.st_mode, st_uid=os.getuid() + 1)
+        return info
+
+    def reply(action: str, *params: str) -> bytes:
+        if action == "remove":
+            assert events[0] == "stop"
+            assert params == (str(old),)
+            events.append("remove")
+            try:
+                probe._main(["remove", *params])
+            except (OSError, ValueError):
+                raise account.AccountError("remove failed") from None
+        if action == "scratch":
+            path = Path(params[0])
+            assert record.read_bytes() == os.fsencode(path)
+            assert stat.S_IMODE(record.stat().st_mode) == 0o600
+            assert not path.exists()
+            path.mkdir()
+        return b""
+
+    monkeypatch.setattr(runner, "_probe", reply)
+    with runner:
+        source = other if kind == "bad-path" else old
+        if kind == "bad-path":
+            source = tmp / "other"
+        data = os.fsencode(source) + (b"\n" if kind == "newline" else b"")
+        record.write_bytes(data)
+        record.chmod(0o600)
+        if kind == "record-link":
+            record.rename(record.with_suffix(".toy"))
+            record.symlink_to(record.with_suffix(".toy"))
+        if kind == "hardlink":
+            record.with_suffix(".toy").hardlink_to(record)
+        if kind == "record-folder":
+            record.unlink()
+            record.mkdir()
+        if kind == "folder-link":
+            old.symlink_to(other)
+        elif kind != "missing":
+            old.mkdir()
+        monkeypatch.setattr(os, "stat", owned)
+        if kind in ("valid", "missing"):
+            new = runner.scratch()
+            assert new.is_dir() and new != old
+            assert not old.exists()
+            assert events == ["stop", "remove"]
+        else:
+            with pytest.raises(account.AccountError, match=r"entry-784\.scratch"):
+                runner.scratch()
+            assert os.path.lexists(old) and os.path.lexists(record)
+        assert other.is_dir()
+
+
+def test_discard_clears_the_record_only_after_remove(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    _ready_runner(runner, monkeypatch)
+    monkeypatch.setattr(account, "SCRATCH", tmp_path)
+    record = tmp_path / ".nookku/entry-784.scratch"
+    fail = True
+
+    def reply(action: str, *params: str) -> bytes:
+        if action == "remove":
+            assert record.read_bytes() == os.fsencode(params[0])
+            if fail:
+                raise account.AccountError("remove failed")
+        return b""
+
+    monkeypatch.setattr(runner, "_probe", reply)
+    with runner:
+        scratch = runner.scratch()
+        record.write_bytes(os.fsencode(scratch.with_name("nookku-entry-" + "b" * 32)))
+        with pytest.raises(account.AccountError, match=r"entry-784\.scratch"):
+            runner.discard(scratch)
+        record.write_bytes(os.fsencode(scratch))
+        with pytest.raises(account.AccountError, match=r"entry-784\.scratch"):
+            runner.discard(scratch)
+        assert record.exists()
+        fail = False
+        runner.discard(scratch)
+        assert not record.exists()
+
+
+@pytest.mark.parametrize("sync_fails", [True, False])
+def test_scratch_syncs_the_record_before_it_makes_the_folder(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sync_fails: bool
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    _ready_runner(runner, monkeypatch)
+    monkeypatch.setattr(account, "SCRATCH", tmp_path)
+    synced = []
+    real_sync = os.fsync
+
+    def fsync(fd: int) -> None:
+        synced.append("dir" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
+        if sync_fails:
+            raise OSError
+        real_sync(fd)
+
+    def reply(action: str, *_: str) -> bytes:
+        if action == "scratch":
+            assert not sync_fails
+            assert synced == ["file", "dir"]
+        return b""
+
+    with runner:
+        monkeypatch.setattr(os, "fsync", fsync)
+        monkeypatch.setattr(runner, "_probe", reply)
+        if sync_fails:
+            with pytest.raises(account.AccountError, match="cannot write scratch record"):
+                runner.scratch()
+            assert not (tmp_path / ".nookku/entry-784.scratch").exists()
+        else:
+            runner.scratch()
+
+
+def test_remove_restores_owner_rights_and_leaves_link_targets(tmp_path: Path) -> None:
+    scratch = tmp_path / "scratch"
+    stock = scratch / "stock"
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "mug").touch()
+    stock.mkdir(parents=True)
+    (stock / "shelf").symlink_to(other)
+    stock.chmod(0o500)
+    scratch.chmod(0o500)
+    try:
+        probe._main(["remove", str(scratch)])
+        assert not scratch.exists()
+        assert (other / "mug").exists()
+    finally:
+        for folder in (scratch, stock):
+            if folder.exists():
+                folder.chmod(0o700)
+
+
+def test_boot_restores_default_signals(tmp_path: Path) -> None:
+    child = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", account.BOOT],
+        input=account._packet(["/bin/sh", "-c", "kill -PIPE $$; exit 33"], tmp_path, {}),
+        capture_output=True,
+        check=False,
+    )
+    assert child.returncode == -signal.SIGPIPE
+
+    def exec_entry(*_args: object) -> None:
+        assert signal.getsignal(signal.SIGPIPE) == signal.SIG_DFL
+        assert signal.getsignal(signal.SIGXFSZ) == signal.SIG_DFL
+
+    packet = io.BytesIO(account._packet(["/bin/true"], tmp_path, {}))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(os, "read", lambda _fd, size: packet.read(size))
+        patch.setattr(os, "umask", lambda *_: None)
+        patch.setattr(os, "chdir", lambda *_: None)
+        patch.setattr(os, "execvpe", exec_entry)
+        old = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGPIPE, signal.SIGXFSZ)}
+        try:
+            exec(account.BOOT, {})
+        finally:
+            for sig, handler in old.items():
+                signal.signal(sig, handler)
+
+
+@pytest.mark.parametrize("kind", ["proved", "success", "failed", "scan-error", "active-error"])
+def test_exit_proves_the_stop_before_unlocking(
+    runner: account.AccountRunner, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    events = []
+
+    def stop() -> None:
+        assert runner._lock is not None
+        events.append("stop")
+        if kind in ("failed", "active-error"):
+            raise account.NotStopped([784])
+        if kind == "scan-error":
+            raise account.AccountError("cannot read the process list")
+
+    failure = RuntimeError("toy shop failed")
+    monkeypatch.setattr(runner, "stop_all", stop)
+    with runner:
+        runner._used_scratch = False
+    assert not events
+    if kind == "active-error":
+        with pytest.raises(RuntimeError, match="toy shop failed") as caught, runner:
+            runner._used_scratch = True
+            raise failure
+        assert caught.value is failure
+        assert "not stopped" in failure.__notes__[0]
+    elif kind in ("failed", "scan-error"):
+        with pytest.raises(account.NotStopped), runner:
+            runner._used_scratch = True
+    else:
+        with runner:
+            runner._used_scratch = True
+            runner._stopped = kind == "proved"
+    assert events == ([] if kind == "proved" else ["stop"])
+    assert runner._lock is None
+
+
+@pytest.mark.parametrize("kind", ["normal", "slow", "no-proof", "no-reap"])
+def test_stop_closes_stdin_then_waits_for_proof_and_reaps(
+    runner: account.AccountRunner, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    waits = []
+    read, write = os.pipe()
+    with os.fdopen(read, "rb"), os.fdopen(write, "wb") as stdin:
+
+        def wait(timeout: float) -> int:
+            assert stdin.closed
+            waits.append(timeout)
+            if (len(waits) == 1 and kind == "slow") or (len(waits) == 2 and kind == "no-reap"):
+                raise subprocess.TimeoutExpired("toy", timeout)
+            return 0
+
+        def prove() -> None:
+            assert waits == [0.25]
+            assert not runner._stopped
+            if kind == "no-proof":
+                raise account.NotStopped([784])
+            runner._stopped = True
+
+        monkeypatch.setattr(runner, "stop_all", prove)
+        proc = SimpleNamespace(stdin=stdin, wait=wait)
+        with runner:
+            if kind in ("no-proof", "no-reap"):
+                with pytest.raises(account.AccountError):
+                    runner.stop(proc, 0.25)
+            else:
+                runner.stop(proc, 0.25)
+            assert runner._stopped == (kind != "no-proof")
+        assert len(waits) == 2 and 0 < waits[1] <= account.STOP_LIMIT
+
+
+@pytest.mark.parametrize("file", ["subuid", "subgid"])
+@pytest.mark.parametrize("kind", ["name", "uid", "other", "missing", "unreadable"])
+def test_idle_refuses_subordinate_id_ranges(
+    runner: account.AccountRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    file: str,
+    kind: str,
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    _ready_runner(runner, monkeypatch)
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    monkeypatch.setattr(account, "ETC", etc, raising=False)
+    rule = etc / file
+    if kind == "unreadable":
+        rule.mkdir()
+    elif kind != "missing":
+        who = {"name": "shop", "uid": "784", "other": "other"}[kind]
+        rule.write_text(f"{who}:100000:65536\n")
+    monkeypatch.setattr(runner, "_probe", lambda *_: b"")
+    with runner:
+        if kind in ("name", "uid", "unreadable"):
+            with pytest.raises(account.AccountError, match=file):
+                runner.check_idle()
+        else:
+            runner.check_idle()
+            assert runner._stopped
+
+
+def test_path_probe_has_its_own_time_limit(
+    runner: account.AccountRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits = []
+
+    def communicate(timeout: float) -> tuple[bytes, None]:
+        waits.append(timeout)
+        return b"null", None
+
+    child = SimpleNamespace(communicate=communicate, returncode=0)
+    monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: child)
+    with runner:
+        runner._stopped = True
+        runner.check_paths()
+        runner._probe("jobs", "shop")
+    assert waits == [60, account.HELPER_WAIT]
+
+
+@pytest.mark.parametrize("point", ["header", "body", "end", "exit", "clear"])
+def test_collect_has_one_deadline(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, point: str
+) -> None:
+    stream = _file() + END
+    parts = {
+        "header": stream[:5],
+        "body": stream[: -len(END) - 1],
+        "end": stream,
+        "exit": stream,
+        "clear": stream,
+    }
+    read, write = os.pipe()
+    os.set_blocking(read, False)
+    with os.fdopen(read, "rb") as pipe, os.fdopen(write, "wb") as sender:
+        sender.write(parts[point])
+        sender.flush()
+        if point in ("exit", "clear"):
+            sender.close()
+        killed = []
+        clock = Clock()
+        limit = 5.0
+
+        def wait(timeout: float) -> int:
+            assert 0 < timeout < limit
+            if point == "exit":
+                raise subprocess.TimeoutExpired("toy", timeout)
+            return 0
+
+        def select(_selector: object, delay: float):
+            # Time passes even if the helper sends bytes before the deadline.
+            assert delay == limit - clock.now > 0
+            clock.wait(1)
+            if clock.now == 1 or point in ("exit", "clear"):
+                return [object()]
+            clock.wait(delay - 1)
+            return []
+
+        child = SimpleNamespace(
+            stdout=pipe,
+            wait=wait,
+            poll=lambda: None if point != "clear" else 0,
+            kill=lambda: killed.append(True),
+        )
+        monkeypatch.setattr(account, "COLLECT_LIMIT", limit, raising=False)
+        monkeypatch.setattr(account.time, "monotonic", clock.read)
+        monkeypatch.setattr(account.selectors.DefaultSelector, "select", select)
+        monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: child)
+        monkeypatch.setattr(runner, "_probe", lambda *_: b"")
+        monkeypatch.setattr(runner, "check_paths", lambda **_: None)
+        monkeypatch.setattr(runner, "discard", lambda _: None)
+        monkeypatch.setattr(runner, "stop_all", lambda: None)
+        monkeypatch.setattr(account, "SCRATCH", tmp_path)
+        with runner:
+            runner._stopped = True
+            runner._scratch = tmp_path / ("nookku-entry-" + "a" * 32)
+            runner._write_scratch_record(runner._scratch)
+            if point == "clear":
+                assert runner.collect(runner._scratch, tmp_path) == ["app-state/stock"]
+                assert not killed
+            else:
+                with pytest.raises(account.AccountError, match="timed out"):
+                    runner.collect(runner._scratch, tmp_path)
+                assert killed == [True] and not (tmp_path / "app-state").exists()
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_collect_keeps_good_copies_when_only_cleanup_fails(
+    runner: account.AccountRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cleanup_fails: bool,
+) -> None:
+    _preflight(tmp_path, monkeypatch)
+    _ready_runner(runner, monkeypatch)
+    monkeypatch.setattr(account, "SCRATCH", tmp_path)
+    record = tmp_path / ".nookku/entry-784.scratch"
+
+    def reply(action: str, *_params: str) -> bytes:
+        if action == "remove" and cleanup_fails:
+            raise account.AccountError("remove failed")
+        return b"null" if action == "paths" else b""
+
+    monkeypatch.setattr(runner, "_probe", reply)
+    read, write = os.pipe()
+    with os.fdopen(write, "wb") as sender:
+        sender.write(_file() + END)
+    with os.fdopen(read, "rb") as pipe, runner:
+        child = SimpleNamespace(stdout=pipe, wait=lambda *_: 0, poll=lambda: 0)
+        monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: child)
+        scratch = runner.scratch()
+        if cleanup_fails:
+            with pytest.raises(account.AccountError, match=r"copies were kept.*entry-784\.scratch"):
+                runner.collect(scratch, tmp_path)
+        else:
+            assert runner.collect(scratch, tmp_path) == ["app-state/stock"]
+        assert (tmp_path / "app-state/stock").read_bytes() == b"mug"
+        assert record.exists() == cleanup_fails
+
+
+def test_copy_makes_each_folder_private(tmp_path: Path) -> None:
+    old = os.umask(0)
+    try:
+        name = ".codex/sessions/2026/12/07/rollout-shop.jsonl"
+        assert account._read_files(io.BytesIO(_file(name) + END), tmp_path) == [name]
+    finally:
+        os.umask(old)
+    folders = [path for path in tmp_path.rglob("*") if path.is_dir()]
+    assert len(folders) == 5
+    assert all(stat.S_IMODE(path.stat().st_mode) == 0o700 for path in folders)
