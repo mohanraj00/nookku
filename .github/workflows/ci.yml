@@ -240,12 +240,14 @@ jobs:
           grep -qE '^nookku-range:' /etc/subuid ||
             sudo usermod --add-subuids 700000-765535 --add-subgids 700000-765535 nookku-range
       # The entry account reads the checkout and the Python of the job. It must not write them.
+      # uv makes .venv/.lock with write access for all accounts. Thus the next step does not use uv.
       - name: Set the file rights
         run: |
           chmod o+x "$HOME"
           base="$(uv run --no-sync python -c 'import sys; print(sys.base_prefix)')"
           echo "The Python of the job: $base"
           case "$base" in /usr) ;; *) sudo chmod -R go-w "$base" ;; esac
+          chmod -R go-w .
       - name: Run the tests with the second account
         env:
           NOOKKU_TEST_ENTRY_ACCOUNT: nookku-entry
@@ -253,7 +255,7 @@ jobs:
           NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT: "1"
         run: |
           sudo --version | head -n 1
-          uv run --no-sync pytest -v -rs tests/test_runner_account.py tests/test_runner_account_linux.py
+          .venv/bin/python -m pytest -v -rs tests/test_runner_account.py tests/test_runner_account_linux.py
   # The required check. Add each project job to needs. A skipped job passes. A failed or cancelled job fails.
   ci-ok:
     needs: [changes, lint, test, claude-code-plugin, kind-testkey, dashboard, entry-account, release-samples, release-tests]
