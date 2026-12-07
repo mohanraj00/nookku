@@ -208,7 +208,12 @@ jobs:
   entry-account:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-latest has sudo-rs. ubuntu-24.04 has the sudo of sudo.ws.
+        os: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -224,11 +229,17 @@ jobs:
       - name: Make the entry account
         run: |
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin nookku-entry
-          ! grep -E '^nookku-entry:' /etc/subuid /etc/subgid
+          if grep -E '^nookku-entry:' /etc/subuid /etc/subgid; then echo "The account has a range"; exit 1; fi
           echo nookku-entry | sudo tee -a /etc/cron.deny /etc/at.deny
-          test ! -f /etc/cron.allow || ! grep -qx nookku-entry /etc/cron.allow
-          test ! -f /etc/at.allow || ! grep -qx nookku-entry /etc/at.allow
+          for file in /etc/cron.allow /etc/at.allow; do
+            if grep -sqx nookku-entry "$file"; then echo "The account is in $file"; exit 1; fi
+          done
           echo "$(id -un) ALL=(nookku-entry) NOPASSWD: /usr/bin/python3" > "$RUNNER_TEMP/rule"
+          # The sudo of sudo.ws asks for a password before it lists the rights of an account. Then
+          # the runner cannot read them, and it refuses. sudo-rs needs no such line.
+          if sudo --version | grep -q '^Sudo version'; then
+            echo "Defaults:nookku-entry listpw=never" >> "$RUNNER_TEMP/rule"
+          fi
           sudo visudo -cf "$RUNNER_TEMP/rule"
           sudo install -m 0440 -o root -g root "$RUNNER_TEMP/rule" /etc/sudoers.d/nookku-entry
       # The log shows if a normal account gets a range by default. The runner must refuse it.
@@ -239,6 +250,34 @@ jobs:
           grep -E '^nookku-range:' /etc/subuid /etc/subgid || echo "none"
           grep -qE '^nookku-range:' /etc/subuid ||
             sudo usermod --add-subuids 700000-765535 --add-subgids 700000-765535 nookku-range
+      # Each account of this step must get a refusal. The log shows the answer of sudo for each one.
+      # With listpw=always, sudo gives the same answer for an account with a rule and for an account
+      # with no rule. The last command of the first case shows that the rule works with no password.
+      - name: Make the accounts for the sudo cases
+        run: |
+          add() {
+            sudo useradd --system --no-create-home --shell /usr/sbin/nologin "$1"
+            echo "$1" | sudo tee -a /etc/cron.deny /etc/at.deny > /dev/null
+            echo "$(id -un) ALL=($1) NOPASSWD: /usr/bin/python3, /usr/bin/sudo" > "$RUNNER_TEMP/rule"
+            printf '%s\n' "${@:2}" >> "$RUNNER_TEMP/rule"
+            sudo visudo -cf "$RUNNER_TEMP/rule"
+            sudo install -m 0440 -o root -g root "$RUNNER_TEMP/rule" "/etc/sudoers.d/$1"
+            echo "The answer for $1:"
+            sudo -n -u "$1" -- /usr/bin/sudo -n -l || echo "exit $?"
+          }
+          echo "The answer for nookku-entry:"
+          sudo -n -u nookku-entry -- /usr/bin/sudo -n -l || echo "exit $?"
+          if sudo --version | grep -q '^Sudo version'; then
+            add nookku-always "nookku-always ALL=(root) NOPASSWD: /usr/bin/true" "Defaults:nookku-always listpw=always"
+            sudo -n -u nookku-always -- /usr/bin/sudo -n /usr/bin/true
+            add nookku-rule "nookku-rule ALL=(root) NOPASSWD: /usr/bin/true" "Defaults:nookku-rule listpw=never"
+            add nookku-plain
+            cases='{"nookku-always": "unknown", "nookku-rule": "rights", "nookku-plain": "unknown"}'
+          else
+            add nookku-rule "nookku-rule ALL=(root) NOPASSWD: /usr/bin/true"
+            cases='{"nookku-rule": "rights"}'
+          fi
+          echo "NOOKKU_TEST_SUDO_CASES=$cases" >> "$GITHUB_ENV"
       # The entry account reads the checkout and the Python of the job. It must not write them.
       # uv makes .venv/.lock with write access for all accounts. Thus the next step does not use uv.
       - name: Set the file rights
