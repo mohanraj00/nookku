@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 import sysconfig
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
@@ -141,6 +141,22 @@ def _writable(path: Path) -> Path | None:
             return None
         name = parts.pop(0)
         part = part.parent if name == ".." else part / name
+
+
+def tree_roots(paths: Sequence[Path]) -> list[Path]:
+    """Keep one check per tree. Keep paths that can pass through a link."""
+    trees = dict.fromkeys(path.absolute() for path in paths)
+    roots = []
+    for path in trees:
+        if ".." not in path.parts and any(parent in trees for parent in path.parents):
+            try:
+                parts = (*reversed(path.parents), path)
+                if not any(stat.S_ISLNK(part.lstat().st_mode) for part in parts):
+                    continue
+            except OSError:
+                pass  # Keep the tree if a path part cannot be checked.
+        roots.append(path)
+    return roots
 
 
 def _tree_writable(path: Path, parents: frozenset[tuple[int, int]] = frozenset()) -> Path | None:

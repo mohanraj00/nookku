@@ -562,7 +562,17 @@ def _ready_runner(runner: account.AccountRunner, monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.parametrize(
     ("kind", "refuses"),
-    [("mapped", False), ("mapped", True), ("purelib", True), ("platlib", True), ("helper", True)],
+    [
+        ("mapped", False),
+        ("mapped", True),
+        ("purelib", True),
+        ("platlib", True),
+        ("helper", True),
+        ("user-site", True),
+        ("pythonpath", True),
+        ("pth", True),
+        ("gate-cwd", True),
+    ],
 )
 def test_start_checks_runtime_paths(
     runner: account.AccountRunner,
@@ -582,7 +592,16 @@ def test_start_checks_runtime_paths(
     monkeypatch.setattr(account.sysconfig, "get_paths", lambda: runtime)
     monkeypatch.setattr(account.sysconfig, "get_path", runtime.__getitem__)
     monkeypatch.setattr(account, "SCRATCH", tmp_path)
+    gate_cwd = tmp_path / "gate-cwd"
+    gate_cwd.mkdir()
+    monkeypatch.chdir(gate_cwd)
+    gate_cwd = Path.cwd()
+    checkout = tmp_path / "checkout"
+    import_paths = [tmp_path / name for name in ("user-site", "pythonpath", "pth")]
+    monkeypatch.setattr(sys, "path", ["", *map(str, import_paths), str(import_paths[0])])
     blocked = str(mapped) if kind == "mapped" else str(tmp_path / kind)
+    if kind == "gate-cwd":
+        blocked = str(gate_cwd)
 
     def reply(action: str, *params: str) -> bytes:
         if action == "stdlib":
@@ -596,6 +615,9 @@ def test_start_checks_runtime_paths(
             ("tree", tmp_path / "purelib"),
             ("tree", tmp_path / "platlib"),
             ("tree", tmp_path / "stdlib"),
+            ("tree", checkout),
+            ("tree", gate_cwd),
+            *(("tree", path) for path in import_paths),
         ):
             assert checks.count([mode, str(path)]) == 1
         return json.dumps(["write", blocked] if refuses else None).encode()
@@ -605,13 +627,41 @@ def test_start_checks_runtime_paths(
     with runner:
         scratch = runner.scratch()
         if refuses:
-            with pytest.raises(account.AccountError, match="can write"):
-                runner.start(["/bin/true"], tmp_path, scratch, {})
+            with pytest.raises(account.AccountError, match="can write") as failure:
+                runner.start(["/bin/true"], checkout, scratch, {})
+            assert blocked in str(failure.value)
         else:
             started = SimpleNamespace(stdin=io.BytesIO())
             monkeypatch.setattr(runner, "_spawn", lambda *_args, **_kwargs: started)
             monkeypatch.setattr(account, "_write_packet", lambda *_: None)
-            assert runner.start(["/bin/true"], tmp_path, scratch, {}) is started
+            assert runner.start(["/bin/true"], checkout, scratch, {}) is started
+
+
+def test_path_check_skips_covered_trees_and_keeps_linked_paths(
+    runner: account.AccountRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path.resolve()
+    shop = base / "shop"
+    stock = shop / "stock"
+    stock.mkdir(parents=True)
+    store = base / "store"
+    store.symlink_to(shop, target_is_directory=True)
+    supplies = base / "supplies"
+    supplies.mkdir()
+    link = shop / "supplies"
+    link.symlink_to(supplies, target_is_directory=True)
+    stock_link = store / "stock"
+    stock_via_parent = stock / ".." / ".." / "supplies"
+
+    def reply(action: str, data: str) -> bytes:
+        assert action == "paths"
+        assert json.loads(data) == [
+            ["tree", str(path)] for path in (stock_link, shop, link, store, stock_via_parent)
+        ]
+        return b"null"
+
+    monkeypatch.setattr(runner, "_probe", reply)
+    runner.check_paths(trees=(stock, stock_link, shop, link, shop, store, stock_via_parent))
 
 
 @pytest.mark.parametrize("name", ["/toy/stock.so (deleted)", "stock.so", "/toy/stock\\012.so", ""])
@@ -660,7 +710,9 @@ def test_sudo_output(monkeypatch: pytest.MonkeyPatch, code: int, output: str, wa
 
 
 @pytest.mark.parametrize("failure", [FileNotFoundError, ProcessLookupError, PermissionError])
-@pytest.mark.parametrize("name", ["1/status", "17/status", "19/task/20/status", "22/task"])
+@pytest.mark.parametrize(
+    "name", ["1/status", "17/status", "19/task/20/status", "22/task", "22/task/23/status"]
+)
 def test_scan_skips_only_a_process_or_thread_that_ends(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[OSError], name: str
 ) -> None:
@@ -690,9 +742,8 @@ def test_scan_skips_only_a_process_or_thread_that_ends(
         with pytest.raises(account.AccountError, match="cannot read"):
             account.scan_processes(tmp_path, 784)
     else:
-        assert account.scan_processes(tmp_path, 784) == (
-            [24] if name == "19/task/20/status" else [19, 24]
-        )
+        # An exec can remove thread 20's ID. The process can still have the entry UID.
+        assert account.scan_processes(tmp_path, 784) == [19, 24]
 
 
 @pytest.mark.parametrize(
@@ -988,8 +1039,12 @@ def test_idle_refuses_subordinate_id_ranges(
     monkeypatch.setattr(runner, "_probe", lambda *_: b"")
     with runner:
         if kind in ("name", "uid", "unreadable"):
-            with pytest.raises(account.AccountError, match=file):
+            with pytest.raises(account.AccountError, match=file) as failure:
                 runner.check_idle()
+            if kind != "unreadable":
+                message = str(failure.value)
+                assert "Remove the range with usermod" in message
+                assert "use a system account with no range" in message
         else:
             runner.check_idle()
             assert runner._stopped
@@ -1011,6 +1066,10 @@ def test_path_probe_has_its_own_time_limit(
         runner.check_paths()
         runner._probe("jobs", "shop")
     assert waits == [60, account.HELPER_WAIT]
+
+
+def test_collect_has_its_own_time_limit() -> None:
+    assert account.COLLECT_LIMIT == 60
 
 
 @pytest.mark.parametrize("point", ["header", "body", "end", "exit", "clear"])

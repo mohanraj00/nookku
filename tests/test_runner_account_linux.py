@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import secrets
 import select
 import signal
 import stat
@@ -21,10 +22,10 @@ CHECKOUT = Path(__file__).resolve().parents[1]
 TOY_ENV = {"LANG": "C.UTF-8", "SHOP_KEY": "toy-token"}
 
 
-def _account_name() -> str:
-    name = os.environ.get("NOOKKU_TEST_ENTRY_ACCOUNT")
+def _account_name(variable: str = "NOOKKU_TEST_ENTRY_ACCOUNT") -> str:
+    name = os.environ.get(variable)
     if not name:
-        reason = "set NOOKKU_TEST_ENTRY_ACCOUNT to the dedicated Linux test account"
+        reason = f"set {variable} to the dedicated Linux test account"
         if os.environ.get("NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT") == "1":
             pytest.fail(reason)
         pytest.skip(reason)
@@ -319,6 +320,81 @@ os._exit(0)
         finally:
             runner.stop_all()
             runner._probe("remove", str(other))
+
+
+def test_a_new_gate_clears_the_record_if_the_scratch_folder_was_not_made() -> None:
+    name = _account_name()
+    crash = """
+import json, os, sys
+from nookku.runner_account import AccountRunner
+with AccountRunner(sys.argv[1]) as runner:
+    probe = runner._probe
+    def exit_before_mkdir(action, *args):
+        if action == "scratch":
+            print(json.dumps([str(runner._record), args[0]]), flush=True)
+            os._exit(0)
+        return probe(action, *args)
+    runner._probe = exit_before_mkdir
+    runner.scratch()
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", crash, name], capture_output=True, check=True, timeout=60
+    )
+    record, old = map(Path, json.loads(result.stdout))
+    assert record.read_bytes() == os.fsencode(old)
+    assert not old.exists()
+    with account.AccountRunner(name) as runner:
+        runner.check_idle()
+        assert not record.exists()
+        new = runner.scratch()
+        try:
+            assert new != old and new.is_dir()
+            assert record.read_bytes() == os.fsencode(new)
+            assert not old.exists()
+        finally:
+            runner.discard(new)
+        assert not record.exists()
+
+
+def test_a_new_gate_keeps_a_record_and_folder_owned_by_the_gate() -> None:
+    name = _account_name()
+    old = account.SCRATCH / f"nookku-entry-{secrets.token_hex(16)}"
+    old.mkdir(mode=0o700)
+    stock = old / "stock"
+    try:
+        with account.AccountRunner(name) as runner:
+            runner.check_idle()
+            stock.write_bytes(b"mug")
+            record = runner._record
+            runner._write_scratch_record(old)
+        with account.AccountRunner(name) as runner:
+            try:
+                with pytest.raises(account.AccountError) as failure:
+                    runner.scratch()
+                assert str(record) in str(failure.value)
+                assert old.is_dir()
+                assert stock.read_bytes() == b"mug"
+                assert record.read_bytes() == os.fsencode(old)
+            finally:
+                if runner._scratch is not None:
+                    runner.discard(runner._scratch)
+                elif record.exists() and record.read_bytes() == os.fsencode(old):
+                    record.unlink()
+    finally:
+        stock.unlink(missing_ok=True)
+        with contextlib.suppress(FileNotFoundError):
+            old.rmdir()
+
+
+def test_idle_refuses_an_account_with_a_range_before_sudo(monkeypatch: pytest.MonkeyPatch) -> None:
+    name = _account_name("NOOKKU_TEST_RANGE_ACCOUNT")
+    with account.AccountRunner(name) as runner:
+        monkeypatch.setattr(runner, "_spawn", lambda *_a, **_kw: pytest.fail("started sudo"))
+        with pytest.raises(account.AccountError, match=r"/etc/sub(uid|gid)\b") as failure:
+            runner.check_idle()
+        message = str(failure.value)
+        assert "Remove the range with usermod" in message
+        assert "use a system account with no range" in message
 
 
 def test_collect_removes_a_read_only_scratch_folder(

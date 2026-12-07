@@ -41,7 +41,7 @@ POLL = 0.02
 KILL_WAIT = 1.0
 HELPER_WAIT = 10.0
 PATH_WAIT = 60.0
-COLLECT_LIMIT = HELPER_WAIT
+COLLECT_LIMIT = 60.0
 SCRATCH_NAME = re.compile(r"nookku-entry-[0-9a-f]{32}")
 PROBE = inspect.getsource(probe)
 KILL = """\
@@ -136,11 +136,11 @@ def _process_has_uid(
                 break
             if not task.name.isdecimal() or task.name == folder.name:
                 continue
-            seen += 1
             try:
                 task_uids, task_state, _ = _process_status(task / "status")
             except (FileNotFoundError, ProcessLookupError):
                 continue
+            seen += 1
             if task_state != "Z" and (uid in uids or uid in task_uids):
                 return True
     except (FileNotFoundError, ProcessLookupError):
@@ -216,7 +216,10 @@ def _check_subids(name: str, uid: int) -> None:
                 for rule in rules:
                     owner, sep, _ = rule.partition(":")
                     if sep and (owner == name or owner.lstrip("0") == str(uid)):
-                        raise AccountError(f"the entry account has a range in {path}. Remove it")
+                        raise AccountError(
+                            f"the entry account has a range in {path}. "
+                            "Remove the range with usermod or use a system account with no range"
+                        )
         except FileNotFoundError:
             continue
         except OSError:
@@ -624,7 +627,7 @@ class AccountRunner:
                 ("read", readable),
                 ("write", protected),
                 ("private", private),
-                ("tree", trees),
+                ("tree", probe.tree_roots(trees)),
             )
             for path in paths
         )
@@ -764,6 +767,7 @@ class AccountRunner:
                 Path(runtime["purelib"]),
                 Path(runtime["platlib"]),
                 Path(stdlib),
+                *(Path(path) for path in sys.path),
             ),
         )
         self._stopped = False
