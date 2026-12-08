@@ -304,6 +304,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "that gives a finding, or 0 for off (new file: 2)",
     )
     ini.add_argument("--entry", help="the entry command of a test, as one string")
+    ini.add_argument("--entry-env", help="the variables to copy to an untrusted entry (comma)")
     ini.add_argument(
         "--models", help="the app's model harnesses: claude-code, codex or both (comma)"
     )
@@ -570,7 +571,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Exit 2 blocks the event in a hook, so the relay fails closed.
             return 2 if args.command == "hook" else 1
     if args.command == "init" and args.remove:
-        given = [k for k in (*STRING_KEYS, "entry", "models", "spec") if getattr(args, k)]
+        given = [
+            k for k in (*STRING_KEYS, "entry", "entry_env", "models", "spec") if getattr(args, k)
+        ]
         # --no-openai-stream gives False, so check for None, not for a true value.
         given += [k for k in ("openai_stream", "repeated_reply") if getattr(args, k) is not None]
         if args.harness == "plugin" or given:
@@ -726,6 +729,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         changes = {k: getattr(args, k) for k in STRING_KEYS if getattr(args, k) is not None}
         if args.entry is not None:
             changes["entry"] = shlex.split(args.entry)
+        if args.entry_env is not None:
+            changes["entry_env"] = [n.strip() for n in args.entry_env.split(",") if n.strip()]
         if args.models is not None:
             changes["models"] = [m.strip() for m in args.models.split(",") if m.strip()]
         if args.spec is not None:
