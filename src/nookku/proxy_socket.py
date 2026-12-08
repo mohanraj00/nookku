@@ -15,6 +15,9 @@ class LimitedServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
     # A chosen cap on the workers and sockets of each proxy.
     connection_limit = 64
+    # The observed addresses of the target in an untrusted gate (SPEC.md section 7.15). If this is
+    # not empty, the proxy connects only to them and does not resolve the name again.
+    addresses: tuple[str, ...] = ()
 
     def __init__(
         self, address: tuple[str, int], handler: type[socketserver.BaseRequestHandler]
@@ -44,6 +47,20 @@ class LimitedServer(socketserver.ThreadingTCPServer):
 
     def refuse_connection(self, request: socket.socket, reason: str) -> None:
         raise NotImplementedError
+
+    def open_target(
+        self,
+        target: tuple[str, int],
+        timeout: float | None,
+        source: tuple[str, int] | None = None,
+    ) -> socket.socket:
+        """A TCP connection to the target, with the arguments of socket.create_connection."""
+        host, port = target
+        *first, last = self.addresses or (host,)
+        for address in first:
+            with contextlib.suppress(OSError):
+                return socket.create_connection((address, port), timeout, source)
+        return socket.create_connection((last, port), timeout, source)
 
 
 def send_refusal(request: socket.socket, data: bytes) -> None:

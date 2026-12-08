@@ -11,7 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from nookku import commands, gate, gate_file, gate_proofs, record, script, seal, verdict
+from nookku import (
+    commands,
+    gate,
+    gate_evidence,
+    gate_file,
+    gate_proofs,
+    record,
+    script,
+    seal,
+    verdict,
+)
 from nookku.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -2045,7 +2055,7 @@ def test_gate_computes_entry_evidence(
             assert result["tests"][0]["entry_supplied"] == expected
             with monkeypatch.context() as patch:
                 # The wide rule had no case-specific proof. The rest of the result is the same.
-                patch.setattr(gate, "_proved_entry_checks", lambda *args: set())
+                patch.setattr(gate_evidence, "proved_entry_checks", lambda *args: set())
                 wide = gate.compute("gate-case", data, inputs, ledger, evidence)
             del wide["tests"][0]["entry_supplied"]
             del result["tests"][0]["entry_supplied"]
