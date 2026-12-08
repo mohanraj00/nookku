@@ -140,10 +140,11 @@ NOT_FROM_APP = {
 }
 
 
-def _lines(path: Path, ignored: Counter[str]) -> Iterator[tuple[int, Any]]:
+def _lines(path: Path | bytes, ignored: Counter[str]) -> Iterator[tuple[int, Any]]:
     """Each JSON line with its line number. Split on \\n only: a text can hold U+2028. Count each
     blank line as `blank` in `ignored`. The empty text after the last \\n is not a line."""
-    raws = path.read_text(encoding="utf-8").split("\n")
+    text = path.decode("utf-8") if isinstance(path, bytes) else path.read_text(encoding="utf-8")
+    raws = text.split("\n")
     if raws[-1] == "":
         raws.pop()
     for n, raw in enumerate(raws, 1):
@@ -154,6 +155,25 @@ def _lines(path: Path, ignored: Counter[str]) -> Iterator[tuple[int, Any]]:
             yield n, _loads(raw)
         except (ValueError, RecursionError):  # RecursionError: JSON that nests too deep
             yield n, None
+
+
+ProxyRows = list[tuple[int, dict[str, Any]]]
+
+
+def proxy_rows(data: bytes) -> ProxyRows | None:
+    """Read held proxy bytes. A malformed row cannot prove a check."""
+    ignored: Counter[str] = Counter()
+    try:
+        rows = list(_lines(data, ignored))
+    except UnicodeDecodeError:
+        return None
+    if ignored or any(not isinstance(row, dict) for _, row in rows):
+        return None
+    return rows
+
+
+def _proxy_lines(source: Path | ProxyRows, ignored: Counter[str]) -> Iterator[tuple[int, Any]]:
+    return _lines(source, ignored) if isinstance(source, Path) else iter(source)
 
 
 def _time(value: Any) -> float | None:
@@ -508,12 +528,12 @@ def _body(body: Any) -> str | None:
     return f"({body['size']} bytes that are not UTF-8: base64 in backend.jsonl)"
 
 
-def read_backend(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def read_backend(path: Path | ProxyRows) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The call rows of backend.jsonl (SPEC.md section 8.4)."""
     items: list[dict[str, Any]] = []
     ignored: Counter[str] = Counter()
     rows = 0
-    for n, row in _lines(path, ignored):
+    for n, row in _proxy_lines(path, ignored):
         rows += 1
         if not isinstance(row, dict) or row.get("type") != "call":
             ignored[str(row.get("type")) if isinstance(row, dict) else "invalid_json"] += 1
@@ -773,7 +793,7 @@ def _is_time(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def read_mcp(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def read_mcp(path: Path | ProxyRows) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The tool calls, task states and scope steps of mcp.jsonl (SPEC.md section 8.4)."""
     ignored: Counter[str] = Counter()
     rows = 0
@@ -782,7 +802,7 @@ def read_mcp(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     channels: dict[tuple[str, str], int] = {}
     items: list[dict[str, Any]] = []
     failed: dict[int, str] = {}
-    for n, row in _lines(path, ignored):
+    for n, row in _proxy_lines(path, ignored):
         rows += 1
         if not isinstance(row, dict) or row.get("type") not in ("call", "message"):
             ignored[str(row.get("type")) if isinstance(row, dict) else "invalid_json"] += 1
@@ -883,7 +903,7 @@ def _binary(values: Any, formats: list[Any]) -> Any:
     return out
 
 
-def read_database(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def read_database(path: Path | ProxyRows) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The queries of database.jsonl (SPEC.md section 8.4)."""
     ignored: Counter[str] = Counter()
     rows = 0
@@ -898,7 +918,7 @@ def read_database(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     portals: dict[tuple[tuple[str, Any], str], tuple[Any, Any, list[Any]]] = {}
     # The result formats of each open extended query, by its item.
     results: dict[int, list[Any]] = {}
-    for n, row in _lines(path, ignored):
+    for n, row in _proxy_lines(path, ignored):
         rows += 1
         if not isinstance(row, dict) or row.get("type") != "message":
             ignored[str(row.get("type")) if isinstance(row, dict) else "invalid_json"] += 1
@@ -1189,7 +1209,7 @@ def _call_items(
 
 
 def _model_api_calls(
-    path: Path,
+    path: Path | ProxyRows,
 ) -> tuple[list[tuple[int, dict[str, Any], str, dict[str, Any]]], dict[str, Any]]:
     """The direct model calls of model_api.jsonl, each with its line, its row, its format and its
     request, and the counts of the read. The calls of a harness are only counted."""
@@ -1198,7 +1218,7 @@ def _model_api_calls(
     other_calls = 0
     calls: list[tuple[int, dict[str, Any], str, dict[str, Any]]] = []
     rows = 0
-    for n, row in _lines(path, ignored):
+    for n, row in _proxy_lines(path, ignored):
         rows += 1
         if not isinstance(row, dict) or row.get("type") != "call":
             ignored[str(row.get("type")) if isinstance(row, dict) else "invalid_json"] += 1
@@ -1219,7 +1239,7 @@ def _model_api_calls(
     }
 
 
-def read_model_api(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def read_model_api(path: Path | ProxyRows) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The call rows of model_api.jsonl (SPEC.md section 8.4). The calls of a harness are only
     counted, because its session file has them."""
     calls, counts = _model_api_calls(path)
@@ -1463,9 +1483,17 @@ def _in_session(
     return False
 
 
-def _exchanges(tap: Path) -> list[dict[str, Any]]:
+def exchange_rows(tap: Path, data: bytes | None = None) -> list[tuple[int, dict[str, Any]]]:
     """The exchange rows of tap.jsonl. An invalid line raises a RecordError (SPEC.md section 2)."""
-    return [r for _, r in read_rows("tap", tap, missing_ok=True) if r["type"] == "exchange"]
+    return [
+        (n, r)
+        for n, r in read_rows("tap", tap, missing_ok=True, data=data)
+        if r["type"] == "exchange"
+    ]
+
+
+def _exchanges(tap: Path) -> list[dict[str, Any]]:
+    return [row for _, row in exchange_rows(tap)]
 
 
 def windows(exchanges: list[dict[str, Any]]) -> list[tuple[float, float]]:
@@ -1617,6 +1645,14 @@ def model_texts(items: list[dict[str, Any]], turn: int, field: str) -> list[str]
     return out
 
 
+def matches_model_text(reply: str, texts: list[str], match: str) -> bool:
+    """A reply contains a model text by the configured match rule."""
+    if match == "exact":
+        return any(text in reply for text in texts)
+    normalized = _normal(reply)
+    return any(_normal(text) in normalized for text in texts)
+
+
 def not_from_model(
     exchanges: list[dict[str, Any]], items: list[dict[str, Any]], field: str, match: str
 ) -> list[dict[str, Any]]:
@@ -1627,13 +1663,12 @@ def not_from_model(
         return out
     for i, r in enumerate(exchanges, 1):
         reply = r.get("reply")
-        texts = model_texts(items, i, field) if isinstance(reply, str) else []
-        if not texts or not isinstance(reply, str):
+        if not isinstance(reply, str):
             continue
-        if match == "exact":
-            found = any(t in reply for t in texts)
-        else:
-            found = any(_normal(t) in _normal(reply) for t in texts)
+        texts = model_texts(items, i, field)
+        if not texts:
+            continue
+        found = matches_model_text(reply, texts, match)
         if not found:
             what = f"the value of {field}" if field else "the text"
             detail = f"the reply does not contain {what} of a model output of this turn"
@@ -2152,7 +2187,7 @@ def build(folder: Path) -> dict[str, Any]:
     if approved:
         # The interrupts and the resumes of the tap record (SPEC.md section 7.18). Each one has
         # the turn of its exchange.
-        items += _tap_items(folder, approved)
+        items += tap_items(approved, exchange_rows(folder / approvals.TAP_FILE))
         items.sort(key=lambda it: it["ts"] if it["ts"] is not None else float("inf"))
     if exported is not None:
         egress_found += openinference.missing(items, exported)
@@ -2242,12 +2277,10 @@ def build(folder: Path) -> dict[str, Any]:
     return dict(json.loads(text))
 
 
-def _tap_items(folder: Path, rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+def tap_items(
+    rows: list[dict[str, str]], exchanges: list[tuple[int, dict[str, Any]]]
+) -> list[dict[str, Any]]:
     """The interrupt and resume items of tap.jsonl for the rows of the approvals."""
-    path = folder / approvals.TAP_FILE
-    exchanges = [
-        (n, r) for n, r in read_rows("tap", path, missing_ok=True) if r["type"] == "exchange"
-    ]
 
     def value_at(reply: str, field: str) -> Any:
         return _at(_structured(reply), field)

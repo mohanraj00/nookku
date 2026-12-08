@@ -22,7 +22,9 @@ from nookku import (
     bridge,
     discovery,
     gate_account,
+    gate_evidence,
     gate_proofs,
+    gate_targets,
     gate_totals,
     gate_trust,
     gate_write,
@@ -83,8 +85,8 @@ def base_pin(
     `recorded` true, and it also pins the manifest and each proxy record of the base."""
     copy = (seal.copy_files(base) or {}) if (tests_dir / base).is_dir() else {}
     names: tuple[str, ...] = RECORDED_FILES if recorded else REPLAY_FILES
-    if untrusted and not recorded:
-        names += (verdict.MANIFEST,)
+    if untrusted:
+        names += (gate_targets.FILE,) if recorded else (verdict.MANIFEST,)
     pin: dict[str, Any] = {
         "base": base,
         "files": {n: copy[n] for n in names if isinstance(copy.get(n), str)},
@@ -188,6 +190,8 @@ def ledger_row(
     row["test"] = folder.name
     copy = seal.copy_files(folder.name) or {}
     names = [*EVIDENCE, *script.COPIES.values(), *([TAP] if base is not None else [])]
+    if pinned is not None and "verdict_limits" in pinned:
+        names.extend(gate_evidence.FILES)
     row["files"] = {n: copy[n] for n in names if isinstance(copy.get(n), str)}
     return row
 
@@ -408,7 +412,10 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
             value = row.get("files")
             files = value if isinstance(value, dict) else {}
             # The ledger can pin only evidence files.
-            for file in (n for n in files if n in (*EVIDENCE, TAP, *script.COPIES.values())):
+            allowed = (*EVIDENCE, TAP, *script.COPIES.values())
+            if untrusted:
+                allowed += gate_evidence.FILES
+            for file in (n for n in files if n in allowed):
                 data[file] = _bytes(folder / file)
             info = out[test] = {"seal": problem, "copy": seal.copy_files(test), "files": data}
         elif untrusted and isinstance(name, str) and isinstance(pin, dict):
@@ -417,8 +424,9 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
             continue
         if isinstance(pin, dict) and isinstance(base, str) and state.is_test_id(base):
             names = RECORDED_FILES if pin.get("recorded") is True else REPLAY_FILES
-            if untrusted and verdict.MANIFEST not in names:
-                names = (*names, verdict.MANIFEST)
+            if untrusted:
+                extra = gate_targets.FILE if pin.get("recorded") is True else verdict.MANIFEST
+                names = (*names, extra)
             info["base"] = _base_evidence(tests_dir / base, pin.get("files"), names)
     return out
 
@@ -460,6 +468,48 @@ def _pin_problem(
     return None
 
 
+def _classification_files(
+    names: tuple[str, ...], pins: Any, info: dict[str, Any]
+) -> dict[str, bytes | None]:
+    """Use only held bytes that match both pins. An absent optional record has no rows."""
+    pinned = pins if isinstance(pins, dict) else {}
+    copy, data = info.get("copy") or {}, info.get("files") or {}
+    out = {}
+    for name in names:
+        if _pin_problem(name, pinned, copy, data) is None:
+            out[name] = data[name]
+        elif name in gate_evidence.PARSERS and name not in pinned and name not in copy:
+            out[name] = b""
+        else:
+            out[name] = None
+    return out
+
+
+def _proved_entry_checks(
+    limits: set[str],
+    declared: dict[str, Any],
+    row: dict[str, Any] | None,
+    proof: dict[str, Any] | None,
+    checks: list[dict[str, Any]],
+) -> set[str]:
+    if row is None or proof is None or not limits & gate_evidence.CLASSIFIED:
+        return set()
+    passed = {check["check"] for check in checks if check["verdict"] == PASS}
+    if not {"evidence", "script", "entry", "entry_trust"} <= passed:
+        return set()
+    manifest = _json(proof["files"][verdict.MANIFEST])
+    want = declared["replay"]
+    base = None
+    if want and want["recorded"]:
+        if not {"missing_base", "recorded"} <= passed:
+            return set()
+        base = _classification_files(
+            (gate_targets.FILE, *replay.COPIED), row["replay"].get("files"), proof["base"]
+        )
+    files = _classification_files(gate_evidence.FILES, row.get("files"), proof)
+    return gate_evidence.proved(limits, manifest, files, base)
+
+
 def _check(name: str, ok: bool, text: str | None = None) -> dict[str, Any]:
     return {"check": name, "verdict": PASS if ok else FAIL, "text": None if ok else text}
 
@@ -497,7 +547,6 @@ def _test_checks(
     record: dict[str, Any],
     counted: dict[str, int | None],
     trust: dict[str, Any] | None = None,
-    entry_limits: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """The checks of one declared test. The first check that cannot use its records stops the
     list, so that no later check reads bytes that the seal does not cover. `record` gets the
@@ -557,11 +606,6 @@ def _test_checks(
     if trust is not None:
         text = "The test does not record the gate entry mode and a proven stop."
         checks.append(_check("entry_trust", gate_trust.proven(manifest), text))
-        limits = manifest.get("verdict")
-        if entry_limits is not None and isinstance(limits, dict):
-            names = limits.get("limits")
-            if isinstance(names, dict):
-                entry_limits.update(names)
     report = verdict.compute(row["test"], manifest, [], data[verdict.FINDINGS])
     stored = _json(data[verdict.FILE])
     if stored != report:
@@ -790,9 +834,7 @@ def compute(
         if trust is not None and proof is None:
             proof = evidence.get(f"skipped:{test['name']}")
         limits = app_limits[n] if n < len(app_limits) else set()
-        checks = _test_checks(
-            test, row, inputs.get(test["name"], {}), proof, record, used, trust, limits
-        )
+        checks = _test_checks(test, row, inputs.get(test["name"], {}), proof, record, used, trust)
         ok = all(c["verdict"] == PASS for c in checks)
         out: dict[str, Any] = {
             "name": test["name"],
@@ -801,7 +843,9 @@ def compute(
             "checks": checks,
         }
         if trust is not None:
-            out[gate_trust.SUPPLIED] = gate_trust.entry_limits(test, declared_totals, limits)
+            limited = gate_trust.entry_limits(test, declared_totals, limits)
+            proved = _proved_entry_checks(limited, test, row, proof, checks)
+            out[gate_trust.SUPPLIED] = sorted(limited - proved)
         if not any(c["check"] == gate_trust.FIELD and c["verdict"] == FAIL for c in checks):
             outside_failures.judge(out, proof)
         if test["persona"] is not None:
@@ -977,6 +1021,7 @@ def summary(report: dict[str, Any]) -> list[str]:
         if test.get("replay", {}).get("recorded") is True:
             about += f", recorded backends of {test['replay']['base']}"
         lines.append(f"{test['name']} ({about}): {test['verdict']}. {text}")
+    lines.extend(gate_trust.supplied_lines(report))
     for proof in report.get("proofs", []):
         text = "; ".join(f"{f['reason']}: {f['text']}" for f in proof["failures"])
         lines.append(f"Proof file {proof['path']}: {proof['verdict']}. {text}")

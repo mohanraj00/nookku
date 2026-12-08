@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from nookku import gate, seal, state
+from nookku import gate, gate_trust, seal, state
 from nookku.gate_file import GateError, no_duplicates
 from nookku.record import json_text, loads
 
@@ -103,6 +103,8 @@ def read_gate(root: Path, name: str) -> dict[str, Any]:
     if not folder.is_dir():
         return {"result": None, "error": f"no gate folder {name}", "result_sha256": None}
     result, error = gate.verify(folder)
+    if result is not None and (supplied := gate_trust.supplied_lines(result)):
+        result, error = None, " ".join(supplied)
     sha = (seal.copy_files(name) or {}).get(gate.RESULT)
     return {
         "result": result,

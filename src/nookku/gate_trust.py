@@ -30,11 +30,11 @@ def proven(manifest: object) -> bool:
     )
 
 
-def entry_limits(test: dict[str, Any], totals: list[dict[str, Any]], limits: set[str]) -> list[str]:
-    """The limited checks that can use entry-supplied data, in name order."""
+def entry_limits(test: dict[str, Any], totals: list[dict[str, Any]], limits: set[str]) -> set[str]:
+    """The limited checks that can use entry-supplied data."""
     limits = limits | test["limits"].keys()
     limits.update(total["check"] for total in totals if test["name"] in total["tests"])
-    return sorted(limits - INDEPENDENT)
+    return limits - INDEPENDENT
 
 
 def verify_lists(stored: object, computed: dict[str, Any]) -> str | None:
@@ -66,6 +66,15 @@ def verify_lists(stored: object, computed: dict[str, Any]) -> str | None:
             names = ", ".join(sorted(set(want) | set(actual))) or "none"
             problem = "is missing" if SUPPLIED not in row else "differs from the sealed files"
             failures.append(f"Test {name}: {SUPPLIED} {problem}. Checks: {names}.")
-        elif want:
-            failures.append(f"Test {name}: entry-supplied checks: {', '.join(want)}.")
     return " ".join(failures) or None
+
+
+def supplied_lines(report: dict[str, Any]) -> list[str]:
+    """Name each test with a nonempty list from a verified report."""
+    if FIELD not in report:
+        return []
+    return [
+        f"Test {test['name']}: entry-supplied checks: {', '.join(test[SUPPLIED])}."
+        for test in report["tests"]
+        if test[SUPPLIED]
+    ]

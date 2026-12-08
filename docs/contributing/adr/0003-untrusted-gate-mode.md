@@ -53,6 +53,8 @@ The mode does not cover these items, with each option:
 - A fault of the kernel, the container runtime or the sandbox.
 - A denial of service, for example a full disk. Then a record write fails, and the test fails closed.
 
+The [evidence rule](../../../SPEC.md#evidence-of-an-untrusted-entry) gives the source rules and the checks that the gate reports.
+
 ## Option A: a second account
 
 The owner of the machine makes one account for the entry, for example `nookku-entry`, one time. One sudo rule lets the gate account run commands as that account. The bridge starts each untrusted process with `sudo -n -u nookku-entry`, with a clean environment. At the end of a test, it stops each process of that account, and it continues only if the stop is proven (property 5). The setup also puts the account in `cron.deny` and `at.deny` and does not enable linger, so the account cannot use cron or `at`. The entry can enable its own linger, so the mode checks this before each test (property 5). One gate run at a time can use the account, and a lock file enforces this.

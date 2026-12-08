@@ -1019,3 +1019,95 @@ def test_a_proof_link_in_a_private_folder_checks_its_target(
     public.chmod(0o644)
     _, result = shop.result(capsys)
     assert result["proofs"][0]["verdict"] == "pass"
+
+
+def test_gate_names_the_evidence_of_a_citation(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from toy_stock_server import StockServer
+
+    from nookku import gate_targets
+
+    shop.configure(models=["claude-code"], citation_field="sources")
+    shop.file.write_text(
+        json.dumps(
+            {
+                "v": 1,
+                "tests": [
+                    {"name": "stock", "script": "shop.jsonl", "limits": {"citation_not_read": 0}}
+                ],
+            }
+        )
+    )
+    reply = '{"sources":["left"]}'
+    shop.entry(
+        repr(reply),
+        body="""
+from datetime import datetime, timezone
+path = home / ".claude/projects/shop/3193f640-2f6f-424c-a05d-c14718eadf32.jsonl"
+path.parent.mkdir(parents=True)
+""",
+        turn="""
+    stamp = datetime.now(timezone.utc).isoformat()
+    tool = {"type": "tool_use", "id": "stock", "name": "Read"}
+    result = {"type": "tool_result", "tool_use_id": "stock", "content": "left"}
+    with path.open("a") as out:
+        for kind, item in (("assistant", tool), ("user", result)):
+            print(json.dumps({"type": kind, "timestamp": stamp,
+                              "message": {"content": [item]}}), file=out)
+""",
+    )
+
+    def check(folder: Path, names: list[str]) -> None:
+        args = ["gate", "verify", str(folder), "--entry-trust", "untrusted"]
+        assert main(args) == 0
+        output = capsys.readouterr().out
+        assert ("entry-supplied checks: citation_not_read" in output) == bool(names)
+        assert main([*args, "--no-entry-supplied"]) == (2 if names else 0)
+        if names:
+            output = capsys.readouterr().out
+            assert "stock" in output and "citation_not_read" in output
+
+    folder, result = shop.result(capsys)
+    assert result["tests"][0]["entry_supplied"] == ["citation_not_read"]
+    check(folder, ["citation_not_read"])
+
+    shop.configure(models=[], citation_field="sources")
+    shop.entry(
+        repr(reply),
+        body="from urllib.request import urlopen",
+        turn='    with urlopen(os.environ["STOCK_URL"] + "/stock?sku=teapot-set") as response:\n'
+        "        response.read()\n",
+    )
+    with StockServer() as stock:
+        backends = [{"name": "stock", "env": "STOCK_URL", "url": stock.url}]
+        discovery.register(shop.root, discovery.make(backends=backends))
+        folder, result = shop.result(capsys)
+        assert result["tests"][0]["entry_supplied"] == []
+        check(folder, [])
+        test = shop.folders(result)[0]
+        record = json.loads((test / "entry-targets.json").read_bytes())
+        assert record["targets"]["stock"]["before"] == record["targets"]["stock"]["after"]
+        assert record["targets"]["stock"]["before"][0]["listener"]["uid"] != record["entry_uid"]
+        assert len(stock.seen) == 1  # The target probes sent no HTTP request.
+
+        probe = gate_targets.observe
+        rounds = 0
+
+        def failed_after(targets: dict) -> dict:
+            nonlocal rounds
+            rounds += 1
+            return probe(targets) if rounds == 1 else {"stock": None}
+
+        monkeypatch.setattr(gate_targets, "observe", failed_after)
+        discovery.register(shop.root, discovery.make(backends=backends))
+        folder, result = shop.result(capsys)
+        assert rounds == 2
+        assert result["tests"][0]["entry_supplied"] == ["citation_not_read"]
+        check(folder, ["citation_not_read"])
+
+        discovery.register(shop.root, discovery.make(backends=backends))
+        _, result = shop.result(capsys, untrusted=False)
+        assert "entry_supplied" not in result["tests"][0]
+        assert not (shop.folders(result)[0] / "entry-targets.json").exists()
+        assert rounds == 2

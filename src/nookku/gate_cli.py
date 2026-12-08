@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, gate_release_cli, seal
+from nookku import bridge, gate_release_cli, gate_trust, seal
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_help: str) -> None:
@@ -22,6 +22,9 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
     verify = kinds.add_parser("verify", help="check a gate result against its seal")
     verify.add_argument("gate", nargs="?", help="a gate id or folder (default: the newest)")
     verify.add_argument("--entry-trust", choices=["untrusted"], help="require the entry mode")
+    verify.add_argument(
+        "--no-entry-supplied", action="store_true", help="require empty entry-supplied lists"
+    )
     gate_release_cli.add_parser(kinds)
     for cmd in (run, verify):
         cmd.add_argument("--root", type=Path, default=Path.cwd())
@@ -42,6 +45,12 @@ def command(
     def say(text: str, data: dict[str, Any]) -> None:
         print(json.dumps(data) if args.json else text)
 
+    required = getattr(args, "entry_trust", None)
+    strict = getattr(args, "no_entry_supplied", False)
+    if strict and required is None:
+        usage = "--no-entry-supplied requires --entry-trust untrusted."
+        say(f"nookku: {usage}", {"error": usage})
+        return 2
     error = tests_dir_error(args)
     if error is not None:
         say(f"nookku: {error}", {"error": error})
@@ -70,13 +79,16 @@ def command(
             say(f"nookku: {text}", {"error": text})
             return 2
         folder = found
-    required = getattr(args, "entry_trust", None)
     report, why = gate.verify(folder) if required is None else gate.verify(folder, required)
     head = [*lines, f"Gate {folder.name}: {folder}"]
     if report is None:
         text = f"The gate result cannot be used. {why}"
         say("\n".join([*head, f"FAIL: {text}"]), {"gate": str(folder), "error": text})
         return 1 if args.gate_command == "run" else 2
+    if strict and (supplied := gate_trust.supplied_lines(report)):
+        text = " ".join(supplied)
+        say("\n".join([*head, *supplied]), {"gate": str(folder), "error": text})
+        return 2
     say("\n".join([*head, *gate.summary(report)]), {"gate": str(folder), "result": report})
     if report["verdict"] == gate.INCONCLUSIVE:
         return gate.INCONCLUSIVE_EXIT

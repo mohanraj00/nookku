@@ -22,6 +22,7 @@ from nookku import (
     db_proxy,
     discovery,
     gate_account,
+    gate_targets,
     gate_trust,
     mcp_proxy,
     model_api,
@@ -263,6 +264,18 @@ def running(
         with contextlib.ExitStack() as cleanup:
             cleanup.callback(tap.server_close)
             try:
+                targets: dict[str, gate_targets.Endpoint] = {}
+                before = {}
+                if account is not None:
+                    targets = {
+                        p.backend.name: (p.host, p.port or (443 if p.scheme == "https" else 80))
+                        for p in every
+                        if p.player is None
+                    }
+                    targets.update(
+                        {d.database.name: (d.database.host, d.database.port) for d in dbs}
+                    )
+                    before = gate_targets.observe(targets)
                 agent.start()
                 log(f"entry started: {config.entry}")
                 assert agent.proc is not None
@@ -343,6 +356,12 @@ def running(
                         else:
                             manifest[gate_trust.STOPPED] = True
                             cur["entry_diagnostic"] = agent.entry_diagnostic
+                            after = gate_targets.observe(targets)
+                            with contextlib.suppress(OSError):
+                                bridge._write_json(
+                                    folder / gate_targets.FILE,
+                                    gate_targets.record(account.uid, before, after),
+                                )
                     tap.shutdown()
                     if watcher is not None:
                         watcher.stop()
