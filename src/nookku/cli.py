@@ -591,7 +591,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # in the same pipe.
         print(f"Project root: {args.root.resolve()}", flush=True)
     if args.command == "gate" and args.gate_command == "run" and args.entry_account is not None:
-        # The account and platform checks precede any move of legacy state.
+        # gate.run moves an old state folder after its platform and account checks.
         return gate_cli.command(args, _tests_dir_error)
     if isinstance(getattr(args, "root", None), Path):
         error = move_old_state(args.root.resolve())

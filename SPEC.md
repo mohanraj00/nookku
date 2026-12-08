@@ -310,7 +310,7 @@ Each adapter maps onto the agent contract (section 6):
 - If the tap cannot write the row of a stray line that waits before a request, it does not send the request to the agent. If it cannot write the row of a stray line during a request, it still reads the reply line, so that the next request does not get it as a stray line.
 - If the tap cannot write a stray row at the end of a test, it writes the error to stderr and does not write the other stray rows. No caller waits for these rows, so the end of the test continues.
 
-In untrusted entry mode, the bridge proves the stop of the entry account before it closes the tap (section 7.15). The entry has no tap token. The runner gives the entry a pipe for stderr. A bridge thread writes the first 1 MiB of stderr to `app.log` and adds one line if it cuts the log. It continues to read after the limit. The entry gets no descriptor for the file. After a proven stop, the thread ends before the seal. If the stop is not proven, the end does not wait for the pipe to close.
+In untrusted entry mode, the bridge proves the stop of the entry account before it closes the tap (section 7.15). The tap sends no signal to the entry, also after a timeout or an exit of the entry. After a timeout, it returns status 504 and writes the same row, and it sends no later request to the entry. The processes of the entry can continue until the end of the test. Then the bridge stops each process of the account. The entry has no tap token. The runner gives the entry a pipe for stderr. A bridge thread writes the first 1 MiB of stderr to `app.log` and adds one line if it cuts the log. It continues to read after the limit. The entry gets no descriptor for the file. After a proven stop, the thread ends before the seal. If the stop is not proven, the end does not wait for the pipe to close.
 
 `app.log` is entry-supplied text. The tap discards stray lines. If the entry exits, sends no reply in time or sends a line that is not a valid reply, the tap uses fixed error text and the exit code if it has one. Text from `app.log` and from stray lines goes into no tap row, error body, finding or input of `outside_failures`. An error reply (section 6) is an answer of the agent. The tap records it and passes it on with no change, as in the normal mode, and it is not an input of `outside_failures`. On an early exit or a failed turn, the bridge prints the exit code if known and the last 20 lines of `app.log`, labeled as text from the entry. It limits each line and shows control characters and bidirectional format characters as escapes. These lines go to stderr. JSON output stays on stdout.
 
@@ -320,7 +320,7 @@ Each timeout on the relay path ends before the next one, so that each part gets 
 
 | Order | Timeout | Seconds |
 |---|---|---|
-| 1 | The agent timeout of the tap, the same in HTTP mode and stdio mode | [240](src/nookku/stdio.py#L26) |
+| 1 | The agent timeout of the tap, the same in HTTP mode and stdio mode | [240](src/nookku/stdio.py#L27) |
 | 2 | The tap answers the relay, at most 5 seconds after the agent timeout | [245](tests/test_timeouts.py#L21) |
 | 3 | The relay waits for the tap of a test (section 7) | [270](src/nookku/state.py#L21) |
 | 3 | The relay waits for the tap of section 4.1 | [280](src/nookku/kit.py#L33) |
@@ -533,7 +533,7 @@ In untrusted entry mode (section 7.15), the bridge supplies these variables and 
 
 A test runs the entry from `start` to `end`. A new conversation is a new test: each test starts a new entry process with a new test id.
 
-**The state folder.** `.nookku/` in the project holds the configuration and the tests. verbatim-relay 0.3.x and earlier used `.verbatim-relay/`. Each command with a project root moves `.verbatim-relay/` to `.nookku/` before it does its work, with one rename, so each record and each seal stays as it is. A `record` path in `.verbatim-relay/` in `config.json` then changes to the same file in `.nookku/`. If both folders exist, nothing moves: the command stops with exit 1, and the relay blocks the event with exit 2.
+**The state folder.** `.nookku/` in the project holds the configuration and the tests. verbatim-relay 0.3.x and earlier used `.verbatim-relay/`. Each command with a project root moves `.verbatim-relay/` to `.nookku/` before it does its work, with one rename, so each record and each seal stays as it is. `nookku gate run --entry-account` moves the folder after it checks the platform and the account, and before it starts a test. If it cannot move the folder, it exits with 2. A `record` path in `.verbatim-relay/` in `config.json` then changes to the same file in `.nookku/`. If both folders exist, nothing moves: the command stops with exit 1, and the relay blocks the event with exit 2.
 
 **The tests folder.** The tests folder holds one folder for each test (section 7.2). Each command that reads or writes a test finds the tests folder with this order:
 
@@ -1251,7 +1251,6 @@ A gate run is one declared set of scripted tests (section 7.10), with optional p
 | `proofs` | list | Optional. 0 to 200 proof files (below, #572). |
 | `groups` | object | Optional. 0 to 200 groups of tests (below, #757). |
 | `totals` | list | Optional. 0 to 200 total limits (below, #757). |
-
 | `entry_trust` | string | Optional. The only value is `untrusted`. The run requires `--entry-account`. |
 
 Each test is an object with these keys. A key that is not in this table is refused, so an older Nookku does not ignore a check that a later version adds.

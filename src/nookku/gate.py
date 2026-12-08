@@ -33,6 +33,7 @@ from nookku import (
     state,
     verdict,
 )
+from nookku.config import move_old_state
 from nookku.gate_file import FILE_KEYS as FILE_KEYS
 from nookku.gate_file import VERSION as VERSION
 from nookku.gate_file import GateError as GateError
@@ -204,6 +205,10 @@ def run(
     completed = None
     try:
         with AccountRunner(entry_account) as runner:
+            # The platform and account checks come before the move of an old state folder.
+            problem = move_old_state(root)
+            if problem:
+                raise GateError(f"no test started: {problem}")
             completed = _run(root, gate_path, subject, runner)
     except AccountError as error:
         # A failed test already has its reason in the sealed result. A cleanup retry may
