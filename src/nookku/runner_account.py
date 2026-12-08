@@ -77,7 +77,9 @@ try:
     signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
     os.execvpe(what["argv"][0], what["argv"], what["env"])
 except (OSError, ValueError, TypeError) as error:
-    print(error, file=sys.stderr)
+    # Only the text of the system: another message can hold a value of the packet.
+    if isinstance(error, OSError) and error.strerror:
+        print("cannot start the command:", error.strerror, file=sys.stderr)
     sys.exit(1)
 """
 

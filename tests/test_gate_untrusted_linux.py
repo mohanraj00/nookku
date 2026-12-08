@@ -317,9 +317,9 @@ path.write_text("{}\\n")
         manifest = json.loads((test / "manifest.json").read_bytes())
         assert manifest["entry_stopped"] is True
         assert sorted(manifest["entry_supplied"]) == [
-            "app.log",
             ".claude/projects/shop/3193f640-2f6f-424c-a05d-c14718eadf32.jsonl",
             "app-state/state",
+            "app.log",
         ]
         assert manifest["model_sessions"][0]["file"].startswith(".claude/projects/")
         assert seal.verify(test)["intact"]
