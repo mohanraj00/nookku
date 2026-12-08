@@ -33,13 +33,13 @@ The example is [examples/toy-shop-docs/](../../examples/toy-shop-docs/), a toy s
 
 The commands use the account name `nookku-entry`. Do steps 1 to 4 one time for each host, with the gate account. On a GitHub-hosted runner, do them in each job, because each job gets a new machine.
 
-### 1. Install cron and at
+### 1. Install cron, at and acl
 
 ```bash
-sudo apt-get update -qq && sudo apt-get install -y -qq at cron
+sudo apt-get update -qq && sudo apt-get install -y -qq acl at cron
 ```
 
-Reason: before each test, the gate asks `crontab` and `atq` if the account has a job. If a command is missing, the gate cannot know the answer, and it refuses.
+Reason: before each test, the gate asks `crontab` and `atq` if the account has a job. If a command is missing, the gate cannot know the answer, and it refuses. The package `acl` has the command `setfacl`, which gives a right to one account only.
 
 ### 2. Make a new system account
 
@@ -98,10 +98,10 @@ Do these steps in each new checkout, after `nookku init` and `nookku register` a
 1. Let the entry account pass through your home folder, if the checkout is in it:
 
    ```bash
-   chmod o+x "$HOME"
+   setfacl -m u:nookku-entry:x "$HOME"
    ```
 
-   The entry must read the checkout. With this right, the account cannot list your home folder, but it can read a file there that all accounts can read. Keep each secret in a file that only you can read.
+   The entry must read the checkout. The command gives the right only to the entry account. Do not use `chmod o+x` here: it gives the right to each account of the host. With this right, the entry account cannot list your home folder, but it can read a file there that all accounts can read. Keep each secret in a file that only you can read.
 
 2. Remove the write access to the Python of the gate:
 
@@ -206,8 +206,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Install Nookku
         run: uv tool install --python 3.12 nookku
-      - name: Install cron and at
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq at cron
+      - name: Install cron, at and acl
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq acl at cron
       - name: Make the entry account
         run: |
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin nookku-entry
@@ -230,7 +230,7 @@ jobs:
             | nookku register
       - name: Set the file rights
         run: |
-          chmod o+x "$HOME"
+          setfacl -m u:nookku-entry:x "$HOME"
           base="$("$(uv tool dir)/nookku/bin/python" -I -c 'import sys; print(sys.base_prefix)')"
           case "$base" in /usr) ;; *) sudo chmod -R go-w "$base" ;; esac
           chmod -R go-w "$(uv tool dir)" .
@@ -284,7 +284,7 @@ Before the first test, a refusal starts with `nookku: no test started:`, makes n
 |---|---|
 | `the entry account has a cron job. Remove the job`, or `has an at job` | Make a new account. Deny cron and `at` before its first use. |
 | `the entry account has linger enabled. Disable linger` | Run `loginctl disable-linger nookku-entry` with root. An entry can enable linger for its own account, so also examine the tested code. |
-| `cannot check cron jobs. Check crontab access`, or `cannot check at jobs. Check atq access` | Do [step 1](#1-install-cron-and-at). |
+| `cannot check cron jobs. Check crontab access`, or `cannot check at jobs. Check atq access` | Do [step 1](#1-install-cron-at-and-acl). |
 | `cannot check linger. Check loginctl access` | Use a host with systemd and its login manager. |
 | `the entry account can use sudo. Remove its sudo rights` | Remove each sudo rule of the entry account, also a rule of its groups. |
 | `cannot check the sudo rights of the entry account.` | Add the line `Defaults:nookku-entry listpw=never` of [step 4](#4-add-the-sudo-rule). |
@@ -295,7 +295,7 @@ Before the first test, a refusal starts with `nookku: no test started:`, makes n
 
 | Text | What to do |
 |---|---|
-| `the entry account cannot read '<path>'. Give it read access` | Give read access to the project folder, and `o+x` to each folder above it. |
+| `the entry account cannot read '<path>'. Give it read access` | Give read access to the project folder. For each folder above it that the account cannot pass, run `setfacl -m u:nookku-entry:x <folder>`. |
 | `the entry account can write '<path>'. Remove that access` | Run `chmod go-w` on the path that the text names. It can be a folder above the file. |
 | `the entry account can read '<path>'. Remove that access` | Run `chmod go-rwx` on the path. |
 | `the Git folder <path> borrows objects from another folder` | Make a clone with its own objects. |
