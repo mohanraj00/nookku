@@ -51,7 +51,7 @@ nookku gate run gates/gate.json --subject sha256:ab12cd34 --entry-account shop-e
 nookku gate verify gate-20261127-194230-d1edf94f --entry-trust untrusted
 ```
 
-Set `"entry_trust": "untrusted"` in the gate file to require the account option. The run checks the account and the paths before it makes a gate folder. On macOS it exits with 2 before it starts a process or writes a file. See [ADR 0003](../../contributing/adr/0003-untrusted-gate-mode.md) and [the gate result contract](../gate-result.md#the-trust-model).
+Set `"entry_trust": "untrusted"` in the gate file to require the account option. The run checks the account and the paths before it makes a gate folder. On macOS it exits with 2 before it starts a process or writes a file. If the project names an answer key, the account must not be able to read the key or the Git folder of the checkout, because a commit can hold a copy of the key. See [ADR 0003](../../contributing/adr/0003-untrusted-gate-mode.md) and [the gate result contract](../gate-result.md#the-trust-model).
 
 Use [`entry_env`](../config.md#test-keys) to name the variables the entry needs. A stdio MCP server with a variable causes a refusal in this mode.
 

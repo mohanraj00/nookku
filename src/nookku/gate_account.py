@@ -95,6 +95,24 @@ def _git_paths(root: Path) -> list[Path]:
         raise GateError(f"cannot read the Git paths at {pointer}") from None
 
 
+def _git_objects(git: list[Path]) -> list[Path]:
+    """The Git folders that can hold a copy of an answer key, for example from a commit."""
+    if not git:
+        return []
+    gitdir, common = git[1:3]
+    objects = common / "objects"
+    try:
+        borrowed = (objects / "info" / "alternates").read_bytes().strip()
+    except FileNotFoundError:
+        borrowed = b""
+    if borrowed:
+        raise GateError(
+            f"the Git folder {common} borrows objects from another folder, which can hold an "
+            "answer key. Use a clone with its own objects"
+        )
+    return [gitdir, common, objects]
+
+
 def _required_file(path: Path) -> Path:
     if not stat.S_ISREG(path.stat().st_mode):
         raise GateError(f"the gate input {path} is not a regular file")
@@ -148,12 +166,15 @@ def trusted_paths(
         executable = shutil.which(command)
         if executable is not None:
             protected.append(Path(executable))
+    keys: list[Path] = []
     for entry in dict.fromkeys(test["entry"] for test in tests):
         config = bridge.load_config(root, entry, read_key=False)
-        private.extend(root / key for key in config.policy.get("answer_keys", []))
+        keys.extend(root / key for key in config.policy.get("answer_keys", []))
         if config.answer_key is not None:
-            private.append(root / config.answer_key["file"])
+            keys.append(root / config.answer_key["file"])
         protected.extend(root / spec["path"] for spec in config.spec)
+    if keys:
+        private.extend([*keys, *_git_objects(git)])
     for test in tests:
         protected.extend(
             _required_file(base / test[key]) for key in FILE_KEYS if test[key] is not None
