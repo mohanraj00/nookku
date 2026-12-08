@@ -11,6 +11,7 @@ from nookku.config import KEYS, Config
 LIST_KEYS = {
     "entry",
     "entries",
+    "entry_env",
     "models",
     "evaluate",
     "otel",

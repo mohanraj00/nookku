@@ -12,6 +12,8 @@ import pytest
 
 from nookku import __version__, bridge, kit, mcp, state
 from nookku.cli import INTERNAL_COMMANDS, main
+from nookku.config import Config
+from nookku.config_flags import STRING_KEYS
 from nookku.kit import LEGEND
 from nookku.record import Writer
 
@@ -1045,3 +1047,20 @@ def test_each_start_with_no_entry_gives_the_command_that_writes_it(
     assert answer is not None and answer["reason"] == f"nookku: {NO_ENTRY}"
     assert not kit.is_on(tmp_path)
     assert state.current(tmp_path) is None
+
+
+def test_init_writes_the_list_of_entry_env(tmp_path: Path) -> None:
+    root = ["init", "codex", "--root", str(tmp_path)]
+    path = tmp_path / ".nookku" / "config.json"
+    assert main([*root, "--entry-env", "SHOP_REGION, SHOP_ID"]) == 0
+    assert json.loads(path.read_text())["entry_env"] == ["SHOP_REGION", "SHOP_ID"]
+    before = path.read_bytes()
+    assert main([*root, "--entry-env", "SHOP-REGION"]) == 1
+    assert path.read_bytes() == before
+    with pytest.raises(SystemExit):
+        main([*root, "--remove", "--entry-env", "SHOP_REGION"])
+
+
+def test_each_plain_string_flag_of_init_has_a_string_key() -> None:
+    defaults = vars(Config())
+    assert [k for k in STRING_KEYS if not isinstance(defaults[k], str)] == []
