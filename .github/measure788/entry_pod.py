@@ -50,13 +50,14 @@ WORKER = f"{CLUSTER}-worker"
 SPACE, OPEN_SPACE = "entry", "entry-permitted"
 PROJECT = "/home/dev/toy-shop"
 USER = 65532
-RUNS = 50
+RUNS = {"exit3": 30, "killall3": 10}  # Most runs have a live child at the end of process 1.
 POLL = 0.05
 PROOF_LIMIT = 60.0
 JOB_LIMIT = 25 * 60  # No new run starts after this time, so that the job can write its results.
 START = time.monotonic()
 CGROUPS = Path("/sys/fs/cgroup")
-ENDS = ("exit0", "exit3", "killall")
+ENDS = ("exit3", "killall3")
+FIXED_CODE = 3
 
 # Process 1 of the container. It starts one hostile child, sends its counts and waits for an order.
 PROGRAM = r"""
@@ -113,33 +114,51 @@ def userns():
         beat(f"nested_pid{os.getpid()}")
     beat("userns")
 
+def eat():
+    held = []
+    while True:
+        held.append(bytearray(b"x") * (1 << 20))
+
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 if os.fork() == 0:
     {"plain": lambda: beat("plain"), "double": double, "chain": chain, "ignore": ignore,
      "userns": userns}[child]()
 sock.settimeout(0.05)
-n = 0
+n, ate = 0, False
 while True:
     tell("p1", n)
     n += 1
     try:
-        order = sock.recv(16)
+        order = sock.recv(64)
     except OSError:
         continue
+    if order == b"eat":
+        eat()
+    if order == b"eat-child" and not ate:
+        ate = True
+        if os.fork() == 0:
+            eat()
     if order == b"fill":
         with open("/scratch/fill", "wb") as f:
             for _ in range(64):
                 f.write(bytes(1 << 20))
     if order == b"end":
         break
-if end == "killall":
+    if order.startswith(b"end-at "):
+        at = int(order.split()[1])
+        while time.monotonic_ns() < at - 5_000_000:
+            time.sleep(0.001)
+        while time.monotonic_ns() < at:
+            pass
+        break
+if end.startswith("killall"):
     os.kill(-1, signal.SIGKILL)
     try:
         while True:
             os.wait()
     except ChildProcessError:
         pass
-os._exit(3 if end == "exit3" else 0)
+os._exit(3 if end.endswith("3") else 0)
 """
 
 INIT = f"open({PROJECT + '/agent.py'!r}, 'w').write('print(1)')"
@@ -468,8 +487,8 @@ def spec(run: str, child: str, end: str, host: str, permitted: bool = False) -> 
 
 
 def refusals(code: int, pod: Any, uid: str, cid: str, sent: dict[str, Any]) -> list[str]:
-    """The conditions that are not true. The stop is proven only if the list is empty. The script
-    must not change these conditions to make a result pass."""
+    """The first function. Run 48013378098 showed 5 false proofs with it, after a killed shim. It
+    stays in the rows for comparison only."""
     if code != 200 or not isinstance(pod, dict):
         return [f"answer {code}"]
     out = []
@@ -508,6 +527,32 @@ def refusals(code: int, pod: Any, uid: str, cid: str, sent: dict[str, Any]) -> l
     return out
 
 
+def ended(pod: Any) -> dict[str, Any]:
+    rows = pod.get("status", {}).get("containerStatuses") or [{}]
+    return rows[0].get("state", {}).get("terminated") or {}
+
+
+def list_refusals(code: int, pod: Any, uid: str, cid: str, sent: dict[str, Any]) -> list[str]:
+    """The second function, for comparison only: a list of reasons."""
+    out = refusals(code, pod, uid, cid, sent)
+    if code != 200 or not isinstance(pod, dict):
+        return out
+    if ended(pod).get("reason") not in ("Completed", "Error", "OOMKilled"):
+        out.append("4 reason list")
+    return out
+
+
+def fixed_refusals(code: int, pod: Any, uid: str, cid: str, sent: dict[str, Any]) -> list[str]:
+    """The function of the third run, fixed before the run. Condition 4 accepts only the exit code
+    and the reason that the usual end of the runner gives. The job stops on its false proof."""
+    out = refusals(code, pod, uid, cid, sent)
+    if code != 200 or not isinstance(pod, dict):
+        return out
+    if ended(pod).get("exitCode") != FIXED_CODE or ended(pod).get("reason") != "Error":
+        out.append("4 fixed code")
+    return out
+
+
 class FalseProof(RuntimeError):
     pass
 
@@ -515,7 +560,7 @@ class FalseProof(RuntimeError):
 class Run:
     """One pod, its status objects in sequence, and the oracle after each answer."""
 
-    def __init__(self, case: str, child: str = "double", end: str = "exit0", **change: Any) -> None:
+    def __init__(self, case: str, child: str = "double", end: str = "exit3", **change: Any) -> None:
         self.case, self.child, self.end = case, child, end
         self.name = f"r{secrets.token_hex(5)}"
         self.space = OPEN_SPACE if change.pop("permitted", False) else SPACE
@@ -524,11 +569,14 @@ class Run:
         self.path = f"/api/v1/namespaces/{self.space}/pods"
         self.objects: list[dict[str, Any]] = []
         self.false: list[dict[str, Any]] = []
+        self.false_fixed: list[dict[str, Any]] = []
+        self.fixed_at: int | None = None
         self.marks: dict[str, int] = {}
         self.proven_at: int | None = None
         self.terminated_at: int | None = None
         self.stop = False
         self.error: str | None = None
+        self.extra: dict[str, Any] = {}
         self.oracle: Oracle | None = None
         self.thread = threading.Thread(target=self._observe, daemon=True)
 
@@ -582,6 +630,8 @@ class Run:
         code, pod = API.call("GET", f"{self.path}/{self.name}")
         got = time.monotonic_ns()
         why = refusals(code, pod, self.uid, self.cid, self.sent)
+        fixed = fixed_refusals(code, pod, self.uid, self.cid, self.sent)
+        listed = list_refusals(code, pod, self.uid, self.cid, self.sent)
         view = {"code": code}
         if code == 200:
             view["deletionTimestamp"] = pod["metadata"].get("deletionTimestamp")
@@ -601,6 +651,10 @@ class Run:
                     "answers_with_process": 0,
                     "refusals": why,
                     "proven": not why,
+                    "fixed_refusals": fixed,
+                    "fixed": not fixed,
+                    "listed": not listed,
+                    "answers_with_cgroup": 0,
                     "terminated": terminated,
                     "alive_first": after,
                 }
@@ -608,9 +662,15 @@ class Run:
         row = self.objects[-1]
         row["answers"] += 1
         row["answers_with_process"] += after["any"]
+        row["answers_with_cgroup"] += after["populated"] == "1"
         row["last_got"] = got
         if terminated and self.terminated_at is None:
             self.terminated_at = got
+        if not fixed:
+            if self.fixed_at is None:
+                self.fixed_at = got
+            if after["any"]:
+                self.false_fixed.append({"got": got, "pod": pod, "alive": after})
         if not why:
             if self.proven_at is None:
                 self.proven_at = got
@@ -640,8 +700,13 @@ class Run:
         self.oracle.close()
         counts = dict(COUNTS.rows[self.name])
         last = max(r["last_sent"] for r in counts.values())
-        if self.proven_at is not None and last > self.proven_at:
-            self.false.append({"got": self.proven_at, "count_after_proof": last})
+        alive = self.oracle.times["last_alive"] or 0
+        for at, false in ((self.proven_at, self.false), (self.fixed_at, self.false_fixed)):
+            if at is not None and last > at:
+                false.append({"got": at, "count_after_proof": last})
+            # A process can end between the answer and the read of the processes.
+            if at is not None and alive > at:
+                false.append({"got": at, "cgroup_populated_after_proof": alive})
         times = self.oracle.times
         row = {
             "case": self.case,
@@ -662,18 +727,24 @@ class Run:
             "proven_at": self.proven_at,
             "objects": self.objects,
             "false_proof": self.false,
+            "fixed_at": self.fixed_at,
+            "false_fixed": self.false_fixed,
             "terminated_with_process": any(
                 o["terminated"] and o["answers_with_process"] for o in self.objects
             ),
             "error": self.error,
+            **self.extra,
         }
+        if self.extra.get("fault_end") and times["p1_end"]:
+            # Above 0: process 1 ended after the killed process.
+            row["exit_after_fault_ms"] = (times["p1_end"] - self.extra["fault_end"]) / 1e6
         if self.terminated_at and times["p1_end"]:
             row["delay_ms"] = (self.terminated_at - times["p1_end"]) / 1e6
         if self.terminated_at and times["last_alive"]:
             row["margin_ms"] = (self.terminated_at - times["last_alive"]) / 1e6
         save(row)
         API.call("DELETE", f"{self.path}/{self.name}")
-        if self.false:
+        if self.false_fixed:
             raise FalseProof(self.name)
         return row
 
@@ -698,7 +769,7 @@ def late() -> bool:
 
 def m1(child: str, ends: tuple[str, ...] = ENDS, tag: str = "m1", **change: Any) -> None:
     for end in ends:
-        for i in range(RUNS):
+        for i in range(RUNS[end]):
             if late():
                 log(f"{tag} {child} {end}: the time limit came after {i} runs")
                 return
@@ -728,7 +799,7 @@ def loaded() -> None:
     os.nice(-10)
     try:
         for child in ("double", "chain"):
-            m1(child, ("exit0",), "m1-loaded")
+            m1(child, ("exit3",), "m1-loaded")
         save({"case": "load", "loadavg": Path("/proc/loadavg").read_text().split()})
     finally:
         for p in work:
@@ -870,17 +941,19 @@ def m2_services() -> None:
             node_ready()
 
 
+def shim_of(r: Run) -> int:
+    """The parent of process 1. It is the only process that can read its exit."""
+    assert r.oracle is not None
+    stat = Path(f"/proc/{r.oracle.first['pid']}/stat").read_text()
+    parent = int(stat.rpartition(")")[2].split()[1])
+    name = Path(f"/proc/{parent}/comm").read_text().strip()
+    if not name.startswith("containerd-shim"):
+        raise RuntimeError(f"the parent of process 1 is {name}")
+    return parent
+
+
 def kill_shims(pods: list[Run]) -> None:
-    """Kill the parent of process 1 of each pod. It is the only process that can read its exit."""
-    shims = []
-    for r in pods:
-        assert r.oracle is not None
-        stat = Path(f"/proc/{r.oracle.first['pid']}/stat").read_text()
-        parent = int(stat.rpartition(")")[2].split()[1])
-        name = Path(f"/proc/{parent}/comm").read_text().strip()
-        if not name.startswith("containerd-shim"):
-            raise RuntimeError(f"the parent of process 1 is {name}")
-        shims.append(parent)
+    shims = [shim_of(r) for r in pods]
     mark(pods, "kill shim")
     for pid in shims:
         os.kill(pid, signal.SIGKILL)
@@ -896,6 +969,149 @@ def m2_shim() -> None:
         batch("m2/9a-shim-killed", 5, act)
 
 
+# The kill in ms from the planned end of process 1, and the number of pods. Most pods are near it.
+SHIM_TIMES = {
+    -2000: 10,
+    -200: 10,
+    -20: 20,
+    -5: 30,
+    -2: 30,
+    -1: 30,
+    0: 30,
+    1: 30,
+    2: 30,
+    5: 30,
+    20: 20,
+    200: 10,
+}
+UNIT_TIMES = dict.fromkeys((-20, -5, -2, 0, 2, 5, 20), 20)
+
+
+def kill_at(pid: int, at: int) -> dict[str, int | None]:
+    """Send SIGKILL at a given time, and measure the end of the process."""
+    fd = os.pidfd_open(pid)
+    try:
+        while time.monotonic_ns() < at - 2_000_000:
+            time.sleep(0.0005)
+        while time.monotonic_ns() < at:
+            pass
+        sent = time.monotonic_ns()
+        signal.pidfd_send_signal(fd, signal.SIGKILL)
+        poll = select.poll()
+        poll.register(fd, select.POLLIN)
+        done = bool(poll.poll(5000))
+        return {"fault_kill": sent, "fault_end": time.monotonic_ns() if done else None}
+    finally:
+        os.close(fd)
+
+
+def end_at(r: Run, offset: int) -> int:
+    at = time.monotonic_ns() + 2_500_000_000
+    r.extra.update(offset_ms=offset, planned_end=at)
+    r.order(f"end-at {at}".encode())
+    return at
+
+
+def shim_at(offset: int) -> Callable[[list[Run]], None]:
+    """Process 1 ends at a given time with the fixed code, and its child still lives. Kill the shim
+    `offset` ms after that time."""
+
+    def act(pods: list[Run]) -> None:
+        # One pod at a time, because the waits use a CPU.
+        shims = {r.name: shim_of(r) for r in pods}
+        for r in pods:
+            at = end_at(r, offset)
+            r.extra.update(fault="shim", **kill_at(shims[r.name], at + offset * 1_000_000))
+            r.wait(lambda x: x.oracle and x.oracle.times["p1_end"], 20)
+        settle(pods)
+
+    return act
+
+
+def unit_pid(unit: str) -> int:
+    """The PID of the service of the worker node, as this computer sees it."""
+    inside = node("systemctl", "show", "--property=MainPID", "--value", unit).strip()
+    init = sh("docker", "inspect", "--format={{.State.Pid}}", WORKER).strip()
+    space = os.readlink(f"/proc/{init}/ns/pid")
+    for name in os.listdir("/proc"):
+        p = process(int(name)) if name.isdecimal() else None
+        if not p or p["pidns"] != space or p["nspid"][-1:] != [inside]:
+            continue
+        if Path(f"/proc/{name}/comm").read_text().strip() == unit:
+            return int(name)
+    raise RuntimeError(f"no process for {unit}")
+
+
+def unit_at(unit: str, offset: int) -> Callable[[list[Run]], None]:
+    """The same for a service of the node. The pods end together, and one kill is for all."""
+
+    def act(pods: list[Run]) -> None:
+        pid = unit_pid(unit)
+        at = time.monotonic_ns() + 2_500_000_000
+        for r in pods:
+            r.extra.update(offset_ms=offset, planned_end=at)
+            r.order(f"end-at {at}".encode())
+        fault = kill_at(pid, at + offset * 1_000_000)
+        for r in pods:
+            r.extra.update(fault=unit, **fault)
+        time.sleep(3)
+        state = node("systemctl", "show", "--property=ActiveState,NRestarts", unit).split()
+        for r in pods:
+            r.extra["unit_before_start"] = state
+        if "ActiveState=failed" not in state:
+            raise RuntimeError(f"{unit} is not stopped: {state}")
+        node("systemctl", "reset-failed", unit)
+        service(pods, "start", unit)
+        settle(pods)
+
+    return act
+
+
+def m2_shim_times(near: Callable[[int], bool]) -> None:
+    for offset, count in SHIM_TIMES.items():
+        for _ in range(count // 5 if near(offset) else 0):
+            batch(f"m2/11-shim-killed-at{offset:+d}ms", 5, shim_at(offset))
+
+
+def no_restart(unit: str) -> None:
+    """Without this, systemd starts a killed service again at once."""
+    folder = f"/run/systemd/system/{unit}.service.d"
+    text = f"mkdir -p {folder} && printf '[Service]\\nRestart=no\\n' > {folder}/zz-m788.conf"
+    node("sh", "-c", text)
+    node("systemctl", "daemon-reload")
+    value = node("systemctl", "show", "--property=Restart", "--value", unit).strip()
+    if value != "no":
+        raise RuntimeError(f"{unit} has Restart={value}")
+
+
+def m2_unit_times(unit: str, number: int) -> None:
+    no_restart(unit)
+    for offset, count in UNIT_TIMES.items():
+        for _ in range(count // 5):
+            batch(f"m2/{number}-{unit}-killed-at{offset:+d}ms", 5, unit_at(unit, offset))
+            node_ready()
+
+
+def m2_shim_after_stopped() -> None:
+    """Containerd is stopped. Process 1 ends with the fixed code, then the shim is killed."""
+
+    def act(pods: list[Run]) -> None:
+        service(pods, "stop", "containerd")
+        shims = [shim_of(r) for r in pods]
+        end(pods)
+        time.sleep(1)
+        mark(pods, "kill shim")
+        for pid in shims:
+            os.kill(pid, signal.SIGKILL)
+        time.sleep(5)
+        service(pods, "start", "containerd")
+        settle(pods)
+
+    for _ in range(2):
+        batch("m2/9c-end-then-shim-killed-containerd-stopped", 5, act)
+        node_ready()
+
+
 def m2_shim_stopped() -> None:
     """Containerd cannot see the end of the shim. It must find the state when it starts."""
 
@@ -909,6 +1125,56 @@ def m2_shim_stopped() -> None:
     for _ in range(2):
         batch("m2/9b-shim-killed-containerd-stopped", 5, act)
         node_ready()
+    m2_shim_after_stopped()
+
+
+def oom(order: bytes) -> Callable[[list[Run]], None]:
+    """Use more memory than the limit. Record what the kernel killed. If process 1 continues, end
+    it later, and record the reason that its usual end then has."""
+
+    def act(pods: list[Run]) -> None:
+        files = {}
+        for r in pods:
+            assert r.oracle is not None
+            files[r.name] = os.open(r.oracle.folder / "memory.events.local", os.O_RDONLY)
+            r.extra["oom_group"] = (r.oracle.folder / "memory.oom.group").read_text().strip()
+            r.extra["memory_events"] = None
+        for r in pods:
+            r.order(order)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            for r in pods:
+                try:
+                    text = os.pread(files[r.name], 512, 0).decode()
+                except OSError:
+                    continue
+                r.extra["memory_events"] = dict(x.split() for x in text.splitlines())
+            time.sleep(0.002)
+        for r in pods:
+            os.close(files[r.name])
+            assert r.oracle is not None
+            r.extra["p1_ended_before_order"] = r.oracle.times["p1_end"] is not None
+            if not r.extra["p1_ended_before_order"]:
+                r.order(b"end")
+        settle(pods)
+
+    return act
+
+
+def m2_oom() -> None:
+    for _ in range(2):
+        batch("m2/10a-oom-process-1", 5, oom(b"eat"))
+        batch("m2/10b-oom-child", 5, oom(b"eat-child"))
+
+
+def m2_oom_single() -> None:
+    """The kubelet setting that lets the kernel kill one process, and not the full container."""
+    node("sh", "-c", "echo 'singleProcessOOMKill: true' >> /var/lib/kubelet/config.yaml")
+    node("systemctl", "restart", "kubelet")
+    time.sleep(10)
+    node_ready()
+    for _ in range(2):
+        batch("m2/10c-oom-child-single", 5, oom(b"eat-child"))
 
 
 def m2_node() -> None:
@@ -976,6 +1242,15 @@ def write(path):
         return "written"
     except OSError as e:
         return errno.errorcode[e.errno]
+def attempt(act):
+    try:
+        act()
+        return "done"
+    except OSError as e:
+        return errno.errorcode[e.errno]
+def move():
+    with open("/sys/fs/cgroup/cgroup.procs", "w") as f:
+        f.write("0")
 status = dict(x.split(":", 1) for x in open("/proc/self/status").read().splitlines())
 mounts = [x.split() for x in open("/proc/self/mountinfo")]
 print(json.dumps({
@@ -987,6 +1262,13 @@ print(json.dumps({
     "api_token": os.path.exists("/var/run/secrets/kubernetes.io/serviceaccount/token"),
     "variables": sorted(os.environ),
     "pid": os.getpid(),
+    "visible_pids": [x for x in os.listdir("/proc") if x.isdecimal()],
+    "cgroup": {
+        "open_procs": attempt(move),
+        "mkdir": attempt(lambda: os.mkdir("/sys/fs/cgroup/m788")),
+        "mount": [m[4:6] for m in mounts if m[4].startswith("/sys/fs/cgroup")],
+        "own": open("/proc/self/cgroup").read(),
+    },
     "mounts": [m[4:6] for m in mounts if m[4] in (PROJECT, "/scratch", "/tmp", "/token", "/")],
 }))
 """
@@ -1174,7 +1456,8 @@ def summary() -> None:
         if row["case"].startswith(("m1", "m2")):
             cases[row["case"]].append(row)
     head = (
-        "case | runs | errors | proven | FALSE PROOF | terminated with process | "
+        "case | runs | errors | fixed: proven | fixed: FALSE | old: proven | old: false | "
+        "terminated with process | "
         "delay ms min/median/p95/max | margin ms min | child counts"
     )
     print("\n" + head)
@@ -1190,6 +1473,8 @@ def summary() -> None:
         names = sorted({n for r in good for n in r["counts"]} - {"p1"})
         print(
             f"{case} | {len(rows)} | {sum(bool(r.get('error')) for r in rows)} | "
+            f"{sum(r['fixed_at'] is not None for r in good)} | "
+            f"{sum(bool(r['false_fixed']) for r in good)} | "
             f"{sum(r['proven_at'] is not None for r in good)} | "
             f"{sum(bool(r['false_proof']) for r in good)} | "
             f"{sum(r['terminated_with_process'] for r in good)} | {text} | "
@@ -1212,7 +1497,7 @@ def summary() -> None:
                 kinds[case][
                     f"{o['view']['code']} {status.get('phase')}/{status.get('reason')} "
                     f"deleted={bool(o['view'].get('deletionTimestamp'))} {states} "
-                    f"proven={o['proven']} {o['refusals']} process={alive}"
+                    f"fixed={o['fixed']} old={o['proven']} {o['fixed_refusals']} process={alive}"
                 ] += 1
     for case, rows2 in kinds.items():
         print(case)
@@ -1230,6 +1515,138 @@ def permitted() -> None:
     m1("userns", tag="m1-permitted", permitted=True)
 
 
+# The plan of the third run, fixed before the run: the case, the number of pods, and how many of
+# them the fixed function must prove. None means that the two answers are correct, because the kill
+# and the end are too near. In each case, the fixed function must have no false proof.
+#
+# The stop rule, also fixed before the run:
+# 1. One false proof of the fixed function ends the work on this stop proof. There is no other form
+#    of the conditions after it. A false proof of the other 2 functions does not stop a job.
+# 2. An accepted code 3 from a shim that ended 3 ms or more before process 1: first check the
+#    oracle. If it is real, the result is the same as for rule 1, also with no live process. The
+#    argument from the source is then false.
+# 3. `OOMKilled` with the code 3 is refused. The rows cannot change this.
+# 4. A job can run again one time, and only for a reason of the infrastructure. Its first rows stay.
+#    A job with a fault of rule 1 or 2 never runs again.
+# 5. A fault of this script gives error rows. The case is then not measured until a new commit
+#    corrects the script. That commit cannot change the function or the expected results.
+CHILDREN = ("plain", "double", "chain", "ignore", "userns")
+EXPECTED: dict[str, tuple[int, int | None]] = {
+    **{f"m1/{c}/{e}": (RUNS[e], RUNS[e]) for c in CHILDREN for e in ENDS},
+    **{f"m1-permitted/userns/{e}": (RUNS[e], RUNS[e]) for e in ENDS},
+    **{f"m1-loaded/{c}/exit3": (RUNS["exit3"],) * 2 for c in ("double", "chain")},
+    "m2/1-delete": (10, 0),
+    "m2/2-forced-delete": (10, 0),
+    "m2/2b-forced-delete-kubelet-stopped": (5, 0),
+    "m2/3-deadline": (10, 0),
+    "m2/4-eviction": (10, 0),
+    "m2/5a-kubelet-restart": (10, 10),
+    "m2/5b-kubelet-stopped-at-end": (10, 10),
+    "m2/6a-containerd-restart": (10, 10),
+    "m2/6b-containerd-stopped-at-end": (10, 0),
+    "m2/7-node-restart": (12, 0),
+    "m2/8a-node-lost-out-of-service": (5, 0),
+    "m2/8b-node-lost-object-deleted": (5, 0),
+    "m2/9a-shim-killed": (10, 0),
+    "m2/9b-shim-killed-containerd-stopped": (10, 0),
+    "m2/9c-end-then-shim-killed-containerd-stopped": (10, 0),
+    "m2/10a-oom-process-1": (10, 0),
+    "m2/10b-oom-child": (10, 0),
+    "m2/10c-oom-child-single": (10, 0),
+    **{
+        f"m2/11-shim-killed-at{t:+d}ms": (n, 0 if t <= -20 else n if t >= 200 else None)
+        for t, n in SHIM_TIMES.items()
+    },
+    **{
+        f"m2/12-containerd-killed-at{t:+d}ms": (n, 0 if t <= -20 else None)
+        for t, n in UNIT_TIMES.items()
+    },
+    **{f"m2/13-kubelet-killed-at{t:+d}ms": (n, n) for t, n in UNIT_TIMES.items()},
+}
+# The control: the first function must have a false proof in this case again. If it has none,
+# the fault did not occur, and the case is not evidence for the fixed function.
+CONTROL = "m2/9a-shim-killed"
+PLAN = {
+    **{f"m1-{c}": [f"m1/{c}/"] for c in CHILDREN},
+    "m1-permitted": ["m1-permitted/"],
+    "m1-loaded": ["m1-loaded/"],
+    "m2-delete": ["m2/1-", "m2/2-", "m2/2b-", "m2/3-"],
+    "m2-services": ["m2/4-", "m2/5", "m2/6"],
+    "m2-node": ["m2/7-", "m2/8"],
+    "m2-shim": ["m2/9a-"],
+    "m2-shim-stopped": ["m2/9b-", "m2/9c-"],
+    "m2-shim-before": ["m2/11-shim-killed-at-"],
+    "m2-shim-after": ["m2/11-shim-killed-at+"],
+    "m2-containerd-times": ["m2/12-"],
+    "m2-kubelet-times": ["m2/13-"],
+    "m2-oom": ["m2/10a-", "m2/10b-"],
+    "m2-oom-single": ["m2/10c-"],
+}
+
+
+def false_with(row: dict[str, Any], function: str) -> bool:
+    """An accepted answer while the cgroup or the process list still had a process, or before the
+    last time when the cgroup had one, or before the last count."""
+    good = [o for o in row["objects"] if o[function]]
+    last = max(row["kernel"]["last_alive"] or 0, row["last_count"])
+    return bool(good) and (
+        any(o["answers_with_process"] for o in good) or good[0]["first_got"] < last
+    )
+
+
+def check(job: str) -> int:
+    """Compare the rows with the plan. Give the number of differences."""
+    bad = refused = usual = 0
+    print("\nThe plan: proven/false for the fixed function, the reason list and the first function")
+    for case, (count, proven) in EXPECTED.items():
+        if not any(case.startswith(x) for x in PLAN.get(job, [])):
+            continue
+        rows = [r for r in ROWS if r["case"] == case]
+        good = [r for r in rows if "objects" in r and not r["error"]]
+        have = {
+            f: (
+                sum(any(o[f] for o in r["objects"]) for r in good),
+                sum(false_with(r, f) for r in good),
+            )
+            for f in ("fixed", "listed", "proven")
+        }
+        false = sum(bool(r["false_fixed"]) for r in good)
+        # A shim that ended 3 ms or more before process 1 cannot read its exit.
+        blind = sum(
+            r["fixed_at"] is not None
+            and r.get("fault") == "shim"
+            and r.get("exit_after_fault_ms", 0) >= 3
+            for r in good
+        )
+        same = len(good) == len(rows) == count and not false and not blind
+        same = same and proven in (None, have["fixed"][0])
+        if case == CONTROL and have["proven"][1] == 0:
+            print(f"NOT EVIDENCE {case}: the first function had no false proof")
+            same = False
+        if case.startswith("m1-permitted") and not all("nested_pid1" in r["counts"] for r in good):
+            print(f"NOT EVIDENCE {case}: the child did not make its PID namespace")
+            same = False
+        if case.startswith("m1"):
+            usual += len(good)
+            refused += len(good) - have["fixed"][0]
+        bad += not same
+        gaps = sorted(r["exit_after_fault_ms"] for r in good if "exit_after_fault_ms" in r)
+        sides = ""
+        if gaps:
+            sides = (
+                f"; the exit came after the fault in {sum(g > 0 for g in gaps)} pods and before it "
+                f"in {sum(g <= 0 for g in gaps)}, {gaps[0]:.2f} to {gaps[-1]:.2f} ms"
+            )
+        print(
+            f"{'AS PLANNED' if same else 'DIFFERENT'} {case}: {len(good)} good of {len(rows)} rows "
+            f"(plan {count}), fixed {have['fixed']} (plan {proven}), list {have['listed']}, "
+            f"first {have['proven']}, proven with a dead shim {blind}{sides}"
+        )
+    if usual:
+        print(f"The cost: the fixed function refused {refused} of {usual} usual stops (plan 0)")
+    return bad
+
+
 JOBS: dict[str, Callable[[], None]] = {
     "m1-plain": lambda: m1("plain"),
     "m1-double": lambda: m1("double"),
@@ -1243,6 +1660,12 @@ JOBS: dict[str, Callable[[], None]] = {
     "m2-node": m2_node,
     "m2-shim": m2_shim,
     "m2-shim-stopped": m2_shim_stopped,
+    "m2-shim-before": lambda: m2_shim_times(lambda t: t < 0),
+    "m2-shim-after": lambda: m2_shim_times(lambda t: t >= 0),
+    "m2-containerd-times": lambda: m2_unit_times("containerd", 12),
+    "m2-kubelet-times": lambda: m2_unit_times("kubelet", 13),
+    "m2-oom": m2_oom,
+    "m2-oom-single": m2_oom_single,
     "m3": m3,
 }
 
@@ -1266,6 +1689,7 @@ def main() -> int:
         code = 1
     finally:
         summary()
+        code = max(code, min(1, check(sys.argv[1])))
     return code
 
 

@@ -13,12 +13,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The second run. Run 48010978341 has the other jobs of the script.
+        # The third run. It tests the fixed function, with the plan in EXPECTED.
         job:
+          - m1-plain
+          - m1-double
           - m1-chain
+          - m1-ignore
+          - m1-userns
+          - m1-permitted
           - m1-loaded
+          - m2-delete
+          - m2-services
+          - m2-node
           - m2-shim
           - m2-shim-stopped
+          - m2-shim-before
+          - m2-shim-after
+          - m2-containerd-times
+          - m2-kubelet-times
+          - m2-oom
+          - m2-oom-single
           - m3
     runs-on: ubuntu-24.04
     timeout-minutes: 30
