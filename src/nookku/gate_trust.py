@@ -6,6 +6,7 @@ FIELD = "entry_trust"
 ACCOUNT = {"mode": "untrusted", "runner": "account"}
 STOPPED = "entry_stopped"
 SUPPLIED = "entry_supplied"
+STDIO_ERROR = "mcp_stdio_error"
 
 # These checks use the tap, the answer key, or the recorded players.
 INDEPENDENT = frozenset(

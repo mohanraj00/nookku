@@ -21,10 +21,10 @@ from nookku import (
     bridge,
     db_proxy,
     discovery,
-    gate_account,
     gate_targets,
     gate_trust,
     mcp_proxy,
+    mcp_stdio_gate,
     model_api,
     otlp,
     replay,
@@ -68,8 +68,6 @@ def running(
     egress = bridge._start_egress(folder)
     if egress is None:
         raise BridgeError("the test folder has no valid egress answer")
-    if account is not None:
-        gate_account.check_egress(egress)
     key = bridge.gateway_key()
     backends, model_apis = bridge.egress_proxies(egress["answer"], os.environ, config.otel, key)
     started = time.time()
@@ -136,7 +134,6 @@ def running(
         # The alias, the base URL and the model of the gateway key, never the key (section 7.16).
         "test_key": None if key is None else key.record(),
     }
-    scratch = None if account is None else account.scratch()
     if account is not None:
         manifest.update(
             {
@@ -210,6 +207,7 @@ def running(
             log(f"model API {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
         # The MCP servers that have a variable (SPEC.md section 7.12).
         servers = egress["answer"]["mcp_servers"]
+        stdio_servers = mcp_proxy.stdio_servers(servers)
         mcp = backend.Proxies(
             mcp_proxy.http_servers(servers),
             folder / mcp_proxy.FILE,
@@ -223,7 +221,19 @@ def running(
         env.update(mcp.start())
         for p in mcp.proxies:
             log(f"MCP server {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
-        wrappers = mcp_proxy.stdio_environment(servers, folder) if account is None else {}
+        stdio_recorders = None
+        if account is None:
+            wrappers = mcp_proxy.stdio_environment(servers, folder)
+        elif stdio_servers:
+            stdio_recorders = mcp_stdio_gate.StdioRecorders(folder, account.uid)
+            listeners.callback(stdio_recorders.stop, proven=False)
+            try:
+                wrappers = stdio_recorders.start(servers)
+            except OSError:
+                bridge._start_failed(folder, manifest)
+                raise BridgeError("cannot start the stdio MCP recorder") from None
+        else:
+            wrappers = {}
         env.update(wrappers)
         for name in wrappers:
             log(f"MCP server wrapper: {name}")
@@ -246,10 +256,9 @@ def running(
         # The sslmode of each proxy to its database (SPEC.md section 7.13).
         manifest["egress"]["sslmode"] = {d.database.name: d.database.sslmode for d in dbs}
         # A stdio server has no address. Its value is STDIO (SPEC.md section 7.12).
-        manifest["egress"]["proxies"].update(
-            {p["name"]: mcp_proxy.STDIO for p in servers if p["env"] in wrappers}
-        )
+        manifest["egress"]["proxies"].update({p["name"]: mcp_proxy.STDIO for p in stdio_servers})
         # The bridge passes the tap address only to the relay.
+        scratch = None if account is None else account.scratch()
         agent = Agent(
             config.entry,
             root,
@@ -349,6 +358,8 @@ def running(
                     cleanup.pop_all()
                     stop_error = None
                     if account is not None:
+                        if stdio_recorders is not None:
+                            stdio_recorders.begin_end()
                         try:
                             agent.stop()
                         except (AccountError, OSError) as error:
@@ -356,6 +367,11 @@ def running(
                         else:
                             manifest[gate_trust.STOPPED] = True
                             cur["entry_diagnostic"] = agent.entry_diagnostic
+                        if stdio_recorders is not None:
+                            mcp_error = stdio_recorders.stop(proven=stop_error is None)
+                            if mcp_error is not None:
+                                manifest[gate_trust.STDIO_ERROR] = mcp_error
+                        if stop_error is None:
                             after = gate_targets.observe(targets)
                             with contextlib.suppress(OSError):
                                 bridge._write_json(
