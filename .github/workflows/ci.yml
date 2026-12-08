@@ -294,7 +294,7 @@ jobs:
           NOOKKU_TEST_REQUIRE_ENTRY_ACCOUNT: "1"
         run: |
           sudo --version | head -n 1
-          .venv/bin/python -m pytest -v -rs tests/test_runner_account.py tests/test_runner_account_linux.py
+          .venv/bin/python -m pytest -v -rsP tests/test_runner_account.py tests/test_runner_account_linux.py tests/test_gate_untrusted_linux.py
   # The required check. Add each project job to needs. A skipped job passes. A failed or cancelled job fails.
   ci-ok:
     needs: [changes, lint, test, claude-code-plugin, kind-testkey, dashboard, entry-account, release-samples, release-tests]
