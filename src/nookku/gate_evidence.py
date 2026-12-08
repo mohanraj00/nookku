@@ -15,9 +15,12 @@ from nookku import (
     gate_targets,
     mcp_proxy,
     model_api,
+    replay,
+    seal,
     trace,
+    verdict,
 )
-from nookku.record import RecordError
+from nookku.record import RecordError, loads
 
 TAP = "tap.jsonl"
 PARSERS = {
@@ -289,3 +292,69 @@ def proved(
     ):
         passed.add("call_cut")
     return passed
+
+
+def read_json(data: bytes | None) -> Any:
+    if data is None:
+        return None
+    try:
+        return loads(data.decode("utf-8"))
+    except ValueError:
+        return None
+
+
+def pin_problem(
+    file: str, pinned: dict[str, Any], copy: dict[str, Any], data: dict[str, bytes | None]
+) -> str | None:
+    """Why a pinned file of a test cannot be used, or None."""
+    if file not in pinned:
+        return f"The ledger pins no SHA-256 of {file}."
+    if copy.get(file) != pinned[file]:
+        return f"{file} in the copy of the test seal is not the file of the gate run."
+    if data.get(file) is None:
+        return f"{file} cannot be read."
+    if seal.sha256_of(data[file] or b"") != pinned[file]:
+        return f"{file} is not the file of the gate run."
+    return None
+
+
+def _classification_files(
+    names: tuple[str, ...], pins: Any, info: dict[str, Any]
+) -> dict[str, bytes | None]:
+    """Use only held bytes that match both pins. An absent optional record has no rows."""
+    pinned = pins if isinstance(pins, dict) else {}
+    copy, data = info.get("copy") or {}, info.get("files") or {}
+    out = {}
+    for name in names:
+        if pin_problem(name, pinned, copy, data) is None:
+            out[name] = data[name]
+        elif name in PARSERS and name not in pinned and name not in copy:
+            out[name] = b""
+        else:
+            out[name] = None
+    return out
+
+
+def proved_entry_checks(
+    limits: set[str],
+    declared: dict[str, Any],
+    row: dict[str, Any] | None,
+    proof: dict[str, Any] | None,
+    checks: list[dict[str, Any]],
+) -> set[str]:
+    if row is None or proof is None or not limits & CLASSIFIED:
+        return set()
+    passed = {check["check"] for check in checks if check["verdict"] == verdict.PASS}
+    if not {"evidence", "script", "entry", "entry_trust"} <= passed:
+        return set()
+    manifest = read_json(proof["files"][verdict.MANIFEST])
+    want = declared["replay"]
+    base = None
+    if want and want["recorded"]:
+        if not {"missing_base", "recorded"} <= passed:
+            return set()
+        base = _classification_files(
+            (gate_targets.FILE, *replay.COPIED), row["replay"].get("files"), proof["base"]
+        )
+    files = _classification_files(FILES, row.get("files"), proof)
+    return proved(limits, manifest, files, base)
