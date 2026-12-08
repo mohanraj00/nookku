@@ -1,6 +1,6 @@
 # `nookku trace`
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 ```text
 nookku trace [TEST] [--root PATH] [--tests-dir PATH] [--json] [--verdict] [--egress FILE] [--ingress FILE] [--otlp-file FILE] [--otlp-endpoint URL] [--openinference FILE] [--gateway SOURCE --key-alias ALIAS [--key-alias ALIAS] [--gateway-tag TAG] [--gateway-skew SECONDS]]

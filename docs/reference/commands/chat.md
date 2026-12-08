@@ -1,6 +1,6 @@
 # `nookku chat`
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 ```text
 nookku chat [--root PATH] [--tests-dir PATH] [--port PORT] [--open]

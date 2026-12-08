@@ -1,6 +1,6 @@
 # Upgrade Nookku
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 This page upgrades the CLI, the package in your app's environment, the Claude Code [plugin](../reference/glossary.md#plugin) and the Codex hooks. Some releases need a special step. Read the section of each release from your version to the new version in [Releases with a special step](#releases-with-a-special-step). [CHANGELOG.md](../../CHANGELOG.md) lists all changes.
 
@@ -114,6 +114,16 @@ PASS
 `check` runs a short test with one message through the new version, and exits with 0 if it passes ([reference/cli.md](../reference/commands/check.md)). If it fails, each FAIL line gives the cause and the fix ([troubleshooting.md](../troubleshooting.md#end-a-test)).
 
 ## Releases with a special step
+
+### 1.2.0
+
+No record changes its version, and the commands of the project hooks do not change ([compatibility.md](../reference/compatibility.md#the-formats-of-120)). A test, a gate run and a gate result of the default mode have the same form as in 1.1.0. A gate folder of 1.1.0 verifies with 1.2.0 and gives the same exit code and output. If none of these cases applies to you, no step is necessary:
+
+- **The untrusted entry mode.** The mode is new, and it runs only on Linux ([gate-untrusted-code.md](gate-untrusted-code.md)). It adds the option `nookku gate run --entry-account`, the options `--entry-trust` and `--no-entry-supplied` of `nookku gate verify`, the option `--entry-env` of `nookku init`, the gate file key `entry_trust` and the config key `entry_env`. Nookku 1.1.0 refuses each of these. It exits with 2 on an unknown option, and it refuses a gate file or a `config.json` with an unknown key. Upgrade each computer that runs or verifies such a gate, for example a CI job.
+- **A result of an untrusted run.** A result of an untrusted run has the new field `entry_trust` and the new list `entry_supplied` in each test. Nookku 1.1.0 cannot use such a result: `nookku gate verify` exits with 2, and `nookku gate release` refuses it. A release record of 1.2.0 has `entry_trust` in the row of such a gate. Verify each gate result and each release record with 1.2.0. A gate result with no `entry_trust` field keeps its old exit code and output.
+- **A config key that 1.1.0 refuses.** If `.nookku/config.json` has `entry_env` or `citation_required_json`, also with the value `false`, Nookku 1.1.0 refuses the file and starts no test. Do not share such a file with a computer that has 1.1.0. If a test with `citation_required_json` set to `true` has a [trace](../reference/glossary.md#trace) built by 1.1.0, 1.1.0 ignores the key, so build the trace with 1.2.0.
+- **Replies that are not a JSON object.** The default of `citation_required_json` is `false`, and then each [finding](../reference/glossary.md#findings) stays as it was. If you set it to `true`, each reply that is not a JSON object, also a plain greeting, is a `citation_missing` finding. Set it only after you check that each reply must cite, or set a limit that accepts the greetings ([config.md](../reference/config.md#test-keys)).
+- **Children of the entry.** When the entry exits, the [tap](../reference/glossary.md#tap) now sends SIGKILL to each other process of its process group. Before, such a child continued after the test. If the entry starts a helper that must live longer than the entry, for example a stock service, start it outside the entry or give it its own session. A child with its own session or process group is not in the group ([SPEC.md section 4.2](../../SPEC.md#42-stdio-mode)).
 
 ### 1.1.0
 

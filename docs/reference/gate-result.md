@@ -1,6 +1,6 @@
 # The gate result contract
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 A rollout controller reads the result of a gate run to decide if it promotes a new version of an app. This page is the contract of that result, version 1: the fields, their types, the rule of the controller, the exit codes, the JSON output of `nookku gate verify` and the rule for a change ([#713](https://github.com/mohanraj00/nookku/issues/713)). [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives each rule of a gate run. [Gate a rollout on a gate result](../how-to/gate-a-rollout.md) shows the steps with an example.
 
@@ -149,6 +149,14 @@ These additions came in 1.1.0. Each one is a change of the first list, so `v` st
 | Total limit texts | New texts in `problems`. | A total limit is above its limit, or a test with the verdict `pass` gives no count for it. |
 
 A total above its limit makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`, so `reasons` keeps its 2 forms, and the schema of 1.0.0 accepts the result. Thus `reasons` can be empty in a result with the verdict `fail`, as for a problem of the ledger.
+
+These additions came in 1.2.0. Each one is a change of the first list, so `v` stays 1. All are only in the result of an untrusted run ([the trust model](#the-trust-model)):
+
+| Addition | Where | Meaning |
+|---|---|---|
+| `entry_trust` | An optional field of `result.json`, an object. | The value is `{"mode": "untrusted", "runner": "account"}`. A missing field makes no claim about the trust of the entry. |
+| `entry_supplied` | An optional field of each object of `tests`, a sorted list of strings. | The names of the limited checks that trusted items alone do not show pass ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Evidence of an untrusted entry"). |
+| `entry_trust` | A new value of `check`, in the checks of a test. | The manifest of the test records the mode and a proven stop of the entry. |
 
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.
 

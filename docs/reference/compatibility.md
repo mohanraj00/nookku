@@ -1,6 +1,6 @@
 # Compatibility
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 This page tells which Nookku versions read which records. It also gives the rule for a change of the format, the freeze of `verdict.json` version 1, and the upgrade path of an older record ([#579](https://github.com/mohanraj00/nookku/issues/579)).
 
@@ -53,6 +53,19 @@ Each other row has the version `0.2`.
 - **The [finding record](glossary.md#finding-record)** stays format `1.0`. A finding record of an answer key mismatch with 2 or more fields gives the first field that does not match ([SPEC.md section 10.1](../../SPEC.md#101-fields)).
 
 1.1.0 also adds 2 formats, each with the version 1: the release record of `nookku gate release` ([SPEC.md section 7.20](../../SPEC.md#720-release-record), pinned by [gate_release_v1.json](../../conformance/compat/gate_release_v1.json)) and the result of `nookku differential run` ([SPEC.md section 7.19](../../SPEC.md#719-differential-run)). Nookku 1.0.0 has no command that reads them.
+
+## The formats of 1.2.0
+
+1.2.0 writes and reads the same row versions as 1.1.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.0.0 and later" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
+
+- **`verdict.json`** stays version 1. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) does not change. In an untrusted gate test, a recording error of a stdio MCP server can add a text to `problems` ([SPEC.md section 7.14](../../SPEC.md#714-verdict)).
+- **The gate result** stays version 1. 1.2.0 adds 2 optional fields: `entry_trust` of `result.json`, and `entry_supplied` in each object of `tests`. Both are only in the result of an untrusted run. It also adds the value `entry_trust` of `check` in the checks of a test, and new texts in `problems` ([gate-result.md](gate-result.md#the-change-rule)). The pin [gate_result_v1.json](../../conformance/compat/gate_result_v1.json) gets the optional field `entry_trust`.
+- **The gate file** stays version 1. 1.2.0 adds the optional top key `entry_trust`, with the only value `untrusted`. Nookku 1.1.0 refuses a gate file with this key and runs no test ([gate-untrusted-code.md](../how-to/gate-untrusted-code.md)).
+- **The gate release record** stays version 1. A row of `gates` has the optional key `entry_trust`, only if the verified gate result has it. The pin [gate_release_v1.json](../../conformance/compat/gate_release_v1.json) gets `optional_gate_keys`.
+- **The [finding record](glossary.md#finding-record)** stays format `1.0`.
+- **The test manifest** has new keys only for an untrusted gate test: `entry_trust`, `entry_stopped`, `entry_supplied` and `mcp_stdio_error` ([SPEC.md section 7.2](../../SPEC.md#72-start-and-end)). The key `citation_required_json` is in `trace` of the manifest only if its value is `true`, so the manifest of a test that does not use the key is the same as in 1.1.0.
+
+The default of each new config key keeps the behavior of 1.1.0. The config keys `entry_env` and `citation_required_json` are new, and Nookku 1.1.0 refuses a `config.json` with one of them. A result of an untrusted run is not usable with 1.1.0: `nookku gate verify` of 1.1.0 exits with 2. A gate result and a [test folder](glossary.md#test-folder) of the default mode have no new field, so 1.1.0 and 1.2.0 read each other's files, with one exception: `nookku trace` of 1.1.0 ignores `citation_required_json` in a manifest ([upgrade.md](../how-to/upgrade.md#120)).
 
 ## The spec version and the row versions
 

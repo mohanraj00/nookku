@@ -1,6 +1,6 @@
 # `nookku run`
 
-Release: nookku 1.1.0. New in 0.7.0: the config key `persona_runner`.
+Release: nookku 1.2.0. New in 0.7.0: the config key `persona_runner`.
 
 ```text
 nookku run (--script FILE | --persona FILE) [--entry NAME] [--root PATH] [--tests-dir PATH] [--json] [--verdict] [--evaluate | --no-evaluate]
