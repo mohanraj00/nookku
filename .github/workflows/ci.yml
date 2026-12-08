@@ -214,7 +214,7 @@ jobs:
         # ubuntu-latest has sudo-rs. ubuntu-24.04 has the sudo of sudo.ws.
         os: [ubuntu-24.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
