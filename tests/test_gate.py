@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -1612,6 +1613,32 @@ def test_macos_refuses_before_files_or_processes(
     assert main([*args, "--entry-account", "shop"]) == 2
     assert "the second-account runner needs Linux. Use a Linux host" in capsys.readouterr().out
     assert {p: p.read_bytes() if p.is_file() else None for p in root.rglob("*")} == before
+
+
+@pytest.mark.parametrize("both", [False, True])
+def test_an_account_run_moves_the_old_state_folder(
+    both: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path = _shop(tmp_path, TWO[:1])
+    old, new = root / ".verbatim-relay", root / ".nookku"
+    new.rename(old)
+    if both:
+        new.mkdir()
+    ran = []
+
+    def run(*args: object) -> None:
+        ran.append((old.exists(), (new / "config.json").is_file()))
+        raise gate.GateError("the toy run stops here")
+
+    monkeypatch.setattr(gate, "AccountRunner", contextlib.nullcontext)
+    monkeypatch.setattr(gate, "_run", run)
+    args = ["gate", "run", str(path), "--subject", SUBJECT, "--root", str(root)]
+    assert main([*args, "--entry-account", "shop"]) == 2
+    output = capsys.readouterr().out
+    if both:
+        assert ran == [] and "both exist" in output
+    else:
+        assert ran == [(False, True)] and "the toy run stops here" in output
 
 
 def test_a_gate_file_can_require_an_entry_account(
