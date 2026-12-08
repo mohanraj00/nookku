@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -1152,3 +1153,59 @@ path.parent.mkdir(parents=True)
         assert "entry_supplied" not in result["tests"][0]
         assert not (shop.folders(result)[0] / "entry-targets.json").exists()
         assert rounds == 2
+
+
+def test_a_name_that_changes_during_the_test_does_not_move_the_proxy(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The name gives the stock server in the 2 target checks, and another server between them."""
+    from toy_stock_server import StockServer
+
+    from nookku import gate_targets
+
+    name = "stock.toy.test"
+    shop.configure(models=[], citation_field="sources")
+    shop.file.write_text(
+        json.dumps(
+            {
+                "v": 1,
+                "tests": [
+                    {"name": "stock", "script": "shop.jsonl", "limits": {"citation_not_read": 0}}
+                ],
+            }
+        )
+    )
+    shop.entry(
+        repr('{"sources":["left"]}'),
+        body="from urllib.request import urlopen",
+        turn='    with urlopen(os.environ["STOCK_URL"] + "/stock?sku=teapot-set") as response:\n'
+        "        response.read()\n",
+    )
+    with StockServer() as stock, StockServer() as other:
+        port = stock.server_address[1]
+        current = other.server_address[1]
+        resolve, observe = socket.getaddrinfo, gate_targets.observe
+
+        def changing(host: Any, number: Any, *args: Any, **more: Any) -> Any:
+            if host == name:
+                host, number = "127.0.0.1", current
+            return resolve(host, number, *args, **more)
+
+        def check(targets: dict) -> dict:
+            nonlocal current
+            current = port
+            try:
+                return observe(targets)
+            finally:
+                current = other.server_address[1]
+
+        monkeypatch.setattr(socket, "getaddrinfo", changing)
+        monkeypatch.setattr(gate_targets, "observe", check)
+        backends = [{"name": "stock", "env": "STOCK_URL", "url": f"http://{name}:{port}"}]
+        discovery.register(shop.root, discovery.make(backends=backends))
+        _, result = shop.result(capsys)
+        assert result["tests"][0]["entry_supplied"] == []
+        record = json.loads((shop.folders(result)[0] / "entry-targets.json").read_bytes())
+        target = record["targets"]["stock"]
+        assert target["before"] == target["after"] and target["before"][0]["address"] == "127.0.0.1"
+        assert (len(stock.seen), len(other.seen)) == (1, 0)

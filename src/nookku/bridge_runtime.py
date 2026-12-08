@@ -276,6 +276,11 @@ def running(
                         {d.database.name: (d.database.host, d.database.port) for d in dbs}
                     )
                     before = gate_targets.observe(targets)
+                    # The entry can control the DNS of a name, so the name is not resolved again.
+                    for p in every:
+                        p.addresses = gate_targets.addresses(before.get(p.backend.name))
+                    for d in dbs:
+                        d.addresses = gate_targets.addresses(before.get(d.database.name))
                 agent.start()
                 log(f"entry started: {config.entry}")
                 assert agent.proc is not None

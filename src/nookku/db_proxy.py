@@ -434,12 +434,13 @@ def _context(db: Database) -> ssl.SSLContext:
     return context
 
 
-def _connect(db: Database) -> socket.socket:
+def _connect(proxy: Proxy) -> socket.socket:
     """A connection to the database, with the sslmode of the app. For disable, the connection is
     plain. For allow and prefer, the proxy asks for TLS, and the connection stays plain if the
     database declines. For require, verify-ca and verify-full, a decline or a failed check raises
     OSError: the connection never falls back to plain text."""
-    up = socket.create_connection((db.host, db.port), timeout=TIMEOUT)
+    db = proxy.database
+    up = proxy.open_target((db.host, db.port), TIMEOUT)
     if db.sslmode == "disable":
         return up
     try:
@@ -529,9 +530,8 @@ class Handler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         proxy, app = self.server, self.request
         n = next(proxy.ids)
-        db = proxy.database
         try:
-            up = _connect(db)
+            up = _connect(proxy)
         except (OSError, ssl.SSLError) as e:
             proxy.row(n, "connect", parameters=None, declined=[], error=f"no connection: {e}")
             return

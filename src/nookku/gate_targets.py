@@ -153,6 +153,11 @@ def observe(targets: dict[str, Endpoint]) -> dict[str, list[dict[str, Any]] | No
     return out
 
 
+def addresses(rows: list[dict[str, Any]] | None) -> tuple[str, ...]:
+    """The addresses of one observation, for the connections of the proxy during the test."""
+    return tuple(row["address"] for row in rows or ())
+
+
 def record(
     uid: int,
     before: dict[str, list[dict[str, Any]] | None],
