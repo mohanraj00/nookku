@@ -45,17 +45,23 @@ The copy is a JSON object. A controller reads 1 field of it.
 
 ## The trust model
 
-In the default mode, the gate trusts the tested code ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Known limit of the default mode: the gate trusts the tested code"). A tested [entry](glossary.md#entry) runs with the permissions of the account that runs the gate. The gate does not pin the bytes of the program that an entry starts. Thus the tested code can change a record, the code of a later test or the gate folder before the seal. [Gate code that you do not trust](../how-to/gate-untrusted-code.md) gives the setup of the untrusted entry mode.
+The gate has 2 modes, and each one has its own claim. [Gate code that you do not trust](../how-to/gate-untrusted-code.md) gives the setup of the untrusted entry mode.
 
-A pass shows that the sealed records of the declared tests meet the checks of the gate file. In the default mode, it does not show that the tested code did not change these records. Nookku is not a security boundary ([limits.md](../limits.md)).
+### The default mode
 
-In the default mode, the gate result and its seal show only what the [bridge](glossary.md#bridge) collected from the tested entry. The entry is trusted code. A pass proves nothing against a hostile entry, also if the entry cannot write `$NOOKKU_HOME`. A [proof file](../how-to/gate-a-release.md#check-a-proof-file) has the trust of the process that wrote it, and the read of the file follows links.
+The gate trusts the tested code ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Known limit of the default mode: the gate trusts the tested code"). A tested [entry](glossary.md#entry) runs with the permissions of the account that runs the gate. The gate does not pin the bytes of the program that an entry starts. Thus the tested code can change a record, the code of a later test or the gate folder before the seal.
 
-The seal and its copy show a change to the gate folder after the seal. In the default mode, they do not show a change by the tested code before the seal. The copy shows a later change only if the tested code and the later steps cannot write the place of the copy.
+A pass shows that the sealed records of the declared tests meet the checks of the gate file. It does not show that the tested code did not change these records. Nookku is not a security boundary ([limits.md](../limits.md)).
 
-In a CI job, the later steps run with an account that can write `$NOOKKU_HOME`. In the default mode, the tested entry also does. Thus keep the copy where the later steps cannot change it. For example, upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then run `nookku gate verify` in a later job that only verifies. Nookku does not protect the copy from the account that runs the gate.
+The gate result and its seal show only what the [bridge](glossary.md#bridge) collected from the tested entry. The entry is trusted code. A pass proves nothing against a hostile entry, also if the entry cannot write `$NOOKKU_HOME`. A [proof file](../how-to/gate-a-release.md#check-a-proof-file) has the trust of the process that wrote it, and the read of the file follows links.
+
+The seal and its copy show a change to the gate folder after the seal. They do not show a change by the tested code before the seal. The copy shows a later change only if the tested code and the later steps cannot write the place of the copy.
+
+In a CI job, the tested entry and the later steps of the job run with an account that can write `$NOOKKU_HOME`. Thus keep the copy where the later steps cannot change it. For example, upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then run `nookku gate verify` in a later job that only verifies. Nookku does not protect the copy from the account that runs the gate.
 
 Run a gate in the default mode only on code that you trust, for example in a new CI checkout of the subject, and put the digest of that code in `--subject`.
+
+### The untrusted entry mode
 
 For a result with `entry_trust`, the gate verifies the mode and the stop proof in the sealed manifests. Each test row has `entry_supplied`, the sorted names of its limited checks that trusted items alone do not show pass. Verify requires each list to be present and correct. The text output names each test with a nonempty list and its checks. Use `gate verify --entry-trust untrusted --no-entry-supplied` to require the mode and refuse a nonempty list. A release also refuses a nonempty list. A proof file that the entry account can change fails with `missing`.
 
