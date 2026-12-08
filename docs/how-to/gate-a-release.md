@@ -210,5 +210,5 @@ It verifies each named gate result again and computes the record again. If a `re
 ## Limits
 
 - Only a person or CI runs `nookku gate run` and `nookku gate release`. The relay denies them from the model, with each policy.
-- The gate trusts the tested code. A tested [entry](../reference/glossary.md#entry) runs with the permissions of the account, so it can change a record before the seal. Run a gate only on code that you trust ([the trust model](../reference/gate-result.md#the-trust-model)).
+- By default, the gate trusts the tested code. A tested [entry](../reference/glossary.md#entry) runs with the permissions of the account, so it can change a record before the seal. Run a default gate only on code that you trust ([the trust model](../reference/gate-result.md#the-trust-model)). For other code, [run the entry as a second account](gate-untrusted-code.md) on Linux.
 - In 0.7.0, `nookku gate verify` cannot use a gate folder of Nookku 0.6.2 or older whose `gate.json` has the key `answer_key`. It exits with 2. Run the gate again with 0.7.0.

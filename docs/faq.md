@@ -42,6 +42,10 @@ No. Put the tap in front of it with `nookku tap --agent URL` ([how-to/http-tap.m
 
 No, the test copies its session files and adds each tool call to the trace. Isolate the session first, so that it sees only the tools of your app ([how-to/isolate-agent-sdk.md](how-to/isolate-agent-sdk.md)).
 
+## Can I gate code that I do not trust?
+
+Yes, on Linux, with a second account for the [entry](reference/glossary.md#entry). By default, a gate run trusts the tested code. [Gate code that you do not trust](how-to/gate-untrusted-code.md) gives the claim, the setup and the limits. The option comes in the next release.
+
 ## Does Nookku send my data to a server?
 
 Nookku itself sends no data to a server of its own. The relays, the tap, the proxies and the receiver listen on `127.0.0.1` by default. The proxies forward the calls of your app to the services and the model APIs that your app calls. The records stay in `.nookku/tests/` on your machine. The harness model reads them at the end of a test. Thus they go to the model provider of your [harness](reference/glossary.md#harness), the same as each other file that the model reads.

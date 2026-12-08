@@ -62,7 +62,7 @@ jobs:
 - `nookku register` gives the egress answer. A test start needs an answer from the last 30 minutes ([SPEC.md section 7.11](../../SPEC.md#711-egress-discovery)).
 - `--no-evaluate` stops the [evaluation](../reference/glossary.md#evaluation) prompt, because no model runs in the job.
 - The step `Keep the test folder` keeps the [test folder](../reference/glossary.md#test-folder), so you can read `verdict.json` and `findings.json` after a failure. The folder is in `.nookku/`, and `upload-artifact` does not upload a hidden folder by default. Thus the step sets `include-hidden-files: true`.
-- The step `Keep the copies of the seals` keeps the copies of the [seals](../reference/glossary.md#seal). The tested entry and each later step of the job run with the account that writes `NOOKKU_HOME`. Thus the copy does not show a change by them. To check the records, run `nookku verify` in a later job that only verifies. That job downloads the 2 artifacts. Nookku trusts the tested code ([the trust model](../reference/gate-result.md#the-trust-model)).
+- The step `Keep the copies of the seals` keeps the copies of the [seals](../reference/glossary.md#seal). The tested entry and each later step of the job run with the account that writes `NOOKKU_HOME`. Thus the copy does not show a change by them. To check the records, run `nookku verify` in a later job that only verifies. That job downloads the 2 artifacts. In this job, Nookku trusts the tested code ([the trust model](../reference/gate-result.md#the-trust-model)).
 
 ## The exit codes
 
@@ -97,4 +97,5 @@ The last command prints `Verdict: pass (3 limits).` and `PASS`, and exits with 0
 
 - The answer key checks the value of a field of the reply. It does not check that the agent read the cited section. The [trace](../reference/glossary.md#trace) check `citation_not_read` checks that, but it needs the tool results of a model session ([SPEC.md section 8.6](../../SPEC.md#86-findings)).
 - Without the config key [`citation_required_json`](../reference/config.md#test-keys), a gate that limits `citation_missing` does not check a plain-text reply. A gate that depends on this check sets the key to `true`. A gate that must check each reply also keeps `citation_required` empty, because text next to a JSON object that the rule does not take gives no finding.
+- This job is for code that you trust. For other code, [run the entry as a second account](gate-untrusted-code.md).
 - A set of tests with one verdict is a gate run. [Gate a release](gate-a-release.md) gives the steps.
