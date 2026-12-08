@@ -48,6 +48,17 @@
   "result_sha256",
   "verdict"
  ],
+ "optional_gate_keys": {
+  "entry_trust": {
+   "type": "object",
+   "values": [
+    {
+     "mode": "untrusted",
+     "runner": "account"
+    }
+   ]
+  }
+ },
  "refused_keys": [
   "gate",
   "result_sha256",

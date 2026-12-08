@@ -7,6 +7,7 @@ Each folder is one case of the record of `nookku gate release` (SPEC.md section 
 | Case | It shows |
 |---|---|
 | `pass` | 2 gate results that pass, one for each required gate file. The release verdict is `pass`. |
+| `untrusted` | 2 gate results that pass. Only the first one has `entry_trust`, and only its row in `gates` has the same object. The release verdict is `pass`. |
 | `fail` | A gate result that fails. The release verdict is `fail`. |
 | `inconclusive` | A gate result that passes and one that is inconclusive. The release verdict is `inconclusive`. |
 | `fail_and_inconclusive` | A gate result that fails and one that is inconclusive. The release verdict is `fail`. |

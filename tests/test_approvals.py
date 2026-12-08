@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from nookku import approvals, bridge, trace
+from nookku import approvals, bridge, trace, trace_tap
 from nookku.config import ConfigError
 from nookku.structured import Exact
 
@@ -304,7 +304,7 @@ def _exchange(
 
 def _tap_items(exchanges: list[tuple[int, dict[str, Any]]]) -> list[tuple[Any, ...]]:
     def value_at(reply: str, path: str) -> Any:
-        return trace._at(trace._structured(reply), path)
+        return trace_tap._at(trace_tap._structured(reply), path)
 
     def new_item(line: int, ts: Any) -> dict[str, Any]:
         return trace._item("tap", "", "tap.jsonl", line, ts)

@@ -1298,9 +1298,39 @@ Each write check includes every parent folder and every link target with its par
 
 The gate ledger and result have the same `entry_trust` object as an untrusted test. The computation gets this object from the ledger. A missing field makes no claim about the trust of the entry. The version stays `1`.
 
-For an untrusted result, each test row has `entry_supplied`, a sorted list of checks. It includes each check with a limit from the sealed test manifest or the limits the ledger pinned before the test, the declared gate limit for the test, or a total that covers the test. The exceptions are `agent_error`, `repeated_reply`, `citation_missing`, `citation_out_of_scope`, `answer_key_mismatch`, `answer_key_missing`, `replay_changed` and `replay_miss`. New checks are included by default. The run still computes its verdict with the same evidence rules.
+#### Evidence of an untrusted entry
 
-Verify computes this list again from the sealed data. If a list is missing, differs or is not empty, the result cannot be used. Verify exits with 2 and names the affected tests and checks. The release command also refuses such a result. The cases in [`conformance/gate_entry_trust/`](conformance/gate_entry_trust/) give the expected exit codes.
+Each test row of an untrusted result has `entry_supplied`, a sorted list of check names. A name occurs only if a limit covers the check and trusted items alone do not show that it passes. A limit can come from the app spec, as pinned by the ledger, from the gate file, or from a total that covers the test. The limits added by a recorded test also apply. The verdict uses all items, as in the normal mode.
+
+Model session files, OTLP spans and logs, driver queries made from spans, and `app-state/` come from the entry. The trace does not read `app-state/`. A stdio MCP server runs as the entry. Tool results in a model API request and the answer to an MCP elicitation also come from the entry. A proxy record can contain both trusted and entry-supplied parts. The tap reply is the subject of the test.
+
+| Check | When a limited check is in the list |
+|---|---|
+| `citation_not_read` | A locator has no matching trusted result. Use the citation check of section 8.6 with the results of backend, Postgres and HTTP MCP proxies whose targets pass the checks below. |
+| `reply_not_from_model`, `turn_without_model` | A checked turn lacks trusted model output that satisfies the check. Use direct model API responses from targets that pass the checks below. A request, or a model call of a harness that the trace only counts, proves neither check. The configured match rule applies to a reply. A null reply or a match of `off` needs no output for `reply_not_from_model`. |
+| `missing_trace_point` | A row uses a session or OTLP item, or its When counts tool calls from a session. Also include the check if the trace points do not pass with trusted backend and model API items alone. |
+| `action_without_approval` | A row can use an action other than a trusted backend or HTTP MCP action, or an approval other than a tap message or a trusted backend call. Also include the check if the approval check does not pass with the trusted items alone. |
+| `tool_error`, `command_failed`, `span_error`, `model_error`, `item_between_turns` | Always. The entry can omit an item or its error. |
+| `database_error`, `call_cut`, `mcp_task_unfinished` | The test has a source of the check whose evidence is entry-supplied or unavailable. The sources are driver queries and Postgres for `database_error`, Claude Code calls, backend, MCP and Postgres for `call_cut`, and MCP for `mcp_task_unfinished`. The task check can read status from the app, also with an HTTP server outside the account. Without a second message during a turn, `call_cut` needs no call items. |
+| `unseen_call`, `driver_without_span`, `other_without_span`, `otel_tool_not_in_session` | Always. The entry can omit or supply a span or log. |
+| `server_not_from_app`, `session_inferred`, `version_untested` | Always. The entry can omit or change a session file. |
+| `backend_error`, `model_api_error` | The test has a proxy of the check whose target evidence is entry-supplied or unavailable. |
+| `agent_error`, `repeated_reply`, `citation_missing`, `citation_out_of_scope`, `answer_key_mismatch`, `answer_key_missing`, `replay_changed`, `replay_miss` | Never. These checks read the tap, the answer key or the recorder's replay facts. |
+| Each other check, including `trace_points_unread` | Always. `trace_points_unread` can report an error while the trace checks items from the entry. |
+
+The gate computes the list again from sealed records. The ledger pins the SHA-256 of each such file that the computation reads, including the tap, the proxy records, and the target check file when present. A proxy file absent from the seal and its ledger pins has no rows. For a recorded test it also pins the target check file of the base when present. Missing pins or invalid records cannot prove a check. The existing seal and pin checks still apply to the files that determine the verdict. The computation does not use a list of supplied evidence from a manifest.
+
+**Proxy targets.** In untrusted mode the bridge checks the TCP targets of the backend, model API, HTTP MCP and Postgres proxies before it starts the entry and after it proves the last stop. Each check resolves the target and connects to each address. It sends no data or credential. The bridge waits at most 1 second for each round of checks. This is the limit in [the target check](src/nookku/gate_targets.py). A refusal or timeout changes no verdict.
+
+During the test, a proxy connects only to the addresses of the `before` observation of its target, in their order. It does not resolve the name again, because the name can give another address for a short time. The host name stays the same in the `Host` header and in the TLS check. If no address accepts the connection, the call fails as for a target that does not answer. If the `before` observation is null, the proxy resolves the name for each connection, and the rows of this target are entry-supplied.
+
+The bridge writes `entry-targets.json` before the seal. The object has `v` with value `1`, `entry_uid` with the numeric UID of the entry, and `targets`. Each key in `targets` is a proxy name. Its value has `before` and `after`, each null if the check failed, or a list of observations, one per address. An observation has `address` (the numeric IP address, with a scope for a scoped IPv6 address), and `listener` (null for a remote address, or an object with the numeric `uid` and `inode` of the local listening socket). The file has no URL, user, password, query or path.
+
+Both observations of a target must have the same nonempty address set, all local or all remote. For each local address, the bridge must find exactly one possible listening socket in `/proc/net/tcp` and `/proc/net/tcp6`. A socket bound to all addresses of its family can be a match. The UID must differ from the entry UID in both observations. The UID and inode must be the same before and after. If the file, target or either observation cannot be used, the rows from that target are entry-supplied.
+
+A player runs in the bridge and makes no network connection. A replay response gets the class of the matched row in the pinned base record. A player alone gives no proof about the original server. If the base has no target proof for that row, the response is entry-supplied. The bridge does no target check and writes no target file in normal mode.
+
+A server that repeats its input can give a trusted row with text that the entry selected. An `entry_supplied` name describes the sources of evidence. It makes no claim that the evidence is false.
 
 **Recorded tests.** A test with `"recorded": true` in its `replay` object is a recorded test (#758). It runs with the recorded backends of its base test, with the steps of `nookku replay <script> --recorded --base <base> --verdict` (section 7.10, "Recorded backends"). Each other test is a live test: it calls its backends. A gate file can have live tests and recorded tests.
 
@@ -1402,7 +1432,7 @@ A test has the verdict `pass` if each of its checks passes, and `fail` if a chec
 | Check | It passes if |
 |---|---|
 | `missing_test` | The test ran: its row has a test id and no error. If this check fails, the test has no other check. |
-| `evidence` | The seal of the test folder is intact, its copy is `same`, and each pinned file has its SHA-256 in the copy of the seal and in the bytes that the check reads. If this check fails, the test has no later check. |
+| `evidence` | The seal of the test folder is intact, its copy is `same`, and each pinned file used for the verdict has its SHA-256 in the copy of the seal and in the bytes that the check reads. If this check fails, the test has no later check. |
 | `script` | The script copy of the test folder and the `script` of the manifest have the SHA-256 of the script in `inputs/`. |
 | `entry` | The `entry_name` of the manifest is the declared `entry`, or `null` if the test declares none, The `entry`, `policy` and `spec` of the manifest are the ones of the row. Each file of the `config_sha256` of the row has the same SHA-256 in the `config_sha256` of the manifest. A test start adds state files, so the manifest can have more files. |
 | `entry_trust` | For an untrusted run, the manifest has the mode and runner of the ledger, and `entry_stopped` is true. |
@@ -1448,14 +1478,16 @@ The problems of a total limit. `<scope>` is `all tests`, or `the group <name>`:
 
 A total above its limit is a problem and not an object of `reasons`, because version 1 of the result has only 2 forms of a reason (below). The object of `totals` has the same text. A total that is not provable for a test that failed or that is inconclusive has the text in its object only.
 
-**Verify.** `nookku gate verify [GATE] [--root DIR] [--tests-dir PATH] [--json] [--entry-trust untrusted]` checks a gate result. `GATE` is a gate id or the path of a gate folder. Without it, the command checks the newest gate folder. A process uses the result only if each of these is true, else the result cannot be used:
+**Verify.** `nookku gate verify [GATE] [--root DIR] [--tests-dir PATH] [--json] [--entry-trust untrusted] [--no-entry-supplied]` checks a gate result. `GATE` is a gate id or the path of a gate folder. Without it, the command checks the newest gate folder. A process uses the result only if each of these is true, else the result cannot be used:
 
 1. The seal of the gate folder is intact, and its copy is `same` (section 7.4).
 2. The process reads each file of the copy of the seal one time, and its SHA-256 is the SHA-256 in the copy. The copy covers `gate.json`, `run.json`, `result.json` and each copy of a proof file.
-3. For each test of `run.json`, the process reads each pinned file one time, for the check `evidence`. For a test with `replay`, it also reads each pinned file of the base test one time, for the check `missing_base`. For a recorded test, these are also the manifest and the proxy records of the base.
+3. For each test of `run.json`, the process reads each pinned file one time for the check `evidence` or for the evidence lists. For a test with `replay`, it also reads each pinned file of the base test one time, for the check `missing_base`. For a recorded test, these are also the manifest and the proxy records of the base.
 4. The result that the process computes again from these bytes is the same as `result.json`. Thus the process computes each total limit again from the pinned files of the tests. A result of Nookku 0.5.9 or older has no key `persona` in a test. If `result.json` is the computed result with no key `persona` in each test, the process uses `result.json`. The persona is a record only, so this changes no verdict.
 
 With `--entry-trust untrusted`, a result with no `entry_trust` field or another mode cannot be used. Without this option, a result with no field keeps its old exit code and output. Removing the field from an untrusted result breaks verification because the sealed ledger still has it. If the field is present in `run.json` or `result.json`, it must be exactly `{"mode": "untrusted", "runner": "account"}`. Both forms of verify exit with 2 for any other value and name the file with the fault. Both also exit with 2 for a missing or invalid `verdict_limits` list in a test row of an untrusted ledger. See the cases in [`conformance/gate_entry_trust/`](conformance/gate_entry_trust/).
+
+Both forms also exit with 2 if an `entry_supplied` list is missing, invalid or differs from the computed list. For each correct nonempty list, the text output names the test and the checks. With `--no-entry-supplied` a nonempty list causes exit 2. This option requires `--entry-trust untrusted`. Without it, verify gives a usage error with exit 2.
 
 `gate verify` exits with 0 if the result can be used and its verdict is `pass`, with 1 if it can be used and its verdict is `fail`, with 3 if it can be used and its verdict is `inconclusive`, and with 2 if no gate folder is found or the result cannot be used. For each test with outside failures, the output has the line `Outside failure in <name>: <reason>, <calls> calls, <retried> retried.` If a test is inconclusive, the output has the line `Inconclusive tests: <count>. Run the gate again.` If the result cannot be used, the output gives the reason, and the failed checks of the new computation, 3 at most.
 
@@ -1825,7 +1857,7 @@ The exit code is 0 if the verified release verdict is `pass`, 3 if it is `inconc
 
 | Reason | The gate result is refused if |
 |---|---|
-| `not_verified` | The gate folder does not exist, or `nookku gate verify` cannot use the result. The text is the reason of the verify. |
+| `not_verified` | The gate folder does not exist, `nookku gate verify` cannot use the result, or an untrusted result has a nonempty `entry_supplied` list. The text gives the reason. |
 | `other_subject` | The `subject` of the result is not the `subject` of the release file. |
 | `other_gate_file` | The `gate_sha256` of the result is not the `sha256` of a required gate file. |
 | `same_gate_file` | An earlier named gate result has the same gate file. |
@@ -1844,7 +1876,7 @@ The exit code is 0 if the verified release verdict is `pass`, 3 if it is `inconc
 | `gates` | list of objects | One object for each required gate file, in the order of the release file: `path`, `sha256`, `gate` (the id of its gate result), `result_sha256` (the SHA-256 of its `result.json`, from the copy of the gate seal) and `verdict` (the verdict of the gate result). `gate`, `result_sha256` and `verdict` are `null` if the gate file has no gate result. |
 | `refused` | list of objects | One object for each refused gate result, in the order of `--gate`: `gate`, `result_sha256` (or `null`), `reason` and `text`. |
 
-A row of `gates` has `entry_trust` only if its verified gate result has that field. The release file has no mode key.
+A row of `gates` has `entry_trust` only if its verified gate result has that field. The release file has no key to accept a nonempty `entry_supplied` list.
 
 Thus a release with an inconclusive gate result never has the verdict `pass`. Version 1 of the record has the change rule of the gate result (section 7.15). [`src/nookku/gate_release.schema.json`](src/nookku/gate_release.schema.json) gives its form, and [`conformance/compat/gate_release_v1.json`](conformance/compat/gate_release_v1.json) pins the fields, the reasons and the exit codes.
 
@@ -1859,7 +1891,7 @@ Thus a change of a named `result.json` after the record makes the record unusabl
 
 **The relay.** `nookku gate release` writes a record that a release job trusts, so the relay denies it from the model, with each policy (section 5, "Drive commands"). `nookku gate release verify` passes, because it only reads. It passes only with no flag between `release` and `verify`, because a flag value can be the word `verify`. The guard denies a model write to `releases/` (section 5).
 
-The cases in [`conformance/release/`](conformance/release/) give the release file, the facts of each named gate result and the expected `record.json`: 2 gate results that pass, one that fails, one that is inconclusive, one that fails and one that is inconclusive, a required gate file with no gate result, and a gate result for each reason of refusal. The tests of [`tests/test_gate_release.py`](tests/test_gate_release.py) run the commands on sealed gate folders. The cases `shell_runs_a_gate_release`, `shell_verifies_a_gate_release` and `other_tool_writes_a_release_record` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
+The cases in [`conformance/release/`](conformance/release/) give the release file, the facts of each named gate result and the expected `record.json`: 2 gate results that pass, 2 that pass of which one has `entry_trust`, one that fails, one that is inconclusive, one that fails and one that is inconclusive, a required gate file with no gate result, and a gate result for each reason of refusal. The tests of [`tests/test_gate_release.py`](tests/test_gate_release.py) run the commands on sealed gate folders. The cases `shell_runs_a_gate_release`, `shell_verifies_a_gate_release` and `other_tool_writes_a_release_record` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
 
 ## 8. Trace
 

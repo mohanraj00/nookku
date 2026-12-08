@@ -11,7 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from nookku import commands, gate, gate_file, gate_proofs, record, script, seal, verdict
+from nookku import (
+    commands,
+    gate,
+    gate_evidence,
+    gate_file,
+    gate_proofs,
+    record,
+    script,
+    seal,
+    verdict,
+)
 from nookku.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1518,6 +1528,8 @@ def test_entry_trust_conformance(
         del expect["entry_trust"]
     if stored == "missing_list":
         del first["entry_supplied"]
+    if stored == "invalid_list":
+        first["entry_supplied"] = ""
     if stored == "empty_list":
         first["entry_supplied"] = []
     folder = tmp_path / ".nookku/gates/gate-case"
@@ -1568,11 +1580,18 @@ def test_entry_trust_conformance(
         if case["checks"] or stored == "missing_list":
             assert first["name"] in output
             assert all(name in output for name in case["checks"])
+    assert main([*args, "--no-entry-supplied"]) == 2
+    assert "--entry-trust untrusted" in capsys.readouterr().out
+    strict = [*args, "--entry-trust", "untrusted", "--no-entry-supplied"]
+    assert main(strict) == (2 if case["checks"] else case["exit"][1])
+    if case["checks"]:
+        output = capsys.readouterr().out
+        assert first["name"] in output and all(name in output for name in case["checks"])
     if case["mode"]:
         from nookku import gate_release
 
         facts = gate_release.read_gate(tmp_path, folder.name)
-        assert (facts["result"] is not None) == (case["exit"][0] != 2)
+        assert (facts["result"] is not None) == (case["exit"][0] != 2 and not case["checks"])
         release = {
             "release": "toy-shop",
             "subject": ledger["subject"],
@@ -1700,3 +1719,419 @@ def test_differential_run_has_no_entry_account_option(
         )
     assert error.value.code == 2
     assert "unrecognized arguments: --entry-account" in capsys.readouterr().err
+
+
+EVIDENCE_CASES = json.loads((ROOT / "conformance/gate_entry_trust/evidence.json").read_bytes())
+
+
+def _entry_evidence_records(path: Path, case: dict) -> dict:
+    from nookku import discovery
+
+    source, fault = case["source"], case.get("fault")
+    reply = '{"sources":["mugs/blue"]}'
+    what = case.get("limit")
+    times = [(10, 20)]
+    messages = ["Is the mug in stock?"]
+    replies = [reply]
+    if what in ("action_without_approval", "call_cut"):
+        messages.append("Yes")
+        times = [(10, 20), (15 if what == "call_cut" else 21, 30)]
+        replies[0] = '{"interrupt":"Approve the stock change?"}'
+        replies.append(reply)
+    path.joinpath("tap.jsonl").unlink(missing_ok=True)
+    path.joinpath("relay.jsonl").unlink(missing_ok=True)
+    for message, said, (start, end) in zip(messages, replies, times, strict=True):
+        record.Writer(path / "tap.jsonl").append(
+            {
+                "type": "exchange",
+                "input": message,
+                "reply": said,
+                "status": 200,
+                "ts": end,
+                "started": start,
+            }
+        )
+        record.Writer(path / "relay.jsonl").append(
+            {"type": "turn", "harness": "script", "said": message, "shown": "", "ok": True}
+        )
+    path.joinpath("script.jsonl").write_text(
+        "".join(json.dumps({"said": m}) + "\n" for m in messages)
+    )
+
+    def rows(file: str, *data: dict) -> None:
+        path.joinpath(file).write_text("".join(json.dumps(r) + "\n" for r in data))
+
+    answer = discovery.make()
+    manifest = json.loads(path.joinpath("manifest.json").read_bytes())
+    manifest["script"]["sha256"] = seal.sha256_of(path.joinpath("script.jsonl").read_bytes())
+    manifest["trace"] = {"citation_field": "sources"}
+    manifest["model_sessions"] = []
+    manifest["models"] = ["claude-code"] if source == "session" else []
+    target = "stock"
+    now = 22 if what == "action_without_approval" else 12
+    url, body = "http://127.0.0.1:8888", {"text": "mugs/blue", "size": 9}
+    if source == "backend":
+        answer["backends"] = [{"name": target, "url": url, "env": "STOCK_URL"}]
+        rows(
+            "backend.jsonl",
+            {
+                "type": "call",
+                "backend": target,
+                "started": now,
+                "status": 200,
+                "method": "GET",
+                "path": "/stock",
+                "response_body": body,
+            },
+        )
+    if source in ("model_api", "model_request"):
+        target = "openai"
+        answer["model_apis"] = [{"api": target, "url": url, "env": "STOCK_URL"}]
+        response = "The mug is out of stock." if fault == "different_text" else "mugs/blue"
+        call = {
+            "type": "call",
+            "api": target,
+            "path": "/v1/chat/completions",
+            "status": 200,
+            "started": now,
+            "ts": now + 1,
+            "result": {"text": response},
+        }
+        if source == "model_request":
+            call["result"]["tool_calls"] = [{"id": "stock", "name": "stock", "input": {}}]
+            request = json.dumps(
+                {"messages": [{"role": "tool", "tool_call_id": "stock", "content": "mugs/blue"}]}
+            )
+            rows(
+                "model_api.jsonl",
+                call,
+                {**call, "ts": now + 2, "request_body": {"text": request, "size": len(request)}},
+            )
+        else:
+            rows("model_api.jsonl", call)
+    if source in ("mcp", "stdio"):
+        stdio = source == "stdio"
+        answer["mcp_servers"] = [
+            {
+                "name": target,
+                "transport": "stdio" if stdio else "http",
+                "command": ["shop"] if stdio else None,
+                "env": None if stdio else "STOCK_URL",
+                "url": None if stdio else url,
+            }
+        ]
+        call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "read"}}
+        result = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"content": [{"type": "text", "text": "mugs/blue"}]},
+        }
+        if stdio:
+            rows(
+                "mcp.jsonl",
+                *(
+                    {
+                        "type": "message",
+                        "server": target,
+                        "ts": now + n,
+                        "direction": direction,
+                        "body": {"size": len(json.dumps(message)), "text": json.dumps(message)},
+                    }
+                    for n, (direction, message) in enumerate(
+                        [("to_server", call), ("from_server", result)]
+                    )
+                ),
+            )
+        else:
+            if fault == "elicitation":
+                ask = {
+                    "jsonrpc": "2.0",
+                    "id": "accept",
+                    "method": "elicitation/create",
+                    "params": {"message": "Approve the stock change?"},
+                }
+                accept = {"jsonrpc": "2.0", "id": "accept", "result": {"action": "accept"}}
+                pairs = [(now, call, ask), (now + 2, accept, result)]
+            else:
+                pairs = [(now, call, result)]
+            rows(
+                "mcp.jsonl",
+                *(
+                    {
+                        "type": "call",
+                        "transport": "http",
+                        "server": target,
+                        "started": ts,
+                        "ts": ts + 1,
+                        "request_body": {"size": len(json.dumps(up)), "text": json.dumps(up)},
+                        "response_body": {"size": len(json.dumps(down)), "text": json.dumps(down)},
+                    }
+                    for ts, up, down in pairs
+                ),
+            )
+    if source in ("database", "driver"):
+        answer["databases"] = [
+            {
+                "name": target,
+                "kind": "postgres",
+                "env": "STOCK_URL",
+                "address": None,
+                "record": "proxy" if source == "database" else "driver",
+            }
+        ]
+        if source == "database":
+            rows(
+                "database.jsonl",
+                *(
+                    {
+                        "type": "message",
+                        "database": target,
+                        "connection": 1,
+                        "ts": now + n,
+                        "direction": "to_server" if n == 0 else "from_server",
+                        "tag": tag,
+                        "fields": fields,
+                    }
+                    for n, (tag, fields) in enumerate(
+                        [
+                            ("Q", {"query": "select stock"}),
+                            ("D", {"values": ["mugs/blue"]}),
+                            ("C", {"tag": "SELECT 1"}),
+                            ("Z", {}),
+                        ]
+                    )
+                ),
+            )
+    if source == "session":
+        manifest["model_sessions"] = [
+            {
+                "harness": "claude-code",
+                "session": "stock",
+                "file": "stock-session.jsonl",
+                "inferred": False,
+            }
+        ]
+        use = {"type": "tool_use", "id": "stock", "name": "Read"}
+        got = {"type": "tool_result", "tool_use_id": "stock", "content": "mugs/blue"}
+        stamp = f"1970-01-01T00:00:{now:02}+00:00"
+        rows(
+            "stock-session.jsonl",
+            {
+                "type": "assistant",
+                "timestamp": stamp,
+                "version": "2.1.332",
+                "message": {"content": [{"type": "text", "text": "mugs/blue"}, use]},
+            },
+            {"type": "user", "timestamp": stamp, "message": {"content": [got]}},
+        )
+    manifest["egress"] = {"answer": answer, "proxies": {}}
+    if what == "missing_trace_point":
+        names = {"session": "assistant", "backend": "stock GET /stock", "model_api": "openai"}
+        manifest["trace_points"] = [
+            {
+                "name": names[source],
+                "source": source,
+                "when": "Each Read tool call" if fault == "each_call" else "Each turn",
+            }
+        ]
+    if what == "action_without_approval":
+        names = {"session": "Read", "backend": "stock GET /stock", "mcp": "mcp__stock__read"}
+        elicitation = fault == "elicitation"
+        manifest["approvals"] = [
+            {
+                "source": source,
+                "action": names[source],
+                "by": "elicitation" if elicitation else "message",
+                "approval": "stock" if elicitation else "Yes",
+                "interrupt": "" if elicitation else "interrupt",
+                "bind": "",
+            }
+        ]
+    local = {"address": "127.0.0.1", "listener": {"uid": 42, "inode": 123}}
+    before, after = [local], [local]
+    if fault == "changed_listener":
+        after = [{**local, "listener": {"uid": 42, "inode": 124}}]
+    if fault == "entry_listener":
+        before = after = [{**local, "listener": {"uid": 43, "inode": 123}}]
+    if fault == "different_addresses":
+        after = [{**local, "address": "127.0.0.2"}]
+    if fault == "mixed_addresses":
+        before = after = [local, {"address": "192.0.2.1", "listener": None}]
+    target_row = {"before": before, "after": None if fault == "failed_after" else after}
+    if fault == "missing_after":
+        del target_row["after"]
+    observations = {
+        "v": 1,
+        "entry_uid": 43,
+        "targets": {} if fault == "missing_target" else {target: target_row},
+    }
+    if fault != "missing_file":
+        path.joinpath("entry-targets.json").write_text(
+            "bad" if fault == "invalid_file" else json.dumps(observations)
+        )
+    return manifest
+
+
+@pytest.mark.parametrize("case", EVIDENCE_CASES, ids=[c["case"] for c in EVIDENCE_CASES])
+def test_gate_computes_entry_evidence(
+    case: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nookku import trace
+
+    data, inputs, ledger, _ = _case_run(ROOT / "conformance/gate/pass", tmp_path)
+    top = json.loads(data)
+    name = top["tests"][0]["name"]
+    top["tests"] = [top["tests"][0]]
+    ledger["tests"] = ledger["tests"][:1]
+    folder = Path(ledger["tests_dir"]) / ledger["tests"][0]["test"]
+    manifest = _entry_evidence_records(folder, case)
+    inputs[name]["script.jsonl"] = folder.joinpath("script.jsonl").read_bytes()
+    limits = dict.fromkeys(case.get("limits", [case.get("limit")]), 0)
+    scope = case.get("scope", "gate")
+    if scope == "gate":
+        top["tests"][0]["limits"] = limits
+    if scope == "total":
+        top["totals"] = [{"check": case["limit"], "most": 0}]
+    if scope == "app" and case["limit"] in trace.CHECKS:
+        manifest["verdict"]["limits"].update(limits)
+    if case.get("recorded"):
+        base = folder.with_name("t-stock-base")
+        shutil.copytree(folder, base)
+        base_manifest = {
+            **manifest,
+            "test": base.name,
+            "entry_trust": ACCOUNT_MODE,
+            "entry_stopped": True,
+        }
+        (base / "manifest.json").write_text(json.dumps(base_manifest))
+        seal.write(base)
+        top["tests"][0]["replay"] = {"base": base.name, "changed": 0, "recorded": True}
+        manifest["replay"] = {"base": base.name, "ignore": {}}
+        (folder / gate.replay.BASE).mkdir()
+        for file in gate.replay.COPIED:
+            if (base / file).exists():
+                shutil.copyfile(base / file, folder / gate.replay.BASE / file)
+        manifest["replay"]["files"] = gate.replay.base_files(folder)
+        (folder / "entry-targets.json").unlink()
+        raw = folder / "backend.jsonl"
+        raw.write_text(
+            json.dumps(
+                {**json.loads(raw.read_bytes()), "replay": {"line": 1, "miss": None, "ignored": []}}
+            )
+            + "\n"
+        )
+    data = json.dumps(top).encode()
+    verdicts = []
+    for untrusted in (False, True):
+        if untrusted:
+            # This claim is deliberately unrelated to the expected list.
+            manifest.update(
+                entry_trust=ACCOUNT_MODE, entry_stopped=True, entry_supplied=["some-file"]
+            )
+            ledger["entry_trust"] = ACCOUNT_MODE
+        pinned = {key: manifest[key] for key in gate.PINNED}
+        if untrusted:
+            pinned["verdict_limits"] = sorted(limits) if scope == "app" else []
+        (folder / "manifest.json").write_text(json.dumps(manifest))
+        trace.build(folder)
+        verdict.build(folder)
+        seal.write(folder)
+        base_pin = (
+            gate.base_pin(folder.parent, base.name, True, untrusted)
+            if case.get("recorded")
+            else None
+        )
+        ledger["tests"] = [gate.ledger_row(name, folder, None, pinned, base_pin)]
+        evidence = gate.read_evidence(ledger)
+        if untrusted and case.get("fault") in ("missing_pin", "changed_proxy"):
+            if case["fault"] == "missing_pin":
+                del ledger["tests"][0]["files"]["backend.jsonl"]
+            else:
+                evidence[folder.name]["files"]["backend.jsonl"] += b" "
+        result = gate.compute("gate-case", data, inputs, ledger, evidence)
+        verdicts.append(result["verdict"])
+        if untrusted:
+            expected = sorted(limits) if case["listed"] else []
+            assert result["tests"][0]["entry_supplied"] == expected
+            with monkeypatch.context() as patch:
+                # The wide rule had no case-specific proof. The rest of the result is the same.
+                patch.setattr(gate_evidence, "proved_entry_checks", lambda *args: set())
+                wide = gate.compute("gate-case", data, inputs, ledger, evidence)
+            del wide["tests"][0]["entry_supplied"]
+            del result["tests"][0]["entry_supplied"]
+            assert result == wide
+        else:
+            assert "entry_supplied" not in result["tests"][0]
+    assert verdicts == [case.get("verdict", "pass")] * 2
+
+
+@pytest.mark.parametrize(
+    "extra,expected",
+    [
+        ("", {"uid": 42, "inode": 123}),
+        ("0100007F:22B8", None),
+        ("00000000:22B8", None),
+        ("00000000:22B9", {"uid": 42, "inode": 123}),
+    ],
+)
+def test_target_check_finds_one_possible_listener(extra: str, expected: dict | None) -> None:
+    import ipaddress
+
+    from nookku import gate_targets
+
+    header = "sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid inode"
+    tcp = f"{header}\n 0: 0100007F:22B8 00000000:0000 0A 0:0 0:0 0 42 0 123"
+    if extra:
+        tcp += f"\n 1: {extra} 00000000:0000 0A 0:0 0:0 0 43 0 124"
+    assert (
+        gate_targets._listener(ipaddress.ip_address("127.0.0.1"), 8888, (tcp, header)) == expected
+    )
+
+
+@pytest.mark.parametrize("family", ["ipv4", "ipv6"])
+def test_target_probe_uses_tcp_only(family: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+
+    from nookku import gate_targets
+
+    if family == "ipv4":
+        host, kind, bound = "127.0.0.1", socket.AF_INET, "0100007F"
+        destination: tuple = (host, 8888)
+    else:
+        host, kind, bound = "::1", socket.AF_INET6, "00000000000000000000000001000000"
+        destination = (host, 8888, 0, 0)
+    accepted = []
+
+    class Connection:
+        def __enter__(self) -> Connection:
+            return self
+
+        def __exit__(self, *unused: object) -> None:
+            pass
+
+        def settimeout(self, seconds: float) -> None:
+            assert 0 < seconds <= gate_targets.WAIT
+
+        def connect(self, address: tuple) -> None:
+            accepted.append(address)
+
+        def getsockname(self) -> tuple:
+            return destination
+
+    def open_socket(family: int, sock_type: int, proto: int) -> Connection:
+        assert (family, sock_type, proto) == (kind, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+        return Connection()
+
+    def resolve(hostname: str, port: int, *, type: int, proto: int) -> list[tuple]:
+        assert (hostname, port, type, proto) == (host, 8888, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+        return [(kind, type, proto, "", destination)]
+
+    header = "sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid inode"
+    one = f"{header}\n0: {bound}:22B8 00000000:0000 0A 0:0 0:0 0 42 0 123"
+    tables = (one, header) if family == "ipv4" else (header, one)
+    monkeypatch.setattr(gate_targets, "_tcp_tables", lambda: tables)
+    monkeypatch.setattr(socket, "socket", open_socket)
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    observation = [{"address": host, "listener": {"uid": 42, "inode": 123}}]
+    assert gate_targets.observe({"stock": (host, 8888)}) == {"stock": observation}
+    assert accepted == [destination]
