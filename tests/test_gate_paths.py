@@ -23,3 +23,14 @@ def test_git_paths_refuse_an_unclear_answer(
             (pointer / "config").write_text("stock")
     with pytest.raises(gate_account.GateError, match=r"Git|gitdir"):
         gate_account._git_paths(tmp_path)
+
+
+def test_borrowed_git_objects_refuse_an_answer_key(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    common = tmp_path / ".git"
+    git = gate_account._git_paths(tmp_path)
+    assert gate_account._git_objects(git) == [common, common, common / "objects"]
+    (common / "objects" / "info" / "alternates").write_text("/shop/objects\n")
+    with pytest.raises(gate_account.GateError, match="borrows objects"):
+        gate_account._git_objects(git)
+    assert gate_account._git_objects([]) == []
