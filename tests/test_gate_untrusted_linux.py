@@ -1064,8 +1064,8 @@ path.parent.mkdir(parents=True)
         output = capsys.readouterr().out
         assert ("entry-supplied checks: citation_not_read" in output) == bool(names)
         assert main([*args, "--no-entry-supplied"]) == (2 if names else 0)
+        output = capsys.readouterr().out
         if names:
-            output = capsys.readouterr().out
             assert "stock" in output and "citation_not_read" in output
 
     folder, result = shop.result(capsys)
