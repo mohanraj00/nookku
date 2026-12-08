@@ -1,0 +1,48 @@
+# Do not merge. This job measures the end of an entry pod in kind (#788). The cluster exists only on
+# the runner, which GitHub deletes after the job. It uses no secret and no model.
+name: Measure the entry pod
+on:
+  pull_request:
+    paths: [".github/measure788/**", ".github/workflows/measure-entry-pod.yml"]
+permissions: {}
+concurrency:
+  group: measure-entry-pod-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - m1-plain
+          - m1-double
+          - m1-chain
+          - m1-ignore
+          - m1-userns
+          - m1-permitted
+          - m1-loaded
+          - m2-delete
+          - m2-services
+          - m2-node
+          - m3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The runner image has Docker, kind, kubectl and Python. The rows record the versions.
+      - name: Measure
+        env:
+          JOB: ${{ matrix.job }}
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,ImageOS,ImageVersion \
+            env "PATH=$PATH" HOME=/root /usr/bin/python3 -B -I .github/measure788/entry_pod.py "$JOB" "$RUNNER_TEMP/$JOB.jsonl"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.job }}
+          path: ${{ runner.temp }}/${{ matrix.job }}.jsonl
+          if-no-files-found: error
