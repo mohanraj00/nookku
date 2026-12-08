@@ -26,14 +26,14 @@ permissions:
 jobs:
   verdict:
     runs-on: ubuntu-latest
-    env:
-      # The copy of each seal goes here, so the job must be able to write it.
-      NOOKKU_HOME: ${{ runner.temp }}/nookku-home
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: Install Nookku
         run: uv tool install nookku
+      - name: Select the folder of the seal copies
+        # The copy of each seal goes here, so the job must be able to write it.
+        run: echo "NOOKKU_HOME=$RUNNER_TEMP/nookku-home" >> "$GITHUB_ENV"
       - name: Write the config
         run: nookku init plugin --entry "python3 agent.py" --spec APP_SPEC.md
       - name: Register the egress answer
