@@ -85,8 +85,14 @@ PY
   git -c user.name=toy -c user.email=toy@example.com commit -q -m "Toy shop"
 }
 
+# can_pass ACCOUNT: this account can go through the home folder.
+can_pass() {
+  sudo -n -u "$1" -- /usr/bin/python3 -I -c \
+    'import os, sys; print(os.access(sys.argv[1], os.X_OK))' "$HOME"
+}
+
 file_rights() {
-  chmod o+x "$HOME"
+  setfacl -m "u:$account:x" "$HOME"
   base="$("$(uv tool dir)/nookku/bin/python" -I -c 'import sys; print(sys.base_prefix)')"
   echo "The Python of the gate: $base"
   case "$base" in /usr) ;; *) sudo chmod -R go-w "$base" ;; esac
@@ -105,8 +111,8 @@ hash -r
 [ "$(readlink -f "$(command -v nookku)")" = "$(readlink -f "$(uv tool dir)/nookku/bin/nookku")" ] ||
   fail "the nookku command on the PATH is not the installed tool"
 
-echo "== Prepare the host, step 1: install cron and at"
-sudo apt-get update -qq && sudo apt-get install -y -qq at cron
+echo "== Prepare the host, step 1: install cron, at and acl"
+sudo apt-get update -qq && sudo apt-get install -y -qq acl at cron
 
 echo "== Step 2: make a new system account"
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin "$account"
@@ -135,7 +141,13 @@ project "$work/steps"
 nookku init plugin --entry "python3 region_agent.py" --spec APP_SPEC.md --entry-env SHOP_REGION
 jq -e '.entry_env == ["SHOP_REGION"]' .nookku/config.json || fail "init did not write entry_env"
 echo "$egress" | nookku register
+# A private home folder, as on a host with more than one user. The page gives the right to pass only
+# to the entry account.
+chmod go-rwx "$HOME"
+[ "$(can_pass "$account")" = False ] || fail "the entry account can pass a private home folder"
 file_rights
+[ "$(can_pass "$account")" = True ] || fail "the entry account cannot pass the home folder"
+[ "$(can_pass nobody)" = False ] || fail "a different account can pass the home folder"
 home="${NOOKKU_HOME:-$HOME/.nookku}"
 mkdir -p "$home" && chmod go-rwx "$home"
 
