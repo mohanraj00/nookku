@@ -13,17 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The second run. Run 48010978341 has the other jobs of the script.
         job:
-          - m1-plain
-          - m1-double
           - m1-chain
-          - m1-ignore
-          - m1-userns
-          - m1-permitted
           - m1-loaded
-          - m2-delete
-          - m2-services
-          - m2-node
+          - m2-shim
+          - m2-shim-stopped
           - m3
     runs-on: ubuntu-24.04
     timeout-minutes: 30

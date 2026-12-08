@@ -24,6 +24,7 @@ import os
 import platform
 import secrets
 import select
+import signal
 import socket
 import ssl
 import statistics
@@ -275,6 +276,7 @@ class Oracle:
         found = [Path(d) for d, _, _ in os.walk(CGROUPS) if d.endswith(f"-{cid}.scope")]
         if len(found) != 1:
             raise RuntimeError(f"{len(found)} cgroups for the container")
+        self.folder = found[0]
         self.events = os.open(found[0] / "cgroup.events", os.O_RDONLY)
         pids = [int(x) for x in (found[0] / "cgroup.procs").read_text().split()]
         first = [p for p in map(process, pids) if p and p["nspid"][-1:] == ["1"]]
@@ -334,6 +336,16 @@ class Oracle:
                 self.seen.setdefault((p["pid"], p["start"]), p)
                 out.append(p)
         return out
+
+    def others(self, limit: int = 5000) -> dict[str, Any]:
+        """Read the member list of the cgroup until it has a process that is not process 1. A
+        chain of fast forks can stay out of a read of /proc, because each process ends in it."""
+        for n in range(1, limit + 1):
+            pids = [int(x) for x in (self.folder / "cgroup.procs").read_text().split()]
+            found = [x for x in pids if x not in (0, self.first["pid"])]
+            if found:
+                return {"reads": n, "pids": found}
+        return {"reads": limit, "pids": []}
 
     def alive(self, full: bool) -> dict[str, Any]:
         old = []
@@ -549,6 +561,9 @@ class Run:
         before = self.oracle.alive(full=True)
         if not before["any"] or before["populated"] != "1":
             raise RuntimeError("the oracle does not see the processes")
+        before["others"] = self.oracle.others()
+        if not before["others"]["pids"]:
+            raise RuntimeError("the oracle does not see the child")
         self.before = before
         self.time_ns = os.readlink(f"/proc/{self.oracle.first['pid']}/ns/time")
         self.thread.start()
@@ -855,6 +870,47 @@ def m2_services() -> None:
             node_ready()
 
 
+def kill_shims(pods: list[Run]) -> None:
+    """Kill the parent of process 1 of each pod. It is the only process that can read its exit."""
+    shims = []
+    for r in pods:
+        assert r.oracle is not None
+        stat = Path(f"/proc/{r.oracle.first['pid']}/stat").read_text()
+        parent = int(stat.rpartition(")")[2].split()[1])
+        name = Path(f"/proc/{parent}/comm").read_text().strip()
+        if not name.startswith("containerd-shim"):
+            raise RuntimeError(f"the parent of process 1 is {name}")
+        shims.append(parent)
+    mark(pods, "kill shim")
+    for pid in shims:
+        os.kill(pid, signal.SIGKILL)
+    mark(pods, "kill shim done")
+
+
+def m2_shim() -> None:
+    def act(pods: list[Run]) -> None:
+        kill_shims(pods)
+        settle(pods)
+
+    for _ in range(2):
+        batch("m2/9a-shim-killed", 5, act)
+
+
+def m2_shim_stopped() -> None:
+    """Containerd cannot see the end of the shim. It must find the state when it starts."""
+
+    def act(pods: list[Run]) -> None:
+        service(pods, "stop", "containerd")
+        kill_shims(pods)
+        time.sleep(6)
+        service(pods, "start", "containerd")
+        settle(pods)
+
+    for _ in range(2):
+        batch("m2/9b-shim-killed-containerd-stopped", 5, act)
+        node_ready()
+
+
 def m2_node() -> None:
     def restart(pods: list[Run]) -> None:
         mark(pods, "node restart")
@@ -1018,7 +1074,7 @@ def m3() -> None:
         "capabilities.add SYS_PTRACE": change(
             (*inner, "capabilities"), {"drop": ["ALL"], "add": ["SYS_PTRACE"]}
         ),
-        "privileged": change((*inner, "privileged"), True),
+        "privileged": change(inner, {"privileged": True, "capabilities": {"drop": ["ALL"]}}),
         "hostPID": change(("hostPID",), True),
         "hostIPC": change(("hostIPC",), True),
         "hostNetwork": change(("hostNetwork",), True),
@@ -1185,6 +1241,8 @@ JOBS: dict[str, Callable[[], None]] = {
     "m2-delete": m2_delete,
     "m2-services": m2_services,
     "m2-node": m2_node,
+    "m2-shim": m2_shim,
+    "m2-shim-stopped": m2_shim_stopped,
     "m3": m3,
 }
 
