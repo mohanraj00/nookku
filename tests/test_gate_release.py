@@ -360,6 +360,9 @@ def test_the_cases_cover_each_verdict_and_each_reason() -> None:
     assert {r["verdict"] for r in records} == set(PIN["fields"]["verdict"]["values"])
     assert {f["reason"] for r in records for f in r["refused"]} == set(PIN["reasons"])
     assert any(g["gate"] is None for r in records for g in r["gates"])
+    for key, form in PIN["optional_gate_keys"].items():
+        rows = [g for r in records for g in r["gates"]]
+        assert [g[key] for g in rows if key in g] == form["values"]
 
 
 def test_the_code_the_schema_and_the_spec_keep_the_pinned_fields() -> None:
@@ -368,16 +371,32 @@ def test_the_code_the_schema_and_the_spec_keep_the_pinned_fields() -> None:
     assert set(record) == set(PIN["fields"]) == set(SCHEMA["properties"])
     assert SCHEMA["required"] == list(PIN["fields"])
     assert list(SCHEMA["properties"]["gates"]["items"]["required"]) == PIN["gate_keys"]
+    optional = set(PIN["optional_gate_keys"])
+    assert set(SCHEMA["properties"]["gates"]["items"]["properties"]) == {
+        *PIN["gate_keys"],
+        *optional,
+    }
     assert list(SCHEMA["properties"]["refused"]["items"]["required"]) == PIN["refused_keys"]
     assert (
         SCHEMA["properties"]["refused"]["items"]["properties"]["reason"]["enum"] == (PIN["reasons"])
     )
     assert SCHEMA["properties"]["verdict"]["enum"] == PIN["fields"]["verdict"]["values"]
     section = SPEC[SPEC.index("### 7.20 Release record") :]
-    for name in [*PIN["fields"], *PIN["gate_keys"], *PIN["refused_keys"], *PIN["reasons"]]:
+    for name in [
+        *PIN["fields"],
+        *PIN["gate_keys"],
+        *optional,
+        *PIN["refused_keys"],
+        *PIN["reasons"],
+    ]:
         assert f"`{name}`" in section, name
     for wrong in ({"v": 2}, {"verdict": "unknown"}, {"gates": []}):
         assert not _valid(record | wrong, SCHEMA)
+    trust = PIN["optional_gate_keys"]["entry_trust"]["values"][0]
+    assert _valid(record | {"gates": [g | {"entry_trust": trust} for g in record["gates"]]}, SCHEMA)
+    for value in (None, {}, trust | {"mode": "trusted"}, trust | {"runner": "pod"}):
+        rows = [g | {"entry_trust": value} for g in record["gates"]]
+        assert not _valid(record | {"gates": rows}, SCHEMA), value
 
 
 @pytest.mark.parametrize(
