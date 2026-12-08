@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 from nookku import (
-    __version__,
     answer_key,
     app_spec,
     approvals,
@@ -30,10 +29,9 @@ from nookku import (
     check_keys,
     db_proxy,
     discovery,
+    gate_trust,
     issues,
-    mcp_proxy,
     model_api,
-    otlp,
     performance,
     player,
     policy,
@@ -64,9 +62,9 @@ from nookku.config import has_entry as has_entry
 from nookku.record import RecordError, Writer, loads, read_rows, turns
 from nookku.runner import TRUSTED
 from nookku.runner import group_exists as _group
+from nookku.runner_account import AccountRunner
 from nookku.state import (
     TESTS_DIRS,
-    TOKEN_KEY,
     TestsDirError,
     is_test_id,
     lock_sends,
@@ -88,7 +86,7 @@ from nookku.state import mark as _mark
 from nookku.state import process_start as process_start
 from nookku.state import send as send
 from nookku.state import state as state
-from nookku.stdio import STRAY_HINT, Agent, StdioTap, start_in_thread
+from nookku.stdio import STRAY_HINT
 from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
 
 # Keep the old import name of the config path.
@@ -203,7 +201,7 @@ class TestConfig:
     persona_runner: str | list[str] = "claude-code"
 
 
-def load_config(root: Path, entry_name: str | None = None) -> TestConfig:
+def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = True) -> TestConfig:
     """The test keys of `.nookku/config.json`. Raise BridgeError if the file breaks the
     rule of `config.read_config`, if there is no entry, or if the policy file is not valid. Also
     return the policy keys (SPEC.md section 7.9). With entry_name, the entry is that entry of
@@ -217,7 +215,9 @@ def load_config(root: Path, entry_name: str | None = None) -> TestConfig:
         files = [(h["path"], b.decode("utf-8", "replace")) for h, b in contents]
         points, unread = app_spec.read(files)
         limits = verdict.read(files)
-        key, key_data = answer_key.read(root, files)
+        key, key_data = (
+            answer_key.read(root, files) if read_key else (answer_key.declaration(files), b"")
+        )
         approved = approvals.read(files)
         entry = (data.get("entry") or []) if entry_name is None else named_entry(data, entry_name)
     except (ConfigError, policy.PolicyError) as e:
@@ -363,6 +363,54 @@ def start(
     With play, the test is a replay with the recorded backends: the HTTP proxies answer from the
     records of the base test folder `play`, which the start copies into the test folder.
     """
+    folder, pending = _prepare_start(root, entry_name, script_path, egress, persona_path, play)
+    test = folder.name
+    argv = child_argv("bridge", "--root", str(root), "--test", test)
+    if tester_session:
+        argv += ["--tester-session", tester_session]
+    if entry_name is not None:
+        argv += ["--entry-name", entry_name]
+    if check:
+        argv.append("--check")
+    if script_path is not None:
+        argv += ["--script-source", str(script_path.resolve())]
+    if persona_path is not None:
+        argv += ["--persona-source", str(persona_path.resolve())]
+    if play is not None:
+        argv += ["--play-base", play.name]
+    with (folder / "bridge.log").open("ab") as log:
+        proc = subprocess.Popen(
+            argv,
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            start_new_session=True,
+        )
+    _children[proc.pid] = proc
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        cur = current(root)
+        if cur is not None and cur.get("test") == test:
+            if pending:
+                discovery.take(root)
+            return cur
+        if proc.poll() is not None:
+            raise BridgeError(f"the test did not start:\n{_tail(folder / 'bridge.log')}")
+        time.sleep(0.1)
+    proc.terminate()
+    raise BridgeError(f"the test did not start in {wait:g} s:\n{_tail(folder / 'bridge.log')}")
+
+
+def _prepare_start(
+    root: Path,
+    entry_name: str | None,
+    script_path: Path | None,
+    egress: dict[str, Any] | None,
+    persona_path: Path | None,
+    play: Path | None,
+) -> tuple[Path, bool]:
+    """Check the inputs and write the files that the bridge reads at start."""
     config = load_config(root, entry_name)
     copy: tuple[str, bytes] | None = None
     if script_path is not None:
@@ -439,44 +487,11 @@ def start(
     # The bridge puts the result in the manifest, and removes this file.
     _write_json(folder / GATE_FILE, gate)
     _write_json(folder / EGRESS_FILE, egress)
-    argv = child_argv("bridge", "--root", str(root), "--test", test)
-    if tester_session:
-        argv += ["--tester-session", tester_session]
-    if entry_name is not None:
-        argv += ["--entry-name", entry_name]
-    if check:
-        argv.append("--check")
-    if copy is not None and script_path is not None:
+    if copy is not None:
         (folder / copy[0]).write_bytes(copy[1])
-        argv += ["--script-source", str(script_path.resolve())]
-    if copy is not None and persona_path is not None:
-        (folder / copy[0]).write_bytes(copy[1])
-        argv += ["--persona-source", str(persona_path.resolve())]
     if play is not None:
         replay.copy_base(held, folder)
-        argv += ["--play-base", play.name]
-    with (folder / "bridge.log").open("ab") as log:
-        proc = subprocess.Popen(
-            argv,
-            cwd=root,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=log,
-            start_new_session=True,
-        )
-    _children[proc.pid] = proc
-    deadline = time.monotonic() + wait
-    while time.monotonic() < deadline:
-        cur = current(root)
-        if cur is not None and cur.get("test") == test:
-            if pending:
-                discovery.take(root)
-            return cur
-        if proc.poll() is not None:
-            raise BridgeError(f"the test did not start:\n{_tail(folder / 'bridge.log')}")
-        time.sleep(0.1)
-    proc.terminate()
-    raise BridgeError(f"the test did not start in {wait:g} s:\n{_tail(folder / 'bridge.log')}")
+    return folder, pending
 
 
 def _harness_versions() -> dict[str, str | None]:
@@ -526,7 +541,11 @@ def stopped(root: Path) -> Path | None:
             manifest = loads((folder / "manifest.json").read_text())
         except (OSError, ValueError):
             continue
-        if not isinstance(manifest, dict) or manifest.get("ended") is not None:
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("ended") is not None
+            or gate_trust.FIELD in manifest
+        ):
             continue
         started = manifest.get("started")
         if isinstance(started, (int, float)) and time.time() - started >= START_WAIT:
@@ -630,6 +649,8 @@ def finish_stopped(root: Path, folder: Path) -> dict[str, Any]:
     the records."""
     path = folder / "manifest.json"
     manifest: dict[str, Any] = loads(path.read_text())
+    if gate_trust.FIELD in manifest:
+        raise BridgeError("the entry account stop was not recorded. Start a new gate run")
 
     def log(message: str) -> None:
         with (folder / "bridge.log").open("a", encoding="utf-8") as f:
@@ -690,6 +711,8 @@ def end(
         return None if folder is None else finish_stopped(root, folder)
     if test is not None and cur["test"] != test:
         return None
+    if cur.get(gate_trust.FIELD) == gate_trust.ACCOUNT:
+        raise BridgeError("the gate run ends its own test")
     if tester_session:
         _write_json(state(root) / ENDING, {"test": cur["test"], "tester_session": tester_session})
     pid = cur["pid"]
@@ -1036,9 +1059,14 @@ def _exits_at_start(proc: subprocess.Popen[bytes], wait: float = START_CHECK) ->
     return True
 
 
-def _log(message: str) -> None:
+def _log(message: str, *, folder: Path | None = None) -> None:
     """One progress line in bridge.log, so that a test that does not start shows its last step."""
-    print(f"nookku bridge: {message}", file=sys.stderr, flush=True)
+    line = f"nookku bridge: {message}\n"
+    if folder is None:
+        print(line, file=sys.stderr, end="", flush=True)
+    else:
+        with (folder / "bridge.log").open("a", encoding="utf-8") as log:
+            log.write(line)
 
 
 def _write_json(path: Path, data: dict[str, Any], mode: int | None = None) -> None:
@@ -1059,7 +1087,7 @@ def _play(folder: Path, group: backend.Proxies, file: str, rules: Any) -> None:
     """Make each proxy of `group` a player with its calls of the copied base record `file` and
     its match rules (SPEC.md section 7.10, "Recorded backends")."""
     for line in player.play(folder / replay.BASE / file, group.proxies, rules):
-        _log(line)
+        _log(line, folder=folder)
 
 
 def _start_failed(folder: Path, manifest: dict[str, Any]) -> int:
@@ -1083,321 +1111,33 @@ def run(
     persona_source: str | None = None,
     play_base: str | None = None,
 ) -> int:
-    """The bridge process: run the tap and the entry until SIGTERM, then collect. With
-    play_base, the HTTP proxies are players with the base records that the start copied."""
-    root = root.resolve()
-    folder = tests_dir(root) / test
-    config = load_config(root, entry_name)
-    copy = script.copy_in(folder)
-    persona = folder / simulated_user.COPY
-    pid_start = process_start(os.getpid())
-    if pid_start is None:
-        print("nookku bridge: cannot read the start time of its process", file=sys.stderr)
-        return 1
-    egress = _start_egress(folder)
-    if egress is None:
-        print("nookku bridge: the test folder has no valid egress answer", file=sys.stderr)
-        return 1
-    try:
-        key = gateway_key()
-        backends, model_apis = egress_proxies(egress["answer"], os.environ, config.otel, key)
-    except BridgeError as e:
-        print(f"nookku bridge: {e}", file=sys.stderr)
-        return 1
-    started = time.time()
-    manifest: dict[str, Any] = {
-        "v": "0.2",
-        "test": test,
-        "dir": str(folder),
-        "root": str(root),
-        "entry": config.entry,
-        "entry_name": entry_name,
-        "script": None
-        if copy is None
-        else {
-            "source": script_source,
-            "file": copy.name,
-            "sha256": script.sha256(copy.read_bytes()),
-        },
-        "persona": None
-        if persona_source is None or not persona.is_file()
-        else {
-            "source": persona_source,
-            "file": persona.name,
-            "sha256": script.sha256(persona.read_bytes()),
-        },
-        "models": config.models,
-        "started": started,
-        "ended": None,
-        "versions": {"nookku": __version__, "claude-code": None, "codex": None},
-        "config_sha256": config_hashes(root),
-        "policy": config.policy,
-        "trace": config.trace,
-        "spec": config.spec,
-        # The bridge copies the spec files into spec/ (SPEC.md section 7.2).
-        "spec_copies": True,
-        "trace_points": config.trace_points,
-        "trace_points_unread": config.trace_points_unread,
-        "verdict": config.verdict
-        if play_base is None
-        else {**config.verdict, "limits": {**replay.LIMITS, **config.verdict["limits"]}},
-        # A replay with the recorded backends: the base test and the SHA-256 of each copied base
-        # record (SPEC.md section 7.10).
-        "replay": None
-        if play_base is None
-        else replay.manifest_key(folder, play_base, config.replay_ignore),
-        # After the entry stops, the bridge copies the key file into answer_key.json (SPEC.md
-        # section 7.17).
-        "answer_key": config.answer_key,
-        # The actions that need an approval (SPEC.md section 7.18).
-        "approvals": config.approvals,
-        "tester_sessions": [tester_session] if tester_session else [],
-        "model_sessions": [],
-        "codex_gate": {"start": _start_gate(folder), "end": None},
-        "check": check,
-        # The accepted answer, the parts that no proxy sees, and the URL of each proxy.
-        "egress": {
-            **egress,
-            "unseen": discovery.unseen(egress["answer"]),
-            "driver": discovery.drivers(egress["answer"]),
-            "client_trace": discovery.clients(egress["answer"]),
-            "proxies": {},
-            "sslmode": {},
-            "receiver": None,
-        },
-        # The alias, the base URL and the model of the gateway key, never the key (section 7.16).
-        "test_key": None if key is None else key.record(),
-    }
-    paths = [h["path"] for h in config.spec]
-    write_spec_copies(folder, list(zip(paths, config.spec_data, strict=True)))
-    _write_json(folder / "manifest.json", manifest)
-    _log("manifest written")
-    # A `--version` call can take seconds. The test must not wait for it to start.
-    versions: dict[str, str | None] = {}
-    lookup = threading.Thread(
-        target=lambda: versions.update(claude=_version("claude"), codex=_version("codex")),
-        daemon=True,
-    )
-    lookup.start()
+    """Run the background bridge until it gets a stop signal."""
+    from nookku.bridge_runtime import running
 
-    receiver = otlp.Receiver(("127.0.0.1", 0), folder / otlp.FILE) if config.otel else None
-    env = otlp.environment(receiver.url) if receiver else {}
-    if receiver:
-        start_in_thread(receiver)
-        _log(f"OTLP receiver on {receiver.url}")
-        # The coverage check skips the calls to the receiver (SPEC.md section 8.6).
-        manifest["egress"]["receiver"] = receiver.url
-    # The backend, model API and MCP proxies share one budget for the request bodies.
-    buffered_limit = backend.BODY_LIMIT if config.body_limit == "stream" else config.body_limit
-    budget = backend.Budget(backend.BODIES_TIMES * buffered_limit)
-    proxies = backend.Proxies(
-        backends,
-        folder / backend.FILE,
-        keep=config.record_limit,
-        body_limit=config.body_limit,
-        budget=budget,
-    )
-    if play_base is not None:
-        _play(folder, proxies, backend.FILE, config.replay_ignore)
-    env.update(proxies.start())
-    for p in proxies.proxies:
-        _log(f"backend {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
-    apis = backend.Proxies(
-        model_apis,
-        folder / model_api.FILE,
-        model_api.ModelProxy,
-        config.record_limit,
-        buffered_limit,
-        budget,
-    )
-    if play_base is not None:
-        _play(folder, apis, model_api.FILE, config.replay_ignore)
-    env.update(apis.start())
-    # The app can keep its state in the test folder, for example in app-state/, so that the seal
-    # covers it (SPEC.md section 6.1).
-    env.update({TEST_DIR: str(folder.resolve()), TEST_ID: test})
-    if key is not None:
-        # The key goes only to the entry, and only for its model APIs (SPEC.md section 7.16).
-        env.update(key.environment([p.backend.name for p in apis.proxies]))
-        _log(f"test gateway key {key.alias}: {key.base_url}, model {key.model}")
-    for p in apis.proxies:
-        _log(f"model API {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
-    # The MCP servers that have a variable (SPEC.md section 7.12).
-    servers = egress["answer"]["mcp_servers"]
-    mcp = backend.Proxies(
-        mcp_proxy.http_servers(servers),
-        folder / mcp_proxy.FILE,
-        mcp_proxy.HttpProxy,
-        body_limit=buffered_limit,
-        budget=budget,
-    )
-    if play_base is not None:
-        _play(folder, mcp, mcp_proxy.FILE, config.replay_ignore)
-    env.update(mcp.start())
-    for p in mcp.proxies:
-        _log(f"MCP server {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
-    wrappers = mcp_proxy.stdio_environment(servers, folder)
-    env.update(wrappers)
-    for name in wrappers:
-        _log(f"MCP server wrapper: {name}")
-    # The Postgres databases that have a variable (SPEC.md section 7.13). egress_proxies checked
-    # each value.
-    db_lock = threading.Lock()
-    dbs = [
-        db_proxy.Proxy(d, folder / db_proxy.FILE, db_lock)
-        for d in db_proxy.databases(egress["answer"]["databases"], os.environ)
-    ]
-    for d in dbs:
-        start_in_thread(d)
-        # The log line has no value of the variable: the URL can hold a password.
-        _log(f"database {d.database.name}: {d.database.env} -> {d.url}")
-    env.update(db_proxy.environment(dbs, os.environ))
-    every = proxies.proxies + apis.proxies + mcp.proxies
-    manifest["egress"]["proxies"] = {p.backend.name: p.url for p in every}
-    manifest["egress"]["proxies"].update({d.database.name: d.url for d in dbs})
-    # The sslmode of each proxy to its database (SPEC.md section 7.13).
-    manifest["egress"]["sslmode"] = {d.database.name: d.database.sslmode for d in dbs}
-    # A stdio server has no address. Its value is STDIO (SPEC.md section 7.12).
-    manifest["egress"]["proxies"].update(
-        {p["name"]: mcp_proxy.STDIO for p in servers if p["env"] in wrappers}
-    )
-    agent = Agent(config.entry, root, folder / "app.log", timeout=timeout, env=env)
-    tap = StdioTap(("127.0.0.1", 0), agent, folder / "tap.jsonl")
-    _log(f"tap bound to {tap.url}")
-    try:
-        agent.start()
-    except OSError as e:
-        print(f"nookku bridge: cannot start the entry {config.entry}: {e}", file=sys.stderr)
-        return _start_failed(folder, manifest)
-    _log(f"entry started: {config.entry}")
-    assert agent.proc is not None
-    if _exits_at_start(agent.proc):
-        print(f"nookku bridge: the entry exited at start:\n{agent.tail()}", file=sys.stderr)
-        return _start_failed(folder, manifest)
-    # end can stop the entry if the bridge stops with no end (#164).
-    manifest.update(entry_pid=agent.proc.pid, entry_pid_start=process_start(agent.proc.pid))
-    pids = {k: manifest[k] for k in ("entry_pid", "entry_pid_start")}
-    _write_run(root, test, {"test": test, "dir": str(folder), **pids})
-    _write_json(folder / "manifest.json", manifest)
     stop = threading.Event()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: stop.set())
-    watcher = ClaudeWatcher(agent.proc.pid, tap.writer)
-    watcher.start()
-    start_in_thread(tap)
-    _write_json(
-        state(root) / "current.json",
-        {
-            "v": 1,
-            "test": test,
-            "dir": str(folder),
-            "tap_url": tap.url,
-            # A relay or a page server sends this token with each message (SPEC.md 4.2).
-            TOKEN_KEY: tap.token,
-            "pid": os.getpid(),
-            "pid_start": pid_start,
-        },
-        # The file holds the tap token, so only the owner can read it.
-        mode=0o600,
-    )
-    _log(f"test {test} on {tap.url}")
-    stop.wait()
 
-    _log("ending")
-    # Wait for a send of the chat page, and keep each later send out until the seal (SPEC.md 5).
-    sends = lock_sends(root)
-    tap.shutdown()
-    watcher.stop()
-    watcher.poll()
-    agent.stop()
-    # A line after the last reply waits in the queue. It is a stray line too (SPEC.md 4.2).
-    tap.record_rest()
-    if receiver:
-        # The app can export its last spans when it exits. Then no request comes after it.
-        receiver.quiet()
-        receiver.shutdown()
-        receiver.server_close()
-    proxies.stop()
-    apis.stop()
-    mcp.stop()
-    mcp_proxy.close(folder)
-    for d in dbs:
-        d.stop()
-    ended = time.time()
-    relay = folder / "relay.jsonl"
-    tester = set(manifest["tester_sessions"])
-    ending = state(root) / ENDING
-    with contextlib.suppress(OSError, ValueError):
-        data = loads(ending.read_text())
-        if (
-            isinstance(data, dict)
-            and data.get("test") == test
-            and isinstance(data.get("tester_session"), str)
+    def ready() -> None:
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: stop.set())
+
+    try:
+        with running(
+            root,
+            test,
+            tester_session,
+            timeout,
+            entry_name,
+            script_source,
+            check,
+            persona_source,
+            play_base,
+            ready=ready,
         ):
-            tester.add(data["tester_session"])
-    ending.unlink(missing_ok=True)
-    infer = True
-    try:
-        tester |= {t.session for t in turns(relay, missing_ok=True) if t.session is not None}
-    except RecordError as e:  # the test must still end
-        # Without the tester sessions, an inferred Codex session can be a tester session.
-        infer = False
-        _log(f"the relay record is invalid, so the test infers no Codex session: {e}")
-    sessions: list[dict[str, Any]] = []
-    copies = folder / "sessions"
-    for sid, pid in watcher.found.items():
-        files = sorted((claude_home() / "projects").glob(f"*/{sid}.jsonl"))
-        for f in files:
-            (copies / "claude-code").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, copies / "claude-code" / f.name)
-        sessions.append(
-            {
-                "harness": "claude-code",
-                "session": sid,
-                "pid": pid,
-                "inferred": False,
-                "file": f"sessions/claude-code/{sid}.jsonl" if files else None,
-            }
-        )
-    for f, meta in codex_sessions(root, started, ended, tester) if infer else []:
-        row: dict[str, Any] = {
-            "type": "model_session",
-            "harness": "codex",
-            "session": meta["id"],
-            "pid": None,
-            "inferred": True,
-        }
-        if isinstance(meta.get("originator"), str):
-            row["originator"] = meta["originator"]
-        tap.writer.append(row)
-        (copies / "codex").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f, copies / "codex" / f.name)
-        sessions.append(
-            {**{k: v for k, v in row.items() if k != "type"}, "file": f"sessions/codex/{f.name}"}
-        )
-    lookup.join(timeout=40)
-    manifest["versions"].update(
-        {"claude-code": versions.get("claude"), "codex": versions.get("codex")}
-    )
-    manifest.update(ended=ended, tester_sessions=sorted(tester), model_sessions=sessions)
-    try:
-        from nookku import codex_gate
-
-        manifest["codex_gate"]["end"] = codex_gate.check(root)
-    except Exception as e:  # the test must still end
-        manifest["codex_gate"]["end"] = {"codex": None, "hooks": [], "problems": [repr(e)]}
-    _write_json(folder / "manifest.json", manifest)
-    if config.answer_key is not None:
-        # The entry stopped, so it cannot read the copy (SPEC.md section 7.17).
-        try:
-            answer_key.place(folder, config.answer_key_data)
-        except OSError as e:  # the test must still end, and the check fails closed
-            _log(f"the copy of the answer key failed: {e!r}")
-    _collect(folder, copy)
-    (state(root) / "current.json").unlink(missing_ok=True)
-    os.close(sends)
-    tap.server_close()
-    _log(f"test {test} ended")
+            stop.wait()
+    except BridgeError as error:
+        folder = tests_dir(root) / test
+        _log(str(error), folder=folder if folder.is_dir() else None)
+        return 1
     return 0
 
 
@@ -1530,51 +1270,13 @@ def run_script(
     egress: dict[str, Any] | None = None,
     gate: bool = False,
     play: Path | None = None,
+    *,
+    account: AccountRunner | None = None,
+    entry_env: dict[str, str] | None = None,
 ) -> tuple[bool, list[str], Path]:
-    """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the
-    recorded backends of that base test folder. Return (passed, the report lines, the test
-    folder). With gate, a verdict that is not `pass` also fails the run (SPEC.md section 7.14).
+    from nookku.bridge_script import run_script as run
 
-    Each message of the script goes to the entry byte for byte, as a relay row with the harness
-    script. The lines name the test, the count of turns, the audit and the trace. They do not
-    give the replies: the evaluation reads the records. The run stops at the first turn with no
-    reply, and the audit then reports each message that was not sent."""
-    try:
-        messages, _, data = script.read(script_path)
-        during = script.timing(data)
-    except script.ScriptError as e:
-        raise BridgeError(str(e)) from None
-    cur = start(root, entry_name=entry_name, script_path=script_path, egress=egress, play=play)
-    folder = Path(cur["dir"])
-    relay = folder / "relay.jsonl"
-    sent, failed = 0, None
-    try:
-        while sent < len(messages) and failed is None:
-            after = during[sent + 1] if sent + 1 < len(messages) else None
-            if after is None:
-                results = [send(cur, messages[sent])]
-            else:
-                # The next message goes to the entry during this turn (SPEC.md section 7.10).
-                results = _send_pair(cur, messages[sent], messages[sent + 1], after)
-            for shown, ok in results:
-                row = {"type": "turn", "harness": "script", "said": messages[sent]}
-                Writer(relay).append({**row, "shown": shown, "ok": ok})
-                sent += 1
-                if not ok and failed is None:
-                    failed = sent
-        time.sleep(2 * POLL)
-    finally:
-        manifest = end(root, find_stopped=False) or {}
-    lines = [f"Test {cur['test']}: {cur['dir']}", f"Turns: {sent} of {len(messages)} messages"]
-    # The audit can be clean when the last message got no reply, so name the turn here.
-    first = (
-        None if failed is None else f"The entry sent no reply to message {failed} of the script."
-    )
-    late = _late(folder, during[:sent])
-    passed, lines, folder = _report(folder, manifest, lines, first or late, gate)
-    if first is not None and late is not None:
-        lines.append(f"FAIL: {late}")
-    return passed, lines, folder
+    return run(root, script_path, entry_name, egress, gate, play, account, entry_env)
 
 
 def _send_pair(

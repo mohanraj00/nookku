@@ -21,7 +21,7 @@ from nookku import (
     evaluation,
     faults,
     finding_record,
-    gate_release_cli,
+    gate_cli,
     gateway,
     ingress_spans,
     issues,
@@ -304,6 +304,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "that gives a finding, or 0 for off (new file: 2)",
     )
     ini.add_argument("--entry", help="the entry command of a test, as one string")
+    ini.add_argument("--entry-env", help="the variables to copy to an untrusted entry (comma)")
     ini.add_argument(
         "--models", help="the app's model harnesses: claude-code, codex or both (comma)"
     )
@@ -462,7 +463,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _script_parser(sub)
     _export_parser(sub)
     _replay_parser(sub)
-    _gate_parser(sub)
+    gate_cli.add_parser(sub, TESTS_DIR_HELP)
     differential_cli.add_parser(sub, TESTS_DIR_HELP)
     _dashboard_parser(sub)
     _adjudicate_parser(sub)
@@ -570,7 +571,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Exit 2 blocks the event in a hook, so the relay fails closed.
             return 2 if args.command == "hook" else 1
     if args.command == "init" and args.remove:
-        given = [k for k in (*STRING_KEYS, "entry", "models", "spec") if getattr(args, k)]
+        given = [
+            k for k in (*STRING_KEYS, "entry", "entry_env", "models", "spec") if getattr(args, k)
+        ]
         # --no-openai-stream gives False, so check for None, not for a true value.
         given += [k for k in ("openai_stream", "repeated_reply") if getattr(args, k) is not None]
         if args.harness == "plugin" or given:
@@ -590,6 +593,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The root comes first, before a message of the move below, also in output with stderr
         # in the same pipe.
         print(f"Project root: {args.root.resolve()}", flush=True)
+    if args.command == "gate" and args.gate_command == "run" and args.entry_account is not None:
+        # gate.run moves an old state folder after its platform and account checks.
+        return gate_cli.command(args, _tests_dir_error)
     if isinstance(getattr(args, "root", None), Path):
         error = move_old_state(args.root.resolve())
         if error:
@@ -646,7 +652,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "replay":
         return _replay_command(args)
     if args.command == "gate":
-        return _gate_command(args)
+        return gate_cli.command(args, _tests_dir_error)
     if args.command == "differential":
         return differential_cli.command(args, _tests_dir_error)
     if args.command == "dashboard":
@@ -723,6 +729,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         changes = {k: getattr(args, k) for k in STRING_KEYS if getattr(args, k) is not None}
         if args.entry is not None:
             changes["entry"] = shlex.split(args.entry)
+        if args.entry_env is not None:
+            changes["entry_env"] = [n.strip() for n in args.entry_env.split(",") if n.strip()]
         if args.models is not None:
             changes["models"] = [m.strip() for m in args.models.split(",") if m.strip()]
         if args.spec is not None:
@@ -1484,69 +1492,6 @@ def _replay_command(args: argparse.Namespace) -> int:
         replay.egress(old),
         play=old if args.recorded else None,
     )
-
-
-def _gate_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    top = sub.add_parser("gate", help="run a declared set of scripted tests, or verify a result")
-    kinds = top.add_subparsers(dest="gate_command", metavar="COMMAND", required=True)
-    run = kinds.add_parser("run", help="run each test of a gate file and write one result")
-    run.add_argument("file", type=Path, help="the gate file (SPEC.md section 7.15)")
-    run.add_argument("--subject", required=True, help="the digest of the tested thing")
-    verify = kinds.add_parser("verify", help="check a gate result against its seal")
-    verify.add_argument("gate", nargs="?", help="a gate id or folder (default: the newest)")
-    gate_release_cli.add_parser(kinds)
-    for cmd in (run, verify):
-        cmd.add_argument("--root", type=Path, default=Path.cwd())
-        cmd.add_argument("--json", action="store_true", help="print the result as JSON")
-        cmd.add_argument("--tests-dir", metavar="PATH", help=TESTS_DIR_HELP)
-
-
-def _gate_command(args: argparse.Namespace) -> int:
-    """nookku gate run and nookku gate verify (SPEC.md section 7.15). The exit code uses only
-    a result that `verify` accepts."""
-    from nookku import gate
-
-    if args.gate_command == "release":
-        return gate_release_cli.command(args)
-
-    def say(text: str, data: dict[str, Any]) -> None:
-        print(json.dumps(data) if args.json else text)
-
-    error = _tests_dir_error(args)
-    if error is not None:
-        say(f"nookku: {error}", {"error": error})
-        return 2
-    root = args.root.resolve()
-    lines: list[str] = []
-    if args.gate_command == "run":
-        path = args.file if args.file.is_absolute() else Path.cwd() / args.file
-        try:
-            folder, lines = gate.run(root, path, args.subject)
-        except seal.WriteError as e:
-            print(f"nookku: {e}", file=sys.stderr)
-            if args.json:
-                say(str(e), {"error": str(e)})
-            return 1
-        except (gate.GateError, bridge.BridgeError) as e:
-            say(f"nookku: {e}", {"error": str(e)})
-            return 2
-    else:
-        found = gate.find(root, args.gate)
-        if found is None:
-            text = "no gate folder" if args.gate is None else f"no gate folder {args.gate}"
-            say(f"nookku: {text}", {"error": text})
-            return 2
-        folder = found
-    report, why = gate.verify(folder)
-    head = [*lines, f"Gate {folder.name}: {folder}"]
-    if report is None:
-        text = f"The gate result cannot be used. {why}"
-        say("\n".join([*head, f"FAIL: {text}"]), {"gate": str(folder), "error": text})
-        return 1 if args.gate_command == "run" else 2
-    say("\n".join([*head, *gate.summary(report)]), {"gate": str(folder), "result": report})
-    if report["verdict"] == gate.INCONCLUSIVE:
-        return gate.INCONCLUSIVE_EXIT
-    return 0 if report["verdict"] == gate.PASS else 1
 
 
 def _dashboard_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

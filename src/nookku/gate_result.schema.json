@@ -85,10 +85,24 @@
     ]
    }
   },
+  "entry_trust": {
+   "type": "object",
+   "required": ["mode", "runner"],
+   "properties": {
+    "mode": {"const": "untrusted"},
+    "runner": {"const": "account"}
+   }
+  },
   "tests": {
    "type": "array",
    "items": {
-    "type": "object"
+    "type": "object",
+    "properties": {
+     "entry_supplied": {
+      "type": "array",
+      "items": {"type": "string"}
+     }
+    }
    }
   },
   "proofs": {

@@ -76,7 +76,10 @@ try:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
     os.execvpe(what["argv"][0], what["argv"], what["env"])
-except (OSError, ValueError, TypeError):
+except (OSError, ValueError, TypeError) as error:
+    # Only the text of the system: another message can hold a value of the packet.
+    if isinstance(error, OSError) and error.strerror:
+        print("cannot start the command:", error.strerror, file=sys.stderr)
     sys.exit(1)
 """
 
@@ -750,6 +753,51 @@ class AccountRunner:
         if self._read_scratch_record() != scratch:
             raise self._scratch_error()
 
+    def private_paths(self) -> tuple[Path, Path]:
+        """The account lock and its scratch record."""
+        self._require_lock()
+        return self._record.with_suffix(".lock"), self._record
+
+    def runtime_paths(self, cwd: Path) -> list[tuple[str, Path]]:
+        """The gate and runner paths and their access checks."""
+        helper_python = Path(PYTHON)
+        mapped = _mapped_files()
+        try:
+            stdlib = json.loads(self._probe("stdlib"))
+            if not isinstance(stdlib, str) or not Path(stdlib).is_absolute() or "\0" in stdlib:
+                raise ValueError
+        except (ValueError, RecursionError):
+            raise AccountError("the entry Python gave no clear stdlib path") from None
+        runtime = sysconfig.get_paths()
+        return [
+            ("read", cwd),
+            ("read", helper_python),
+            *(("write", p) for p in (helper_python, Path(sys.executable), *mapped)),
+            *(
+                ("tree", p)
+                for p in (
+                    cwd,
+                    Path(__file__).parent,
+                    Path(runtime["stdlib"]),
+                    Path(runtime["purelib"]),
+                    Path(runtime["platlib"]),
+                    Path(stdlib),
+                    *(Path(path) for path in sys.path),
+                )
+            ),
+        ]
+
+    def check_runtime(self, cwd: Path, *, paths: Sequence[tuple[str, Path]] = ()) -> None:
+        """Check the protected runtime and any other trusted paths supplied by the gate."""
+        if not paths:
+            paths = self.runtime_paths(cwd)
+        self.check_paths(
+            readable=[path for mode, path in paths if mode == "read"],
+            protected=[path for mode, path in paths if mode == "write"],
+            private=[path for mode, path in paths if mode == "private"],
+            trees=[path for mode, path in paths if mode == "tree"],
+        )
+
     def start(
         self,
         argv: Sequence[str],
@@ -767,28 +815,7 @@ class AccountRunner:
         where = str(scratch)
         full_env = {**env, "HOME": where, "TMPDIR": where, "NOOKKU_TEST_DIR": where}
         packet = _packet(argv, cwd, full_env)
-        helper_python = Path(PYTHON)
-        mapped = _mapped_files()
-        try:
-            stdlib = json.loads(self._probe("stdlib"))
-            if not isinstance(stdlib, str) or not Path(stdlib).is_absolute() or "\0" in stdlib:
-                raise ValueError
-        except (ValueError, RecursionError):
-            raise AccountError("the entry Python gave no clear stdlib path") from None
-        runtime = sysconfig.get_paths()
-        self.check_paths(
-            readable=(cwd, helper_python),
-            protected=(helper_python, Path(sys.executable), *mapped),
-            trees=(
-                cwd,
-                Path(__file__).parent,
-                Path(runtime["stdlib"]),
-                Path(runtime["purelib"]),
-                Path(runtime["platlib"]),
-                Path(stdlib),
-                *(Path(path) for path in sys.path),
-            ),
-        )
+        self.check_runtime(cwd)
         self._stopped = False
         proc = self._spawn(
             BOOT,
@@ -813,7 +840,7 @@ class AccountRunner:
         self._remove_recorded_scratch(scratch)
         self._scratch = None
 
-    def collect(self, scratch: Path, to: Path) -> list[str]:
+    def collect(self, scratch: Path, to: Path, *, keep_on_discard_error: bool = True) -> list[str]:
         """Copy the entry files into a protected test folder, then remove scratch."""
         self._require_scratch(scratch)
         self._check_jobs()
@@ -850,6 +877,8 @@ class AccountRunner:
                 roots = sorted(stage.iterdir())
                 if any(os.path.lexists(to / path.name) for path in roots):
                     raise AccountError("the test folder already has entry files")
+                if not keep_on_discard_error:
+                    self.discard(scratch)
                 for path in roots:
                     target = to / path.name
                     path.rename(target)
@@ -861,8 +890,9 @@ class AccountRunner:
             if isinstance(error, AccountError):
                 raise
             raise AccountError("cannot finish the entry file copy. Check the test folder") from None
-        try:
-            self.discard(scratch)
-        except AccountError as error:
-            raise AccountError(f"entry file copies were kept. {error}") from None
+        if keep_on_discard_error:
+            try:
+                self.discard(scratch)
+            except AccountError as error:
+                raise AccountError(f"entry file copies were kept. {error}") from None
         return names

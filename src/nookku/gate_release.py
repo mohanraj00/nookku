@@ -151,6 +151,8 @@ def compute(
             "result_sha256": found["result_sha256"],
             "verdict": found["result"]["verdict"],
         }
+        if "entry_trust" in found["result"]:
+            accepted[digest]["entry_trust"] = found["result"]["entry_trust"]
     empty = {"gate": None, "result_sha256": None, "verdict": None}
     gates = [row | accepted.get(row["sha256"], empty) for row in release["gates"]]
     verdicts = [row["verdict"] for row in gates]

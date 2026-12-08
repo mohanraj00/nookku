@@ -31,11 +31,14 @@ If the file does not exist, each command has its own result ([SPEC.md section 7.
 
 ### Test keys
 
+`entry_env` is a list of variable names, for example `["SHOP_REGION"]`. In an untrusted gate run, Nookku copies these variables to the [entry](glossary.md#entry). A name that is not set causes a refusal before any test. The [bridge](glossary.md#bridge) also gives the entry its test and proxy variables. The entry gets no `PATH` unless `entry_env` names it. For a command with no slash, the runner searches the supplied `PATH` or the operating system default search path. A command with a slash uses that path. The normal mode ignores `entry_env`. See [the gate command](commands/gate.md#untrusted-entry-mode).
+
 These keys configure a test ([SPEC.md section 7.1](../../SPEC.md#71-configuration)).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `entry` | list of strings | `[]` | The [entry](glossary.md#entry) command, as an argument vector. It runs in the project root. A test needs it. |
+| `entry_env` | list of strings | `[]` | The names of the variables to copy to an untrusted entry. |
 | `models` | list of strings | `[]` | The [harnesses](glossary.md#harness) that the app uses for its own model sessions: `claude-code`, `codex`, both or none. `nookku check` fails if it does not find a session for each one. |
 | `evaluate` | boolean | `true` | `false` stops the [evaluation](glossary.md#evaluation) at the end of a test ([SPEC.md section 9](../../SPEC.md#9-evaluation)). |
 | `otel` | boolean | `true` | `false` stops the OTLP receiver of a test ([SPEC.md section 7.5](../../SPEC.md#75-otlp-receiver)). |

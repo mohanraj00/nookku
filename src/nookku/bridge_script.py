@@ -1,0 +1,103 @@
+"""Run a scripted test through its bridge (SPEC.md section 7.10)."""
+
+import sys
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from nookku import bridge, script
+from nookku.bridge_runtime import running
+from nookku.record import Writer
+from nookku.runner_account import AccountRunner
+from nookku.state import manifest_of
+
+
+@contextmanager
+def _running(
+    root: Path,
+    script_path: Path,
+    entry_name: str | None,
+    egress: dict[str, Any] | None,
+    play: Path | None,
+    account: AccountRunner | None,
+    entry_env: dict[str, str] | None,
+) -> Iterator[dict[str, Any]]:
+    if account is None:
+        cur = bridge.start(
+            root, entry_name=entry_name, script_path=script_path, egress=egress, play=play
+        )
+        try:
+            yield cur
+        finally:
+            cur["manifest"] = bridge.end(root, find_stopped=False) or {}
+    else:
+        folder, _ = bridge._prepare_start(root, entry_name, script_path, egress, None, play)
+        with running(
+            root,
+            folder.name,
+            None,
+            entry_name=entry_name,
+            script_source=str(script_path.resolve()),
+            play_base=None if play is None else play.name,
+            account=account,
+            entry_env=entry_env,
+        ) as cur:
+            yield cur
+
+
+def run_script(
+    root: Path,
+    script_path: Path,
+    entry_name: str | None = None,
+    egress: dict[str, Any] | None = None,
+    gate: bool = False,
+    play: Path | None = None,
+    account: AccountRunner | None = None,
+    entry_env: dict[str, str] | None = None,
+) -> tuple[bool, list[str], Path]:
+    """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the
+    recorded backends of that base test folder. Return (passed, the report lines, the test
+    folder). With gate, a verdict that is not `pass` also fails the run (SPEC.md section 7.14).
+
+    Each message of the script goes to the entry byte for byte, as a relay row with the harness
+    script. The lines name the test, the count of turns, the audit and the trace. They do not
+    give the replies: the evaluation reads the records. The run stops at the first turn with no
+    reply, and the audit then reports each message that was not sent."""
+    try:
+        messages, _, data = script.read(script_path)
+        during = script.timing(data)
+    except script.ScriptError as e:
+        raise bridge.BridgeError(str(e)) from None
+    with _running(root, script_path, entry_name, egress, play, account, entry_env) as cur:
+        folder = Path(cur["dir"])
+        relay = folder / "relay.jsonl"
+        sent, failed = 0, None
+        while sent < len(messages) and failed is None:
+            after = during[sent + 1] if sent + 1 < len(messages) else None
+            if after is None:
+                results = [bridge.send(cur, messages[sent])]
+            else:
+                # The next message goes to the entry during this turn (SPEC.md section 7.10).
+                results = bridge._send_pair(cur, messages[sent], messages[sent + 1], after)
+            for shown, ok in results:
+                row = {"type": "turn", "harness": "script", "said": messages[sent]}
+                Writer(relay).append({**row, "shown": shown, "ok": ok})
+                sent += 1
+                if not ok and failed is None:
+                    failed = sent
+        time.sleep(2 * bridge.POLL)
+    manifest = cur["manifest"] if account is None else manifest_of(folder) or {}
+    lines = [f"Test {cur['test']}: {cur['dir']}", f"Turns: {sent} of {len(messages)} messages"]
+    # The audit can be clean when the last message got no reply, so name the turn here.
+    first = (
+        None if failed is None else f"The entry sent no reply to message {failed} of the script."
+    )
+    late = bridge._late(folder, during[:sent])
+    passed, lines, folder = bridge._report(folder, manifest, lines, first or late, gate)
+    if first is not None and late is not None:
+        lines.append(f"FAIL: {late}")
+    if failed is not None and "entry_diagnostic" in cur:
+        print(cur["entry_diagnostic"](), file=sys.stderr)
+    return passed, lines, folder

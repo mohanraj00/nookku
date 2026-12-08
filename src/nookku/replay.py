@@ -136,6 +136,24 @@ def held_base(old: Path) -> dict[str, bytes]:
     return out
 
 
+def _manifest_bytes(old: Path) -> bytes:
+    data = _held(old, "manifest.json", _seal_files(old))
+    if data is None:
+        raise ReplayError(f"the base test {old.name} has no manifest.json")
+    return data
+
+
+def held_manifest(old: Path) -> dict[str, Any]:
+    """Read the manifest of a base test from the bytes pinned by its seal."""
+    try:
+        manifest = loads(_manifest_bytes(old).decode("utf-8"))
+        if isinstance(manifest, dict):
+            return manifest
+    except (UnicodeDecodeError, ValueError):
+        pass
+    raise ReplayError(f"the base test {old.name} has no valid manifest.json")
+
+
 def held_egress(old: Path) -> dict[str, Any]:
     """The egress answer of the manifest of the base test `old`, from one read of manifest.json
     with the SHA-256 of the seal copy. A replay with the recorded backends uses only this answer,
@@ -143,9 +161,7 @@ def held_egress(old: Path) -> dict[str, Any]:
     manifest breaks a rule or has no valid answer."""
     from nookku import discovery
 
-    data = _held(old, "manifest.json", _seal_files(old))
-    if data is None:
-        raise ReplayError(f"the base test {old.name} has no manifest.json")
+    data = _manifest_bytes(old)
     try:
         recorded = loads(data.decode("utf-8"))["egress"]
         return {"registered": recorded["registered"], "answer": discovery.parse(recorded["answer"])}

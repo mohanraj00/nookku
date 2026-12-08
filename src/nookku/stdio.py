@@ -16,9 +16,10 @@ from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 
-from nookku import contract
+from nookku import contract, entry_log
 from nookku.record import Writer, lone_surrogate
 from nookku.runner import TRUSTED, TrustedRunner
+from nookku.runner_account import AccountRunner
 from nookku.state import DURING_HEADER, TOKEN_HEADER
 
 # The agent timeout of both taps, HTTP and stdio. Each tap answers well before the relay
@@ -49,8 +50,11 @@ class Agent:
         timeout: float = TIMEOUT,
         env: dict[str, str] | None = None,
         runner: TrustedRunner = TRUSTED,
+        account: AccountRunner | None = None,
+        scratch: Path | None = None,
     ):
         self.runner = runner
+        self.account, self.scratch = account, scratch
         self.argv, self.cwd, self.log, self.timeout = list(argv), cwd, log, timeout
         # Variables that the bridge adds to the environment of the agent, for example OTLP.
         self.env = env or {}
@@ -67,10 +71,24 @@ class Agent:
         self._stdin_lock = threading.Lock()
         self.proc: subprocess.Popen[bytes] | None = None
         self._reader: threading.Thread | None = None
+        self._error_log: entry_log.EntryLog | None = None
 
     def start(self) -> None:
-        with self.log.open("ab") as err:
-            self.proc = self.runner.start(self.argv, self.cwd, err.fileno(), self.env)
+        if self.account is None:
+            with self.log.open("ab") as err:
+                self.proc = self.runner.start(self.argv, self.cwd, err.fileno(), self.env)
+        else:
+            assert self.scratch is not None
+            output = self.log.open("wb")
+            try:
+                self.proc = self.account.start(
+                    self.argv, self.cwd, self.scratch, self.env, stderr=subprocess.PIPE
+                )
+            except BaseException:
+                output.close()
+                raise
+            assert self.proc.stderr is not None
+            self._error_log = entry_log.EntryLog(self.proc.stderr, output)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -82,6 +100,13 @@ class Agent:
 
     def _exited(self) -> str:
         assert self.proc is not None
+        if self.account is not None:
+            try:
+                code = self.proc.wait(timeout=5)
+                self.failed = f"the agent exited (code {code})"
+            except subprocess.TimeoutExpired:
+                self.failed = "the agent closed stdout before it exited"
+            return self.failed
         try:
             code = self.runner.wait(self.proc, 5)
         except subprocess.TimeoutExpired:
@@ -155,7 +180,7 @@ class Agent:
             if line is None:
                 self._exited()
                 return out
-            if not self._keep(line):
+            if not self._keep(line) and self.account is None:
                 out.append(line)
 
     def rest(self, wait: float = 1.0) -> list[bytes]:
@@ -168,7 +193,7 @@ class Agent:
                 line = self._lines.get_nowait()
             except queue.Empty:
                 return out
-            if line is not None:
+            if line is not None and self.account is None:
                 out.append(line)
 
     def ask(
@@ -207,7 +232,11 @@ class Agent:
                 out = self._lines.get(timeout=left)
             except queue.Empty:
                 self.kill()
-                self.failed = _no_reply(rid, self.timeout, strays)
+                self.failed = (
+                    _no_reply(rid, self.timeout, strays)
+                    if self.account is None
+                    else f"the agent sent no reply in {self.timeout:g} s"
+                )
                 return "timeout", self.failed
             if out is None:
                 return "exited", self._exited()
@@ -218,8 +247,9 @@ class Agent:
                 return "line", out
             if self._keep(out):
                 continue
-            strays.append(out)
-            stray(out)
+            if self.account is None:
+                strays.append(out)
+                stray(out)
 
     def tail(self) -> str:
         try:
@@ -228,14 +258,31 @@ class Agent:
             return ""
         return "\n".join(lines[-TAIL:])
 
+    def entry_diagnostic(self) -> str:
+        assert self.proc is not None
+        code = self.proc.returncode
+        status = f"Entry exit code {code}." if code is not None else "Entry exit code unavailable."
+        lines = entry_log.tail(self.log, TAIL)
+        return f"{status} Last lines of app.log (text from the entry):\n{lines}"
+
     def kill(self, sig: int = signal.SIGKILL) -> None:
-        if self.proc is not None:
+        # The gate stops the whole account at test end, before closing the tap.
+        if self.proc is not None and self.account is None:
             self.runner.kill(self.proc, sig)
 
     def stop(self, grace: float = 5.0) -> None:
         """Close stdin, then SIGTERM the process group, then SIGKILL it."""
         if self.proc is not None:
-            self.runner.stop(self.proc, grace)
+            if self.account is None:
+                self.runner.stop(self.proc, grace)
+            else:
+                proven = False
+                try:
+                    self.account.stop(self.proc, grace)
+                    proven = True
+                finally:
+                    if self._error_log is not None:
+                        self._error_log.finish(proven=proven)
 
 
 def _no_reply(rid: str, timeout: float, strays: list[bytes]) -> str:
@@ -464,15 +511,16 @@ class _Handler(BaseHTTPRequestHandler):
             if isinstance(out, str):
                 if not self._write({**row, "status": None, "reply": None, "error": out}):
                     return
-                tail = tap.agent.tail()
+                tail = tap.agent.tail() if tap.agent.account is None else ""
                 detail = f"{out}\nThe last lines of app.log:\n{tail}" if tail else out
                 self._error(504 if kind == "timeout" else 502, f"nookku tap: {detail}")
                 return
             try:
                 reply, error = contract.parse_reply(out, rid)
             except contract.ContractError as e:
-                if self._unparsed("POST", path, f"reply: {e}"):
-                    self._error(502, f"nookku tap: {e}")
+                why = str(e) if tap.agent.account is None else "the agent sent an invalid reply"
+                if self._unparsed("POST", path, f"reply: {why}"):
+                    self._error(502, f"nookku tap: {why}")
                 return
             # parse_reply gives exactly one string: the reply or the error.
             what, text = ("error", error) if error is not None else ("reply", reply or "")

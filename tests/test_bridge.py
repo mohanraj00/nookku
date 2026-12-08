@@ -1592,3 +1592,157 @@ def test_the_mcp_tool_runs_a_script_only_if_the_policy_lets_the_model(
     (root / ".nookku" / "policy.json").write_text("{")
     broken = mcp.call(root, "run_script", {"path": "turns.jsonl"})
     assert "the policy file is not valid" in broken["content"][0]["text"]
+
+
+def test_end_skips_an_interrupted_entry_account_test(tmp_path: Path) -> None:
+    root = project(tmp_path, ["shop"])
+    tests = state.tests_dir(root)
+    normal, untrusted = tests / "normal", tests / "untrusted"
+    for n, folder in enumerate((normal, untrusted)):
+        folder.mkdir(parents=True)
+        data = {
+            "test": folder.name,
+            "dir": str(folder),
+            "root": str(root),
+            "started": time.time() - 60 + n,
+            "ended": None,
+        }
+        if folder == untrusted:
+            data["entry_trust"] = {"mode": "untrusted", "runner": "account"}
+        (folder / "manifest.json").write_text(json.dumps(data))
+    assert main(["end", "--root", str(root)]) == 0
+    assert (normal / seal.SEAL).is_file()
+    assert not (untrusted / seal.SEAL).exists()
+    assert state.manifest_of(untrusted)["ended"] is None
+    assert bridge.stopped(root) is None
+
+
+def test_sigterm_during_entry_start_ends_the_bridge(tmp_path: Path) -> None:
+    root = project(tmp_path, ["shop"])
+    folder, _ = bridge._prepare_start(root, None, None, None, None, None)
+    child = """
+import signal
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+from nookku import bridge, bridge_runtime
+
+def starting(self):
+    print('Starting the toy shop.', flush=True)
+    signal.pause()
+
+bridge_runtime.StdioTap = Mock()
+bridge_runtime.otlp.Receiver = Mock(return_value=Mock(url="http://127.0.0.1:1/"))
+bridge_runtime.start_in_thread = lambda _: None
+bridge_runtime.process_start = lambda _: "toy-shop"
+bridge._version = lambda _: None
+bridge_runtime.Agent.start = starting
+sys.exit(bridge.run(Path(sys.argv[1]), sys.argv[2], None))
+"""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", child, str(root), folder.name], stdout=subprocess.PIPE
+    )
+    try:
+        assert proc.stdout is not None
+        assert proc.stdout.readline() == b"Starting the toy shop.\n"
+        proc.terminate()
+        assert proc.wait(timeout=5) == -signal.SIGTERM
+        assert not (state.state(root) / "current.json").exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_normal_start_keeps_its_entry_error_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exists: bool
+) -> None:
+    from unittest.mock import Mock
+
+    from nookku import bridge_runtime
+
+    missing = str(tmp_path / "missing-shop")
+    argv = [sys.executable, "-c", "import sys; sys.stderr.write('No stock.'); sys.exit(7)"]
+    root = project(tmp_path, argv if exists else [missing])
+    folder, _ = bridge._prepare_start(root, None, None, None, None, None)
+    monkeypatch.setattr(bridge_runtime, "StdioTap", Mock())
+    monkeypatch.setattr(
+        bridge_runtime.otlp, "Receiver", Mock(return_value=Mock(url="http://127.0.0.1:1/"))
+    )
+    monkeypatch.setattr(bridge_runtime, "process_start", lambda _: "toy-shop")
+    monkeypatch.setattr(bridge, "_version", lambda _: None)
+    monkeypatch.setattr(bridge_runtime, "start_in_thread", lambda _: None)
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        assert bridge.run(root, folder.name, None) == 1
+    assert err.getvalue() == ""
+    log = (folder / "bridge.log").read_text()
+    if exists:
+        assert f"entry started: {argv}\n" in log
+        assert log.endswith("nookku bridge: the entry exited at start:\nNo stock.\n")
+    else:
+        assert f"nookku bridge: cannot start the entry {[missing]}: [Errno 2]" in log
+
+
+def test_normal_end_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from nookku import bridge_runtime
+
+    root = project(tmp_path, ["shop"])
+    folder, _ = bridge._prepare_start(root, None, None, None, None, None)
+    order = []
+    tap = Mock()
+    tap.shutdown.side_effect = lambda: order.append("tap shutdown")
+    tap.record_rest.side_effect = lambda: order.append("tap rest")
+    agent = Mock()
+    agent.proc.pid = os.getpid()
+    agent.stop.side_effect = lambda: order.append("entry stop")
+    receiver = Mock()
+    receiver.shutdown.side_effect = lambda: order.append("receiver")
+    receiver.url = "http://127.0.0.1:1/"
+    monkeypatch.setattr(bridge_runtime, "process_start", lambda _: "toy-shop")
+    monkeypatch.setattr(bridge_runtime, "Agent", lambda *a, **kw: agent)
+    monkeypatch.setattr(bridge_runtime, "StdioTap", lambda *a, **kw: tap)
+    monkeypatch.setattr(bridge_runtime.otlp, "Receiver", lambda *a, **kw: receiver)
+    monkeypatch.setattr(bridge_runtime, "start_in_thread", lambda _: None)
+    monkeypatch.setattr(bridge, "ClaudeWatcher", Mock(return_value=Mock(found={})))
+    monkeypatch.setattr(bridge, "_exits_at_start", lambda _: False)
+    monkeypatch.setattr(bridge, "codex_sessions", lambda *a: [])
+    monkeypatch.setattr(bridge, "_version", lambda _: None)
+    monkeypatch.setattr(bridge_runtime.backend.Proxies, "stop", lambda _: order.append("proxy"))
+    monkeypatch.setattr(trace, "build", lambda _: order.append("collection"))
+    monkeypatch.setattr(seal, "write", lambda _: order.append("seal"))
+    tap.url = "http://127.0.0.1:2/"
+    tap.token = "tok"
+    with bridge_runtime.running(root, folder.name, None):
+        pass
+    assert order == [
+        "tap shutdown",
+        "entry stop",
+        "tap rest",
+        "receiver",
+        "proxy",
+        "proxy",
+        "proxy",
+        "collection",
+        "seal",
+    ]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["cannot read the start time of its process", "the test folder has no valid egress answer"],
+)
+def test_normal_bridge_keeps_its_early_refusal_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, message: str
+) -> None:
+    from nookku import bridge_runtime
+
+    root = project(tmp_path, ["shop"])
+    folder, _ = bridge._prepare_start(root, None, None, None, None, None)
+    pid_start = None if message.startswith("cannot") else "toy-shop"
+    monkeypatch.setattr(bridge_runtime, "process_start", lambda _: pid_start)
+    (folder / bridge.EGRESS_FILE).unlink()
+    assert bridge.run(root, folder.name, None) == 1
+    assert (folder / "bridge.log").read_text() == f"nookku bridge: {message}\n"

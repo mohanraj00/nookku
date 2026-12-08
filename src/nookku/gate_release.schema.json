@@ -66,6 +66,14 @@
      "verdict"
     ],
     "properties": {
+     "entry_trust": {
+      "type": "object",
+      "required": ["mode", "runner"],
+      "properties": {
+       "mode": {"const": "untrusted"},
+       "runner": {"const": "account"}
+      }
+     },
      "path": {
       "type": "string",
       "minLength": 1

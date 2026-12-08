@@ -3,8 +3,8 @@
 Release: nookku 1.1.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`.
 
 ```text
-nookku gate run FILE --subject DIGEST [--root PATH] [--tests-dir PATH] [--json]
-nookku gate verify [GATE] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate run FILE --subject DIGEST [--entry-account NAME] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate verify [GATE] [--entry-trust untrusted] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
 ```
@@ -20,6 +20,8 @@ nookku gate release verify [RECORD] [--root PATH] [--json]
 The flags of `run` and `verify`:
 
 - `FILE`, for `run` only: the gate file. It is required.
+- `--entry-account NAME`, for `run` only. Run the [entry](../glossary.md#entry) under the dedicated Linux account.
+- `--entry-trust untrusted`, for `verify` only. Require the untrusted entry mode.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.
 - `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder: the folder in `.nookku/gates/` with the latest modification time. That can be the folder of an earlier gate run, so a controller gives the gate id that the current `nookku gate run` printed ([the gate result contract](../gate-result.md#the-json-output-of-nookku-gate-verify)).
 - `--root PATH`: the project. The default is the current folder.
@@ -38,6 +40,19 @@ The flags of `run` and `verify`:
 | | 2 | No gate folder is found, or the result cannot be used. The output gives the reason. |
 
 The exit codes and the JSON output of `nookku gate verify --json` are a part of [the gate result contract](../gate-result.md). A new exit code, a new meaning of an exit code, and a removed or renamed key of the JSON output need a new major version of Nookku. [tests/test_gate_contract.py](../../../tests/test_gate_contract.py) pins each code.
+
+## Untrusted entry mode
+
+On Linux, give the toy shop [entry](../glossary.md#entry) its own account:
+
+```bash
+nookku gate run gates/gate.json --subject sha256:ab12cd34 --entry-account shop-entry
+nookku gate verify gate-20261127-194230-d1edf94f --entry-trust untrusted
+```
+
+Set `"entry_trust": "untrusted"` in the gate file to require the account option. The run checks the account and the paths before it makes a gate folder. On macOS it exits with 2 before it starts a process or writes a file. If the project names an answer key, the account must not be able to read the key or the Git folder of the checkout, because a commit can hold a copy of the key. See [ADR 0003](../../contributing/adr/0003-untrusted-gate-mode.md) and [the gate result contract](../gate-result.md#the-trust-model).
+
+Use [`entry_env`](../config.md#test-keys) to name the variables the entry needs. A stdio MCP server with a variable causes a refusal in this mode.
 
 ## Example
 

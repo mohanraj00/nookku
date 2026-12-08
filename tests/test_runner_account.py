@@ -531,6 +531,14 @@ def test_boot_errors_do_not_include_credentials(tmp_path: Path) -> None:
         [sys.executable, "-I", "-S", "-c", account.BOOT], input=start, capture_output=True
     )
     assert child.returncode == 1
+    assert child.stdout == b""
+    assert child.stderr == b"cannot start the command: No such file or directory\n"
+    # The message of this error names a character of the value.
+    start = account._packet([sys.executable], tmp_path, {"SHOP_KEY": "toy-token\ud800"})
+    child = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", account.BOOT], input=start, capture_output=True
+    )
+    assert child.returncode == 1
     assert child.stdout == child.stderr == b""
     with pytest.raises(account.AccountError) as error:
         account._packet(["/no/toy-shop"], tmp_path, {"SHOP_KEY": "toy-token\0bad"})

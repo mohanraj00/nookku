@@ -20,7 +20,7 @@ MAX_PROOFS = 200
 # The most groups and the most total limits of a gate file. These are chosen values (#757).
 MAX_GROUPS = 200
 MAX_TOTALS = 200
-TOP_KEYS = {"v", "tests", "proofs", "groups", "totals"}
+TOP_KEYS = {"v", "tests", "proofs", "groups", "totals", "entry_trust"}
 TOTAL_KEYS = {"check", "most", "group"}
 # The most keys in the field path of a bound. This is a chosen value.
 MAX_FIELD = 32
@@ -77,10 +77,12 @@ def read_top(data: bytes) -> dict[str, Any]:
     if not isinstance(top, dict) or not {"v", "tests"} <= set(top) <= TOP_KEYS:
         raise GateError(
             'the gate file must be an object with the keys "v" and "tests", and optional "proofs", '
-            '"groups" and "totals"'
+            '"groups", "totals" and "entry_trust"'
         )
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise GateError(f"the gate file version must be {VERSION}")
+    if "entry_trust" in top and top["entry_trust"] != "untrusted":
+        raise GateError('the gate file key "entry_trust" must be "untrusted"')
     return top
 
 

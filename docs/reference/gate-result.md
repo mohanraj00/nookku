@@ -22,11 +22,12 @@ A controller reads these 6 fields. Each of them is always in the result.
 | `reasons` | list of objects | Empty if the verdict is not `fail`. Each object is `{"test": string, "check": string}` for a check of a test that fails, or `{"proof": string, "check": string}` for a failure of a proof file. |
 | `problems` | list of strings | Empty if the verdict is not `fail`. Each string is a problem of the ledger of the run or of a total limit. |
 
-The result has 5 more fields. The contract fixes their names and their types. Their items can get new optional fields, and SPEC.md section 7.15 gives the items.
+The result also has these fields. The contract fixes their names and their types. Their items can get new optional fields, and SPEC.md section 7.15 gives the items.
 
 | Field | Type | In the result |
 |---|---|---|
 | `gate_sha256` | string | Always. The SHA-256 of the gate file. |
+| `entry_trust` | object | Only if the [entry](glossary.md#entry) used the untrusted mode. The value is `{"mode": "untrusted", "runner": "account"}`. A missing field makes no claim about the trust of the entry. |
 | `tests` | list of objects | Always. One object for each declared test. |
 | `proofs` | list of objects | Only if the gate file has the key `proofs`. |
 | `inconclusive` | list of objects | Only if a test is inconclusive. |
@@ -48,13 +49,17 @@ The gate trusts the tested code ([SPEC.md section 7.15](../../SPEC.md#715-gate-r
 
 A pass shows that the sealed records of the declared tests meet the checks of the gate file. It does not show that the tested code did not change these records. Nookku is not a security boundary ([limits.md](../limits.md)).
 
-The gate result and its seal show only what the [bridge](glossary.md#bridge) collected from the tested entry. The entry is trusted code. A pass proves nothing against a hostile entry, also if the entry cannot write `$NOOKKU_HOME`. A [proof file](../how-to/gate-a-release.md#check-a-proof-file) has the trust of the process that wrote it, and the read of the file follows links.
+In the default mode, the gate result and its seal show only what the [bridge](glossary.md#bridge) collected from the tested entry. The entry is trusted code. A pass proves nothing against a hostile entry, also if the entry cannot write `$NOOKKU_HOME`. A [proof file](../how-to/gate-a-release.md#check-a-proof-file) has the trust of the process that wrote it, and the read of the file follows links.
 
 The seal and its copy show a change to the gate folder after the seal. They do not show a change by the tested code before the seal. The copy shows a later change only if the tested code and the later steps cannot write the place of the copy.
 
 In a CI job, the tested entry and the later steps of the job run with an account that can write `$NOOKKU_HOME`. Thus keep the copy where the later steps cannot change it. For example, upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then run `nookku gate verify` in a later job that only verifies. Nookku does not protect the copy from the account that runs the gate.
 
 Run a gate only on code that you trust, for example in a new CI checkout of the subject, and put the digest of that code in `--subject`.
+
+For a result with `entry_trust`, the gate verifies the mode and the stop proof in the sealed manifests. Each test row has `entry_supplied`, the sorted names of its limited checks that can use evidence from the entry. Verify and release require each list to be present, correct and empty. Use `gate verify --entry-trust untrusted` to require the mode. A proof file that the entry account can change fails with `missing`.
+
+The release record copies `entry_trust` into the row of each gate whose verified result has the field. See [SPEC.md section 7.15](../../SPEC.md#715-gate-run) and [section 7.20](../../SPEC.md#720-release-record).
 
 ## The rule of the controller
 
