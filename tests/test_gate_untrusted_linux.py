@@ -757,6 +757,47 @@ def test_a_readable_answer_key_refuses_before_the_first_test(
     shop.result(capsys)
 
 
+@pytest.mark.parametrize("named_by", ["spec", "policy"])
+@pytest.mark.parametrize("layout", ["folder", "gitdir", "commondir", "objects"])
+def test_a_key_in_readable_git_objects_refuses_before_the_first_test(
+    shop: Shop, capsys: pytest.CaptureFixture[str], layout: str, named_by: str
+) -> None:
+    key = shop.root / "key.json"
+    key.write_text(
+        '{"v":1,"source":"stock","version":"toy","answers":'
+        '[{"question":"Is the mug in stock?","answer":"In stock."}]}'
+    )
+    key.chmod(0o600)
+    subprocess.run(["git", "-C", str(shop.root), "add", key.name], check=True)
+    path = shop.git
+    if layout != "folder":
+        path = shop.top / "metadata"
+    if layout == "gitdir":
+        shop.git.rename(path)
+        shop.git.write_text(f"gitdir: {path}\n")
+    elif layout == "commondir":
+        shop.git.rename(path)
+        shop.git.mkdir(mode=0o700)
+        (shop.git / "HEAD").write_text("ref: refs/heads/main\n")
+        (shop.git / "commondir").write_text("../../metadata\n")
+    elif layout == "objects":
+        (shop.git / "objects").rename(path)
+        (shop.git / "objects").symlink_to(path)
+    path.chmod(0o755)
+    # With no named key, the entry can read the Git folder.
+    shop.result(capsys)
+    shutil.rmtree(gate.folder_of(shop.root))
+    if named_by == "spec":
+        spec = shop.root / "APP_SPEC.md"
+        spec.write_text("## Answer key\n\n| File | Match |\n| --- | --- |\n| key.json | exact |\n")
+        shop.configure(spec=[spec.name])
+    else:
+        (shop.state / "policy.json").write_text(json.dumps({"answer_keys": [key.name]}))
+    shop.refuses(capsys, f"can read '{path}'")
+    path.chmod(0o700)
+    shop.result(capsys)
+
+
 @pytest.mark.parametrize("point", ["check_idle", "check_runtime"])
 def test_a_runner_refusal_keeps_its_text_and_makes_no_gate_folder(
     shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, point: str
@@ -1296,8 +1337,8 @@ path.parent.mkdir(parents=True)
         output = capsys.readouterr().out
         assert ("entry-supplied checks: citation_not_read" in output) == bool(names)
         assert main([*args, "--no-entry-supplied"]) == (2 if names else 0)
+        output = capsys.readouterr().out
         if names:
-            output = capsys.readouterr().out
             assert "stock" in output and "citation_not_read" in output
 
     folder, result = shop.result(capsys)
