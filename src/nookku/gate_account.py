@@ -7,20 +7,39 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, claude_gate, codex_gate, discovery, seal, state, testkey
+from nookku import (
+    bridge,
+    claude_gate,
+    codex_gate,
+    gate_trust,
+    mcp_proxy,
+    replay,
+    seal,
+    state,
+    testkey,
+)
 from nookku.config import read_config
 from nookku.gate_file import FILE_KEYS, GateError
 from nookku.runner_account import AccountError, AccountRunner
 
 
-def check_egress(egress: dict[str, Any]) -> None:
-    answer = discovery.parse(egress["answer"])
-    for server in answer["mcp_servers"]:
-        if server["transport"] == "stdio" and server["env"] is not None:
-            raise GateError(
-                f"the untrusted mode cannot record the stdio MCP server {server['name']}. "
-                "Use an HTTP MCP server, or run the trusted mode"
-            )
+def check_recorded_stdio(tests_dir: Path, tests: list[dict[str, Any]]) -> None:
+    """A recorded replay still has no stdio player."""
+    for test in tests:
+        want = test["replay"]
+        if not want or not want["recorded"]:
+            continue
+        old = tests_dir / want["base"]
+        try:
+            if not gate_trust.proven(replay.held_manifest(old)):
+                continue
+            servers = replay.held_egress(old)["answer"]["mcp_servers"]
+        except replay.ReplayError:
+            continue  # The test reports a base that it cannot use.
+        wrapped = mcp_proxy.stdio_servers(servers)
+        if wrapped:
+            name = wrapped[0]["name"]
+            raise GateError(f"the replay has no player for the stdio MCP server {name}")
 
 
 def _pointer(path: Path, prefix: str = "") -> Path:
@@ -196,11 +215,9 @@ def prepare(
     gate_file: Path,
     tests_dir: Path,
     tests: list[dict[str, Any]],
-    egress: dict[str, Any],
 ) -> dict[str, str]:
     """Check the trust boundary before the run makes any gate folder."""
     runner.check_idle()
-    check_egress(egress)
     try:
         paths = trusted_paths(runner, root, gate_file, tests_dir, tests)
     except GateError:
@@ -216,6 +233,7 @@ def prepare(
         if name not in os.environ:
             raise GateError(f"the variable {name} of entry_env is not set")
         env[name] = os.environ[name]
+    check_recorded_stdio(tests_dir, tests)
     return env
 
 

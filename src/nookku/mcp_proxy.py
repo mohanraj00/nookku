@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -124,13 +125,16 @@ def http_servers(parts: list[dict[str, Any]]) -> list[backend.Backend]:
     ]
 
 
+def stdio_servers(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stdio servers of the answer that have a variable."""
+    return [p for p in parts if p["transport"] == STDIO and p["env"] is not None]
+
+
 def stdio_environment(parts: list[dict[str, Any]], folder: Path) -> dict[str, str]:
     """The variable of each stdio server of the answer that has one: a shell command line that
     starts the wrapper with the real command."""
     out = {}
-    for p in parts:
-        if p["transport"] != "stdio" or p["env"] is None:
-            continue
+    for p in stdio_servers(parts):
         argv = child.argv(
             "mcp-stdio", "--folder", str(folder.resolve()), "--name", p["name"], "--", *p["command"]
         )
@@ -143,18 +147,17 @@ def close(folder: Path) -> None:
     (folder / CLOSED).write_text("", encoding="utf-8")
 
 
-class Recorder:
+class LineRecorder:
     """The lines of one direction of a stdio server, as rows of mcp.jsonl.
 
     A line can be long, for example a tool result with an image. The recorder keeps only the
     bytes that the record shows, and counts the size and the SHA-256 of the line as they come.
     """
 
-    def __init__(self, folder: Path, name: str, direction: str, lock: threading.Lock) -> None:
-        self.folder = folder
+    def __init__(self, name: str, direction: str, write: Callable[[dict[str, Any]], None]) -> None:
         self.name = name
         self.direction = direction
-        self.lock = lock
+        self.write = write
         self._new_line()
 
     def _new_line(self) -> None:
@@ -170,11 +173,17 @@ class Recorder:
             self.kept += data[:room]
 
     def add(self, data: bytes) -> None:
+        for _ in self.add_rows(data):
+            pass
+
+    def add_rows(self, data: bytes) -> Iterator[None]:
+        """Give the caller control after each row in a chunk."""
         start = 0
         while (end := data.find(b"\n", start)) >= 0:
             self._take(data[start : end + 1])
             self._row()
             start = end + 1
+            yield
         if start < len(data):
             self._take(data[start:])
 
@@ -195,11 +204,23 @@ class Recorder:
             "v": VERSION,
             "type": "message",
             "server": self.name,
-            "transport": "stdio",
+            "transport": STDIO,
             "ts": time.time(),
             "direction": self.direction,
             "body": body,
         }
+        self.write(row)
+
+
+class Recorder(LineRecorder):
+    """A normal wrapper writes its own rows. A write error never stops the copy."""
+
+    def __init__(self, folder: Path, name: str, direction: str, lock: threading.Lock) -> None:
+        super().__init__(name, direction, self._append)
+        self.folder = folder
+        self.lock = lock
+
+    def _append(self, row: dict[str, Any]) -> None:
         data = (json_text(row) + "\n").encode("utf-8")
         with self.lock:
             if (self.folder / CLOSED).exists():

@@ -481,32 +481,264 @@ def test_access_to_a_protected_path_refuses_before_the_first_test(
     shop.result(capsys)
 
 
-def test_missing_env_and_stdio_wrapper_refuse_before_the_first_test(
+def test_missing_env_refuses_before_the_first_test(
     shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shop.configure(entry_env=["SHOP_NOT_SET"])
     shop.refuses(capsys, "the variable SHOP_NOT_SET")
     shop.result(capsys, untrusted=False)
     monkeypatch.setenv("SHOP_NOT_SET", "test")
-    # Remove the gate folder so both refusals can prove that they did not create it.
-    shutil.rmtree(gate.folder_of(shop.root))
-    empty = {name: [] for name in discovery.LISTS}
+    shop.result(capsys)
+
+
+STOCK_COMMAND = "STOCK_COMMAND"
+MCP_CALL = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_stock"}}\n'
+
+
+def stock_stdio(shop: Shop, program: str, env: str | None = STOCK_COMMAND) -> dict:
+    (shop.root / "stock server.py").write_text(program)
     server = {
         "name": "stock",
         "transport": "stdio",
-        "env": "STOCK_COMMAND",
-        "command": [PYTHON, "stock.py"],
+        "env": env,
+        "command": [PYTHON, "-I", "-S", "stock server.py"],
         "url": None,
     }
-    real = discovery.pending
-    monkeypatch.setattr(
-        discovery,
-        "pending",
-        lambda _: {**real(shop.root), "answer": {**empty, "mcp_servers": [server]}},
+    discovery.register(shop.root, discovery.make(mcp_servers=[server]))
+    return server
+
+
+def mcp_rows(folder: Path) -> list[dict]:
+    return [json.loads(line) for line in (folder / "mcp.jsonl").read_bytes().splitlines()]
+
+
+def test_the_stdio_wrapper_records_a_citation_from_the_entry_account(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shlex
+
+    from nookku import mcp_proxy, runner_account
+
+    program = """
+import json, os, sys
+request = json.loads(sys.stdin.readline())
+assert int(sys.argv[1]) == os.getuid()
+result = {"content": [{"type": "text", "text": "shelf/mugs"}]}
+print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+"""
+    shop.configure(citation_field="sources")
+    shop.plan()
+    data = json.loads(shop.file.read_bytes())
+    data["tests"][0]["limits"] = {"citation_not_read": 0}
+    shop.file.write_text(json.dumps(data))
+
+    def cite(require_output: bool) -> None:
+        shop.entry(
+            '{"sources":["shelf/mugs"]}',
+            "import shlex",
+            turn=f"""
+    proc = subprocess.run(
+        shlex.split(os.environ[{STOCK_COMMAND!r}]),
+        input={MCP_CALL.encode()!r}, capture_output=True, env={{"PATH": os.defpath}},
+        timeout=10, check={require_output!r},
     )
-    shop.refuses(capsys, "cannot record the stdio MCP server stock")
-    server["env"] = None
-    shop.result(capsys)
+    if {require_output!r}:
+        assert json.loads(proc.stdout)["result"]["content"][0]["text"] == "shelf/mugs"
+""",
+        )
+
+    cite(require_output=True)
+    server = stock_stdio(shop, program)
+    # The discovery answer supplies the command and all its arguments.
+    entry_uid = runner_account.pwd.getpwnam(shop.user).pw_uid
+    server["command"].append(str(entry_uid))
+    discovery.register(shop.root, discovery.make(mcp_servers=[server]))
+    folder, result = shop.result(capsys)
+    [test] = shop.folders(result)
+    got = mcp_rows(test)
+    assert [row["direction"] for row in got] == ["to_server", "from_server"]
+    assert json.loads((test / "manifest.json").read_bytes())["egress"]["proxies"] == {
+        "stock": "stdio"
+    }
+    assert result["tests"][0]["entry_supplied"] == ["citation_not_read"]
+    assert gate.verify(folder, "untrusted")[0] == result
+    assert seal.verify(test)["intact"]
+
+    live = shop.file.read_bytes()
+    data["tests"][0]["replay"] = {"base": test.name, "changed": 0, "recorded": True}
+    shop.file.write_text(json.dumps(data))
+    discovery.register(shop.root, discovery.make(mcp_servers=[server]))
+    code, out = shop.run(capsys)
+    assert code == 2 and "the replay has no player for the stdio MCP server stock" in out["error"]
+    assert list(shop.tests.iterdir()) == [test]
+    shop.file.write_bytes(live)
+
+    server["command"][-1] = str(runner_account.os.getuid())
+    discovery.register(shop.root, discovery.make(mcp_servers=[server]))
+    _, control = shop.result(capsys, untrusted=False)
+    [normal] = shop.folders(control)
+    assert [{k: v for k, v in r.items() if k != "ts"} for r in got] == [
+        {k: v for k, v in r.items() if k != "ts"} for r in mcp_rows(normal)
+    ]
+
+    # The old wrapper cannot write to the private test folder. The citation then has no result.
+    start = AccountRunner.start
+
+    def old_wrapper(runner, argv, cwd, scratch, env, **kw):
+        test = shop.tests / env["NOOKKU_TEST_ID"]
+        line = mcp_proxy.stdio_environment([server], test)[STOCK_COMMAND]
+        words = shlex.split(line)
+        words[0] = PYTHON
+        return start(runner, argv, cwd, scratch, {**env, STOCK_COMMAND: shlex.join(words)}, **kw)
+
+    monkeypatch.setattr(AccountRunner, "start", old_wrapper)
+    cite(require_output=False)
+    server["command"][-1] = str(entry_uid)
+    discovery.register(shop.root, discovery.make(mcp_servers=[server]))
+    code, out = shop.run(capsys)
+    assert code == 1
+    [test] = shop.folders(out["result"])
+    assert shop.replies(out["result"]) == [{"sources": ["shelf/mugs"]}]
+    assert not (test / mcp_proxy.FILE).exists()
+    assert json.loads((test / "findings.json").read_bytes())["counts"]["citation_not_read"] == 1
+
+
+def test_a_stdio_server_without_a_variable_still_starts_no_wrapper(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stock_stdio(shop, "raise AssertionError('the server started')", env=None)
+    shop.entry('"STOCK_COMMAND" not in os.environ')
+    _, result = shop.result(capsys)
+    [test] = shop.folders(result)
+    assert shop.replies(result) == [True]
+    assert not (test / "mcp.jsonl").exists()
+
+
+def test_a_stdio_write_failure_fails_a_gate_with_a_good_reply(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nookku import mcp_stdio_gate
+
+    stock_stdio(
+        shop,
+        "import sys\nif sys.stdin.buffer.readline():\n    print('In stock.', flush=True)\n",
+    )
+    shop.entry(
+        "[proc.returncode, proc.stdout.decode(), proc.stderr.decode()]",
+        "import shlex",
+        turn=f"""
+    proc = subprocess.run(
+        shlex.split(os.environ[{STOCK_COMMAND!r}]), input={MCP_CALL.encode()!r},
+        capture_output=True, env={{"PATH": os.defpath}}, timeout=10,
+    )
+""",
+    )
+
+    def cannot_write(*_):
+        raise OSError("toy write error")
+
+    monkeypatch.setattr(mcp_stdio_gate, "_append", cannot_write)
+    code, out = shop.run(capsys)
+    assert code == 1
+    result = out["result"]
+    [test] = shop.folders(result)
+    [[status, answer, error]] = shop.replies(result)
+    assert status != 0 and answer == "" and error == "nookku mcp-stdio: recording failed.\n"
+    assert not (test / "mcp.jsonl").exists()
+    assert seal.verify(test)["intact"]
+    [row] = result["tests"]
+    assert [check["check"] for check in row["checks"] if check["verdict"] != "pass"] == ["verdict"]
+    assert "MCP server stock: cannot write mcp.jsonl." in str(row["checks"])
+    assert gate.verify(Path(out["gate"]), "untrusted")[0] == result
+
+
+def test_the_gate_uid_cannot_supply_stdio_rows(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import socket
+    import struct
+
+    from nookku import mcp_stdio_gate
+
+    stock_stdio(shop, "import sys; print(sys.stdin.readline().strip(), flush=True)")
+    shop.entry(
+        "proc.stdout.decode()",
+        "import shlex",
+        turn=f"""
+    proc = subprocess.run(
+        shlex.split(os.environ[{STOCK_COMMAND!r}]), input={MCP_CALL.encode()!r},
+        capture_output=True, env={{"PATH": os.defpath}}, timeout=10, check=True,
+    )
+""",
+    )
+    local_socket = mcp_stdio_gate.local_socket
+    addresses = []
+
+    def address():
+        listener, value, uid = local_socket()
+        addresses.append("\0" + value[1:])
+        return listener, value, uid
+
+    monkeypatch.setattr(mcp_stdio_gate, "local_socket", address)
+    start = AccountRunner.start
+
+    def checked(runner, argv, cwd, scratch, env, **kw):
+        [value] = addresses
+        with socket.socket(socket.AF_UNIX) as peer:
+            peer.settimeout(2)
+            peer.connect(value)
+            try:
+                peer.sendall(struct.pack("!BI", 0, 4) + b"bad\n")
+                assert peer.recv(1) == b""
+            except (ConnectionResetError, BrokenPipeError):
+                pass
+        assert not (shop.tests / env["NOOKKU_TEST_ID"] / "mcp.jsonl").exists()
+        return start(runner, argv, cwd, scratch, env, **kw)
+
+    monkeypatch.setattr(AccountRunner, "start", checked)
+    _, result = shop.result(capsys)
+    [test] = shop.folders(result)
+    assert [r["body"]["text"] for r in mcp_rows(test)] == [MCP_CALL, MCP_CALL]
+
+
+def test_the_seal_has_stdio_rows_when_the_test_ends_during_a_call(
+    shop: Shop,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stock_stdio(
+        shop,
+        """
+import signal, sys
+assert sys.stdin.buffer.readline()
+assert sys.stdin.buffer.read(3) == b"mug"
+print("The call started.", flush=True)
+signal.pause()
+""",
+    )
+    shop.entry(
+        "proc.stdout.readline().decode().strip()",
+        f"""
+import atexit, shlex, signal
+atexit.register(signal.pause)
+proc = subprocess.Popen(
+    shlex.split(os.environ[{STOCK_COMMAND!r}]), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    env={{"PATH": os.defpath}},
+)
+""",
+        turn=f"    proc.stdin.write({MCP_CALL.encode() + b'mug'!r})\n    proc.stdin.flush()\n",
+    )
+    _, result = shop.result(capsys)
+    assert shop.replies(result) == ["The call started."]
+    [test] = shop.folders(result)
+    found = mcp_rows(test)
+    assert [(row["direction"], row["body"]["text"]) for row in found] == [
+        ("to_server", MCP_CALL),
+        ("from_server", "The call started.\n"),
+        ("to_server", "mug"),
+    ]
+    assert seal.verify(test)["intact"]
+    held = seal.copy_files(test.name)
+    assert held["mcp.jsonl"] == seal.sha256_of((test / "mcp.jsonl").read_bytes())
 
 
 def test_a_readable_answer_key_refuses_before_the_first_test(

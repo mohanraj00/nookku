@@ -54,6 +54,7 @@ The mode does not cover these items, with each option:
 - A denial of service, for example a full disk. Then a record write fails, and the test fails closed.
 
 The [evidence rule](../../../SPEC.md#evidence-of-an-untrusted-entry) gives the source rules and the checks that the gate reports.
+The entry starts its stdio MCP servers. The bridge writes the [wrapper rows](../../../SPEC.md#712-mcp-proxies), which are evidence from the entry.
 
 ## Option A: a second account
 

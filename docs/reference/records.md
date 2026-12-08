@@ -55,7 +55,7 @@ Each test is a new conversation, with a new test id and a new entry process. The
 | `denied.jsonl` | The model tool calls that the relay denied after the end. | `blocked_call` rows of [SPEC.md section 2.2](../../SPEC.md#22-relay-record) |
 | `backend.jsonl` | The calls of your app to its backends. | [SPEC.md section 7.6](../../SPEC.md#76-backend-proxies) |
 | `model_api.jsonl` | The direct calls of your app to a model API. | [SPEC.md section 7.7](../../SPEC.md#77-model-api-proxies) |
-| `mcp.jsonl` | The calls of your app to its MCP servers. | [SPEC.md section 7.12](../../SPEC.md#712-mcp-proxies) |
+| `mcp.jsonl` | The calls of your app to its MCP servers. In untrusted gate mode, the bridge writes the stdio rows from the wrapper and seals them as evidence from the entry. | [SPEC.md section 7.12](../../SPEC.md#712-mcp-proxies) |
 | `database.jsonl` | The messages of your app and its Postgres databases. | [SPEC.md section 7.13](../../SPEC.md#713-postgres-proxies) |
 | `gateway.jsonl` | The model calls of your app that a LiteLLM gateway logged, if you gave `nookku trace --gateway`. | [SPEC.md section 8.9](../../SPEC.md#89-gateway-logs) |
 | `otel.jsonl` | The OpenTelemetry spans and logs of your app, if it sent any. | [SPEC.md section 7.5](../../SPEC.md#75-otlp-receiver) |

@@ -11,6 +11,7 @@ Each folder is one case of the verdict (SPEC.md section 7.14). `case.json` gives
 | `two_files_extra_column` | Limits in 2 files, with a heading of level 3 in lowercase, the columns in another order, a third column and rows with no `\|` at the end. |
 | `no_section` | A spec with no `Verdict` section has no limits, so the verdict is `pass`. |
 | `no_findings` | No `findings.json`: each count is `null`, each class with a limit fails, and the problem names the file. |
+| `mcp_stdio_error` | A stdio MCP recording error fails the verdict with no limits. The verdict names the server and the write error. |
 | `test_before_the_key` | A manifest with no key `verdict`, from Nookku 0.5.6 or earlier, has no limits. |
 | `adjudications_pass` | 2 mismatches with the outcomes `key_wrong` and `both_acceptable`. The count after the adjudications is 0, so the limit of 0 passes. `count` stays 2. |
 | `adjudications_open_and_agent_wrong` | 3 mismatches: 1 `key_wrong`, 1 `agent_wrong` and 1 open. The count after the adjudications is 2, and the limit is 1, so the verdict is `fail`. |

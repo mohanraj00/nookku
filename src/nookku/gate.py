@@ -245,17 +245,7 @@ def _run(
     env = None
     if runner is not None:
         try:
-            env = gate_account.prepare(runner, root, gate_path.absolute(), tests_dir, tests, egress)
-            for test in tests:
-                want = test["replay"]
-                if want and want["recorded"]:
-                    old = tests_dir / want["base"]
-                    try:
-                        manifest = replay.held_manifest(old)
-                        if gate_trust.proven(manifest):
-                            gate_account.check_egress(replay.held_egress(old))
-                    except replay.ReplayError:
-                        pass  # The test reports a base that it cannot use.
+            env = gate_account.prepare(runner, root, gate_path.absolute(), tests_dir, tests)
         except (GateError, bridge.BridgeError, discovery.AnswerError) as refusal:
             raise GateError(f"no test started: {refusal}") from None
     folder = _new_folder(root)

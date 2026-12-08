@@ -1,0 +1,7 @@
+{
+ "manifest": {
+  "test": "mcp_stdio_error",
+  "mcp_stdio_error": "MCP server stock: cannot write mcp.jsonl."
+ },
+ "counts": {}
+}

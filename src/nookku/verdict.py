@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from nookku import answer_key, app_spec, issues, seal
+from nookku import answer_key, app_spec, gate_trust, issues, seal
 from nookku.answer_check import KEY_UNUSABLE
 from nookku.citations import SCOPE_UNUSABLE
 from nookku.record import RecordError, json_text, loads, read_manifest
@@ -234,6 +234,11 @@ def compute(
     The verdict reads evaluation.json only for an issue class with a limit. Thus with no such
     limit, a model judgment never fails the verdict (CONSTITUTION.md, "Verdicts")."""
     problems = list(problems)
+    if gate_trust.STDIO_ERROR in manifest:
+        reason = manifest[gate_trust.STDIO_ERROR]
+        problems.append(
+            reason if isinstance(reason, str) and reason else "The stdio MCP record is invalid."
+        )
     limits, unread = limits_of(manifest)
     problems += unread
     counts, problem = _counts(findings)

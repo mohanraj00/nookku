@@ -59,6 +59,8 @@ Run a gate only on code that you trust, for example in a new CI checkout of the 
 
 For a result with `entry_trust`, the gate verifies the mode and the stop proof in the sealed manifests. Each test row has `entry_supplied`, the sorted names of its limited checks that trusted items alone do not show pass. Verify requires each list to be present and correct. The text output names each test with a nonempty list and its checks. Use `gate verify --entry-trust untrusted --no-entry-supplied` to require the mode and refuse a nonempty list. A release also refuses a nonempty list. A proof file that the entry account can change fails with `missing`.
 
+The stdio MCP rows show what the wrapper passed on. The server runs as the entry account and its answers are entry-supplied. The entry can start the server directly, so a missing row does not show that no call occurred. [SPEC.md section 7.15](../../SPEC.md#evidence-of-an-untrusted-entry)
+
 A server that repeats its input can give a trusted row with text that the entry selected. An `entry_supplied` name makes no claim that the evidence is false.
 
 The release record copies `entry_trust` into the row of each gate whose verified result has the field. See [SPEC.md section 7.15](../../SPEC.md#715-gate-run) and [section 7.20](../../SPEC.md#720-release-record).
