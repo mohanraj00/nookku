@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from test_runner_account_linux import _entry_setting
 
-from nookku import discovery, gate, seal
+from nookku import bridge, discovery, gate, seal
 from nookku.cli import main
 from nookku.record import read_rows
 from nookku.runner_account import PYTHON, AccountError, AccountRunner, NotStopped
@@ -46,8 +46,10 @@ class Shop:
         self.claude = top / "claude-home"
         self.codex = top / "codex-home"
         self.git = self.root / ".git"
-        for path in (self.seals, self.claude, self.codex, self.git):
+        for path in (self.seals, self.claude, self.codex):
             path.mkdir(mode=0o700)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.git.chmod(0o700)
         self.app = self.root / "shop.py"
         self.config = self.state / "config.json"
         self.mark = top / "reference-home"
@@ -75,11 +77,10 @@ class Shop:
             )
         )
 
-    def entry(self, expression: str = '"In stock."', body: str = "") -> None:
+    def entry(self, expression: str = '"In stock."', body: str = "", turn: str = "") -> None:
         self.app.write_text(
             START + body + "\nfor line in sys.stdin:\n"
-            "    request = json.loads(line)\n"
-            f"    answer = {expression}\n"
+            "    request = json.loads(line)\n" + turn + f"    answer = {expression}\n"
             "    reply = answer if isinstance(answer, str) else json.dumps(answer)\n"
             '    print(json.dumps({"v": 1, "id": request["id"], "reply": reply}), flush=True)\n'
         )
@@ -145,7 +146,7 @@ def shop(monkeypatch: pytest.MonkeyPatch) -> Iterator[Shop]:
 
 
 def test_the_entry_cannot_change_trusted_files_or_the_tap(
-    shop: Shop, capsys: pytest.CaptureFixture[str]
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     targets = [shop.root, shop.git, shop.state, shop.tests, shop.seals, shop.claude, shop.codex]
     for directory in targets:
@@ -175,40 +176,58 @@ for directory in {list(map(str, targets))!r}:
     assert shop.replies(result) == [[[False] * 4 for _ in targets]]
     assert gate.verify(folder, "untrusted")[0] == result
 
-    # Use the test id from the bridge to name the protected records while a test runs.
-    shop.entry(
-        "answers",
-        f"""
+    # The first turn makes the tap record. The gate confirms both paths before turn 2.
+    (shop.gates / "shop.jsonl").write_text(
+        '{"said":"Is the mug in stock?"}\n{"said":"Can I buy it?"}\n'
+    )
+    send = bridge.send
+
+    def check_paths(cur: dict, message: str, **kw: Any) -> tuple[str, bool]:
+        if message == "Can I buy it?":
+            assert (shop.state / "current.json").is_file()
+            assert (Path(cur["dir"]) / "tap.jsonl").is_file()
+        return send(cur, message, **kw)
+
+    monkeypatch.setattr(bridge, "send", check_paths)
+
+    def attempt_open(*, append: bool) -> None:
+        shop.entry(
+            '"In stock." if request["message"] != "Can I buy it?" else answers',
+            f"""
 test = os.environ["NOOKKU_TEST_ID"]
 targets = [
     Path({str(shop.state)!r}) / "current.json",
     Path({str(shop.tests)!r}) / test / "tap.jsonl",
 ]
-answers = []
 """,
-    )
-    shop.app.write_text(
-        shop.app.read_text().replace(
-            "    print(json.dumps",
-            """    for path in targets:
-        try:
-            with path.open("a") as out:
-                if path.name == "tap.jsonl":
-                    out.write("\\n")
-            answers.append(True)
-        except PermissionError:
-            answers.append(False)
-    print(json.dumps""",
+            turn=f"""
+    answers = []
+    if request["message"] == "Can I buy it?":
+        for path in targets:
+            try:
+                with path.open("a") as out:
+                    if {append!r} and path.name == "tap.jsonl":
+                        out.write("\\n")
+                answers.append(True)
+            except PermissionError:
+                answers.append(False)
+""",
         )
-    )
+
+    attempt_open(append=True)
     folder, result = shop.result(capsys)
-    assert shop.replies(result) == [[False, False]]
+    assert shop.replies(result) == ["In stock.", [False, False]]
     assert gate.verify(folder)[0] == result
     tap = shop.folders(result)[0] / "tap.jsonl"
     with tap.open("a") as out:
         out.write("\n")
     assert main(["gate", "verify", str(folder)]) == 2
     capsys.readouterr()
+
+    attempt_open(append=False)
+    _, control = shop.result(capsys, untrusted=False)
+    assert shop.replies(control) == ["In stock.", [True, True]]
+    (shop.gates / "shop.jsonl").write_text('{"said":"Is the mug in stock?"}\n')
 
     shop.entry(
         "all(answers)",
@@ -298,6 +317,7 @@ path.write_text("{}\\n")
         manifest = json.loads((test / "manifest.json").read_bytes())
         assert manifest["entry_stopped"] is True
         assert sorted(manifest["entry_supplied"]) == [
+            "app.log",
             ".claude/projects/shop/3193f640-2f6f-424c-a05d-c14718eadf32.jsonl",
             "app-state/state",
         ]
@@ -407,6 +427,7 @@ def test_a_trusted_test_cannot_stand_in_for_an_untrusted_test(
     run = folder / "run.json"
     ledger = json.loads(run.read_bytes())
     [previous] = json.loads((old_folder / "run.json").read_bytes())["tests"]
+    previous["verdict_limits"] = []
     ledger["tests"] = [previous]
     run.write_text(json.dumps(ledger))
     seal.write(folder)
@@ -611,3 +632,390 @@ def test_account_identity_and_lock_refuse_with_no_gate_folder(
     with AccountRunner(shop.user):
         shop.refuses(capsys, "another run holds the entry account lock")
     shop.result(capsys)
+
+
+def test_entry_logs_do_not_feed_the_verdict(shop: Shop, capsys: pytest.CaptureFixture[str]) -> None:
+    false_failure = '{"outside_failures":[{"reason":"provider_limit","calls":1}]}'
+    error = "status 429: Connection refused"
+    shop.entry(
+        body=f"""
+print({false_failure!r}, flush=True)
+print({false_failure!r}, file=sys.stderr, flush=True)
+for line in sys.stdin:
+    request = json.loads(line)
+    print(json.dumps(dict(v=1, id=request["id"], error={error!r})), flush=True)
+sys.exit(7)
+"""
+    )
+    args = [
+        "gate",
+        "run",
+        str(shop.file),
+        "--subject",
+        "sha256:ab12",
+        "--root",
+        str(shop.root),
+        "--entry-account",
+        shop.user,
+    ]
+    assert main(args) == 1
+    output = capsys.readouterr()
+    assert "code 7" in output.err
+    assert "text from the entry" in output.err
+    [folder] = list(shop.tests.iterdir())
+    assert false_failure in (folder / "app.log").read_text()
+    assert "manifest written" in (folder / "bridge.log").read_text()
+    for file in ("tap.jsonl", "relay.jsonl", "findings.json", "audit.json"):
+        assert "provider_limit" not in (folder / file).read_text()
+    # An error reply is an answer of the agent, so the record keeps it. It is no outside failure.
+    [(_, row)] = read_rows("tap", folder / "tap.jsonl")
+    assert row["error"] == error
+    code, result = shop.run(capsys)
+    assert code == 1
+    assert result["result"]["verdict"] == "fail"
+    assert "outside_failures" not in result["result"]["tests"][0]
+
+
+def test_entry_start_exit_shows_the_log_and_keeps_json_valid(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shop.entry(body="print('No stock.\\x1b[2J', file=sys.stderr, flush=True)\nsys.exit(7)")
+    args = [
+        "gate",
+        "run",
+        str(shop.file),
+        "--subject",
+        "sha256:ab12",
+        "--root",
+        str(shop.root),
+        "--entry-account",
+        shop.user,
+    ]
+    assert main(args) == 1
+    output = capsys.readouterr()
+    assert "code 7" in output.err
+    assert r"No stock.\u001b[2J" in output.err
+    assert "\x1b" not in output.out + output.err
+    assert main([*args, "--json"]) == 1
+    machine = capsys.readouterr()
+    assert json.loads(machine.out)["result"]["verdict"] == "fail"
+    assert "No stock" not in machine.out
+    assert r"No stock.\u001b[2J" in machine.err
+
+
+def test_the_tap_refuses_the_entry_account_without_its_token(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nookku import stdio
+
+    def listeners() -> list[str]:
+        return [
+            cols[1]
+            for row in Path("/proc/net/tcp").read_text().splitlines()[1:]
+            if (cols := row.split())[3] == "0A" and cols[1].startswith("0100007F:")
+        ]
+
+    before = listeners()
+    shop.entry(
+        "statuses",
+        f"""
+import http.client
+before = set({before!r})
+""",
+        turn="""
+    candidates = {
+        cols[1] for row in Path("/proc/net/tcp").read_text().splitlines()[1:]
+        if (cols := row.split())[3] == "0A" and cols[1].startswith("0100007F:")
+    } - before
+    address, = candidates
+    port = int(address.split(":")[1], 16)
+    statuses = []
+    for headers in ({"Content-Type": "application/json"}, {
+        "Content-Type": "application/json", "X-Nookku-Token": "wrong",
+    }):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        connection.request("POST", "/", '{}', headers)
+        response = connection.getresponse()
+        statuses.append(response.status)
+        response.read()
+        connection.close()
+""",
+    )
+    seen = []
+    post = stdio._Handler.do_POST
+
+    def checked(handler: stdio._Handler) -> None:
+        path = handler.server.writer.path
+        if handler.headers.get("X-Nookku-Token") != handler.server.token:
+            initial = path.read_bytes() if path.exists() else b""
+            post(handler)
+            seen.append((initial, path.read_bytes() if path.exists() else b""))
+        else:
+            post(handler)
+
+    monkeypatch.setattr(stdio._Handler, "do_POST", checked)
+    _, result = shop.result(capsys)
+    assert shop.replies(result) == [[403, 403]]
+    assert seen == [(b"", b""), (b"", b"")]
+    [folder] = shop.folders(result)
+    assert len(list(read_rows("tap", folder / "tap.jsonl"))) == 1
+
+
+@pytest.mark.parametrize(
+    "role", ["old_home", "answer_keys", "gates_output", "gate_file", "script", "persona", "spec"]
+)
+def test_each_gate_input_path_is_checked(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    if role == "old_home":
+        path = shop.top / "old-home"
+        path.mkdir()
+        monkeypatch.setenv("VERBATIM_RELAY_HOME", str(path))
+        right, good, bad = "read", 0o700, 0o755
+    elif role == "answer_keys":
+        keys = shop.root / "keys"
+        keys.mkdir()
+        path = keys / "stock.txt"
+        path.write_text("In stock.")
+        (shop.state / "policy.json").write_text(json.dumps({"answer_keys": ["keys/stock.txt"]}))
+        right, good, bad = "read", 0o600, 0o644
+    elif role == "gates_output":
+        # The output folder can have a link even when its parent is private.
+        path = shop.top / "gate-output"
+        path.mkdir()
+        gate.folder_of(shop.root).symlink_to(path, target_is_directory=True)
+        right, good, bad = "read", 0o700, 0o755
+    elif role == "gate_file":
+        path = shop.file
+        right, good, bad = "write", 0o644, 0o666
+    elif role == "script":
+        path = shop.top / "stock.jsonl"
+        (shop.gates / "shop.jsonl").rename(path)
+        shop.file.write_text('{"v":1,"tests":[{"name":"stock","script":"../stock.jsonl"}]}')
+        right, good, bad = "write", 0o644, 0o666
+    elif role == "persona":
+        path = shop.top / "buyer"
+        path.write_text('{"persona":"A mug buyer.","goal":"Buy a mug.","turns":1}')
+        shop.file.write_text(
+            '{"v":1,"tests":[{"name":"stock","script":"shop.jsonl","persona":"../buyer"}]}'
+        )
+        right, good, bad = "write", 0o644, 0o666
+    else:
+        path = shop.root / "APP_SPEC.md"
+        path.write_text("# Toy shop\n")
+        shop.configure(spec=[path.name])
+        right, good, bad = "write", 0o644, 0o666
+    path.chmod(bad)
+    if role == "gates_output":
+        code, out = shop.run(capsys)
+        assert code == 2 and f"can {right} '{path}'" in out["error"]
+        gate.folder_of(shop.root).unlink()
+    else:
+        shop.refuses(capsys, f"can {right} '{path}'")
+    path.chmod(good)
+    shop.result(capsys)
+
+
+@pytest.mark.parametrize("private", [True, False])
+def test_the_entry_cannot_replace_a_path_through_a_writable_target_parent(
+    shop: Shop, capsys: pytest.CaptureFixture[str], private: bool
+) -> None:
+    parent = shop.top / "input"
+    parent.mkdir()
+    link = shop.root / "input"
+    link.symlink_to(parent)
+    if private:
+        (shop.state / "policy.json").write_text(json.dumps({"answer_keys": ["input/stock"]}))
+    else:
+        (parent / "stock").write_text("In stock.")
+    parent.chmod(0o777)
+    shop.refuses(capsys, f"can write '{parent}'")
+    parent.chmod(0o755)
+    shop.result(capsys)
+
+
+@pytest.mark.parametrize("role", ["parent_git", "gitdir", "commondir", "hooks"])
+def test_git_trusted_paths_are_checked(
+    shop: Shop, capsys: pytest.CaptureFixture[str], role: str
+) -> None:
+    if role == "parent_git":
+        path = shop.top / ".git"
+        shop.git.rename(path)
+    elif role == "gitdir":
+        path = shop.top / "metadata"
+        shop.git.rename(path)
+        shop.git.write_text(f"gitdir: {path}\n")
+    elif role == "commondir":
+        path = shop.top / "metadata"
+        shop.git.rename(path)
+        shop.git.mkdir()
+        (shop.git / "HEAD").write_text("ref: refs/heads/main\n")
+        (shop.git / "commondir").write_text("../../metadata\n")
+    else:
+        path = shop.top / "hooks"
+        path.mkdir()
+        subprocess.run(
+            ["git", "-C", str(shop.root), "config", "--local", "core.hooksPath", str(path)],
+            check=True,
+        )
+    path.chmod(0o777)
+    shop.refuses(capsys, f"can write '{path}'")
+    path.chmod(0o755)
+    shop.result(capsys)
+
+
+def test_a_missing_app_key_checks_its_parent_before_refusing_the_input(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parent = shop.root / "keys"
+    parent.mkdir()
+    spec = shop.root / "APP_SPEC.md"
+    spec.write_text(
+        "## Answer key\n\n| File | Match |\n| --- | --- |\n| keys/stock.json | exact |\n"
+    )
+    shop.configure(spec=[spec.name])
+    parent.chmod(0o777)
+    shop.refuses(capsys, f"can write '{parent}'")
+    parent.chmod(0o755)
+    shop.refuses(capsys, "the answer key 'keys/stock.json' is not a file")
+    key = parent / "stock.json"
+    key.write_text(
+        '{"v":1,"source":"stock","version":"toy","answers":'
+        '[{"question":"Is the mug in stock?","answer":"In stock."}]}'
+    )
+    key.chmod(0o600)
+    shop.result(capsys)
+
+
+def test_the_named_entry_answer_key_is_private(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    shop.configure(entries={"stock": [PYTHON, "-I", "-S", "shop.py"]})
+    shop.file.write_text(
+        json.dumps(
+            {
+                "v": 1,
+                "tests": [
+                    {"name": "first", "script": "shop.jsonl"},
+                    {"name": "second", "script": "shop.jsonl", "entry": "stock"},
+                ],
+            }
+        )
+    )
+    key = shop.root / "stock.json"
+    data = (
+        b'{"v":1,"source":"stock","version":"toy","answers":'
+        b'[{"question":"Is the mug in stock?","answer":"In stock."}]}'
+    )
+    key.write_bytes(data)
+    spec = shop.root / "APP_SPEC.md"
+    spec.write_text("## Answer key\n\n| File | Match |\n| --- | --- |\n| stock.json | exact |\n")
+    load = bridge.load_config
+    with_spec = json.loads(shop.config.read_bytes()) | {"spec": [spec.name]}
+    shop.config.write_text(json.dumps(with_spec))
+    stock = load(shop.root, "stock")
+    del with_spec["spec"]
+    shop.config.write_text(json.dumps(with_spec))
+
+    def load_entry(root: Path, entry: str | None = None, **kwargs: Any) -> bridge.TestConfig:
+        if entry == "stock":
+            return replace(
+                load(root, entry, **kwargs), answer_key=stock.answer_key, answer_key_data=data
+            )
+        return load(root, entry, **kwargs)
+
+    monkeypatch.setattr(bridge, "load_config", load_entry)
+    key.chmod(0o644)
+    shop.refuses(capsys, f"can read '{key}'")
+    key.chmod(0o600)
+    shop.result(capsys)
+
+
+def test_the_runner_records_are_private(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from nookku import runner_account
+
+    home = shop.top / "gate-account"
+    home.mkdir(mode=0o755)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(runner_account.pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(home)))
+        home.chmod(0o777)
+        shop.refuses(capsys, f"can write '{home}'")
+        home.chmod(0o755)
+        shop.result(capsys)
+
+
+def test_the_gateway_key_is_private(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nookku import testkey
+
+    folder = shop.top / "test-key"
+    folder.mkdir()
+    for name, value in (
+        ("key", "toy-shop-key"),
+        ("alias", "tk-shop-0a1b2c3d"),
+        ("base-url", "http://127.0.0.1:1"),
+        ("model", "toy-shop"),
+    ):
+        (folder / name).write_text(value)
+    monkeypatch.setattr(testkey, "folder", lambda _: folder)
+    key = folder / "key"
+    key.chmod(0o644)
+    shop.refuses(capsys, f"can read '{key}'")
+    key.chmod(0o600)
+    shop.result(capsys)
+
+
+def test_a_replay_base_link_cannot_name_a_writable_folder(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    outside = shop.top / "base"
+    outside.mkdir()
+    name = "stock-base"
+    base = shop.tests / name
+    base.symlink_to(outside, target_is_directory=True)
+    shop.file.write_text(
+        json.dumps(
+            {
+                "v": 1,
+                "tests": [
+                    {
+                        "name": "stock",
+                        "script": "shop.jsonl",
+                        "replay": {"base": name, "changed": 0},
+                    },
+                ],
+            }
+        )
+    )
+    outside.chmod(0o777)
+    shop.refuses(capsys, f"can write '{outside}'")
+    outside.chmod(0o755)
+    code, out = shop.run(capsys)
+    assert code == 1
+    assert out["result"]["reasons"] == [{"test": "stock", "check": "missing_base"}]
+
+
+def test_a_proof_link_in_a_private_folder_checks_its_target(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    private = shop.top / "proofs"
+    private.mkdir(mode=0o700)
+    public = shop.top / "stock.json"
+    public.write_text("{}")
+    (private / "stock.json").symlink_to(public)
+    shop.plan(proofs=[{"path": "../proofs/stock.json", "max_age": 3600}])
+    public.chmod(0o666)
+    code, out = shop.run(capsys)
+    assert code == 1
+    [row] = out["result"]["proofs"]
+    assert [f["reason"] for f in row["failures"]] == ["missing"]
+    public.chmod(0o644)
+    _, result = shop.result(capsys)
+    assert result["proofs"][0]["verdict"] == "pass"

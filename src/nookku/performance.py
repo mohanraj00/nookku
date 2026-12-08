@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import gateway, model_api
-from .record import json_text, loads, read_manifest
+from .record import json_text, loads, read_manifest, visible_text
 from .trace import _exchanges, _lines, _time, _turn, windows
 
 FILE = "performance.json"
@@ -27,15 +27,6 @@ def _int(value: Any) -> int | None:
     """A count from a record, or None if the value is not an integer from 0 to MOST."""
     ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MOST
     return value if ok else None
-
-
-def _clean(text: str) -> str:
-    """`text` with each character that is not printable as an escape, for example a new line as
-    `\\u000a`. Thus a record string cannot add a line to the transcript."""
-    return "".join(
-        c if c.isprintable() else f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"
-        for c in text
-    )
 
 
 def _call(ts: float | None, tokens: tuple[int | None, int | None]) -> dict[str, Any]:
@@ -176,7 +167,7 @@ def _unknown(folder: Path, manifest: dict[str, Any]) -> str | None:
     for s in sessions:
         file = s.get("file")
         if s.get("harness") not in READERS or not file or not (folder / file).is_file():
-            name = _clean(f"{s.get('session')} ({s.get('harness')})")
+            name = visible_text(f"{s.get('session')} ({s.get('harness')})")
             return f"the model session {name} has no session file"
     egress = manifest.get("egress")
     answer = egress.get("answer") if isinstance(egress, dict) else None
@@ -201,7 +192,7 @@ def _unknown(folder: Path, manifest: dict[str, Any]) -> str | None:
         for harness, n in sorted(harness_calls.items()):
             if harness not in found:
                 calls = "1 call" if n == 1 else f"{n} calls"
-                return f"{file} has {calls} of {_clean(harness)}, and no session file of it"
+                return f"{file} has {calls} of {visible_text(harness)}, and no session file of it"
     return None
 
 
@@ -220,16 +211,16 @@ def summarize(folder: Path) -> dict[str, Any]:
         for s in manifest.get("model_sessions") or []:
             found = READERS[s["harness"]](folder / s["file"])
             if not found and _answered(items, s["harness"], s["session"]):
-                name = _clean(str(s["session"]))
+                name = visible_text(str(s["session"]))
                 unknown = f"the session file of {name} has model items and no model call"
                 calls = []
                 break
             # The reader refuses a string that is not printable, so each id is clean here.
-            session = _clean(str(s["session"]))
+            session = visible_text(str(s["session"]))
             for c in found:
                 calls.append((s["harness"], session, {**c, "turn": _turn(c["ts"], spans)}))
         else:
-            calls += [(h, _clean(api), c) for h, api, c in _direct_calls(items)]
+            calls += [(h, visible_text(api), c) for h, api, c in _direct_calls(items)]
     outside = None if unknown is not None else sum(1 for _, _, c in calls if c["turn"] is None)
     turns = []
     for n, ex in enumerate(exchanges, 1):
@@ -342,7 +333,7 @@ def line(data: dict[str, Any], n: int) -> str:
     if "first_part_seconds" in turn:
         parts[0] += ", " + _value(turn["first_part_seconds"], "seconds to first part")
     if unknown is not None:
-        return f"{parts[0]}. The model calls and the tokens are not known: {_clean(unknown)}."
+        return f"{parts[0]}. The model calls and the tokens are not known: {visible_text(unknown)}."
     parts.append(f"{turn['model_calls']} model calls")
     parts.append(_value(turn["input_tokens"], "input tokens"))
     parts.append(_value(turn["output_tokens"], "output tokens"))
@@ -351,8 +342,8 @@ def line(data: dict[str, Any], n: int) -> str:
         text += f" ({turn['no_usage']} of {turn['model_calls']} model calls have no usage)"
     for s in turn["sources"]:
         text += (
-            f"\n  - {_clean(s['harness'])} {_clean(s['session'])}: {s['model_calls']} model "
-            f"calls, {_value(s['input_tokens'], 'input tokens')}, "
+            f"\n  - {visible_text(s['harness'])} {visible_text(s['session'])}: "
+            f"{s['model_calls']} model calls, {_value(s['input_tokens'], 'input tokens')}, "
             f"{_value(s['output_tokens'], 'output tokens')}"
         )
     sessions = [s for s in turn["sources"] if s["harness"] in READERS]

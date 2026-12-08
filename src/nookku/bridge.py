@@ -201,7 +201,7 @@ class TestConfig:
     persona_runner: str | list[str] = "claude-code"
 
 
-def load_config(root: Path, entry_name: str | None = None) -> TestConfig:
+def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = True) -> TestConfig:
     """The test keys of `.nookku/config.json`. Raise BridgeError if the file breaks the
     rule of `config.read_config`, if there is no entry, or if the policy file is not valid. Also
     return the policy keys (SPEC.md section 7.9). With entry_name, the entry is that entry of
@@ -215,7 +215,9 @@ def load_config(root: Path, entry_name: str | None = None) -> TestConfig:
         files = [(h["path"], b.decode("utf-8", "replace")) for h, b in contents]
         points, unread = app_spec.read(files)
         limits = verdict.read(files)
-        key, key_data = answer_key.read(root, files)
+        key, key_data = (
+            answer_key.read(root, files) if read_key else (answer_key.declaration(files), b"")
+        )
         approved = approvals.read(files)
         entry = (data.get("entry") or []) if entry_name is None else named_entry(data, entry_name)
     except (ConfigError, policy.PolicyError) as e:
@@ -539,7 +541,11 @@ def stopped(root: Path) -> Path | None:
             manifest = loads((folder / "manifest.json").read_text())
         except (OSError, ValueError):
             continue
-        if not isinstance(manifest, dict) or manifest.get("ended") is not None:
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("ended") is not None
+            or gate_trust.FIELD in manifest
+        ):
             continue
         started = manifest.get("started")
         if isinstance(started, (int, float)) and time.time() - started >= START_WAIT:
@@ -643,7 +649,7 @@ def finish_stopped(root: Path, folder: Path) -> dict[str, Any]:
     the records."""
     path = folder / "manifest.json"
     manifest: dict[str, Any] = loads(path.read_text())
-    if manifest.get(gate_trust.FIELD) == gate_trust.ACCOUNT:
+    if gate_trust.FIELD in manifest:
         raise BridgeError("the entry account stop was not recorded. Start a new gate run")
 
     def log(message: str) -> None:
@@ -1053,9 +1059,14 @@ def _exits_at_start(proc: subprocess.Popen[bytes], wait: float = START_CHECK) ->
     return True
 
 
-def _log(message: str) -> None:
+def _log(message: str, *, folder: Path | None = None) -> None:
     """One progress line in bridge.log, so that a test that does not start shows its last step."""
-    print(f"nookku bridge: {message}", file=sys.stderr, flush=True)
+    line = f"nookku bridge: {message}\n"
+    if folder is None:
+        print(line, file=sys.stderr, end="", flush=True)
+    else:
+        with (folder / "bridge.log").open("a", encoding="utf-8") as log:
+            log.write(line)
 
 
 def _write_json(path: Path, data: dict[str, Any], mode: int | None = None) -> None:
@@ -1076,7 +1087,7 @@ def _play(folder: Path, group: backend.Proxies, file: str, rules: Any) -> None:
     """Make each proxy of `group` a player with its calls of the copied base record `file` and
     its match rules (SPEC.md section 7.10, "Recorded backends")."""
     for line in player.play(folder / replay.BASE / file, group.proxies, rules):
-        _log(line)
+        _log(line, folder=folder)
 
 
 def _start_failed(folder: Path, manifest: dict[str, Any]) -> int:
@@ -1104,8 +1115,11 @@ def run(
     from nookku.bridge_runtime import running
 
     stop = threading.Event()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: stop.set())
+
+    def ready() -> None:
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: stop.set())
+
     try:
         with running(
             root,
@@ -1117,10 +1131,12 @@ def run(
             check,
             persona_source,
             play_base,
+            ready=ready,
         ):
             stop.wait()
     except BridgeError as error:
-        _log(str(error))
+        folder = tests_dir(root) / test
+        _log(str(error), folder=folder if folder.is_dir() else None)
         return 1
     return 0
 

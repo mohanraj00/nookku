@@ -20,6 +20,8 @@ nookku gate release verify [RECORD] [--root PATH] [--json]
 The flags of `run` and `verify`:
 
 - `FILE`, for `run` only: the gate file. It is required.
+- `--entry-account NAME`, for `run` only. Run the [entry](../glossary.md#entry) under the dedicated Linux account.
+- `--entry-trust untrusted`, for `verify` only. Require the untrusted entry mode.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.
 - `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder: the folder in `.nookku/gates/` with the latest modification time. That can be the folder of an earlier gate run, so a controller gives the gate id that the current `nookku gate run` printed ([the gate result contract](../gate-result.md#the-json-output-of-nookku-gate-verify)).
 - `--root PATH`: the project. The default is the current folder.
@@ -41,7 +43,7 @@ The exit codes and the JSON output of `nookku gate verify --json` are a part of 
 
 ## Untrusted entry mode
 
-On Linux, use the dedicated account of the toy shop gate:
+On Linux, give the toy shop [entry](../glossary.md#entry) its own account:
 
 ```bash
 nookku gate run gates/gate.json --subject sha256:ab12cd34 --entry-account shop-entry

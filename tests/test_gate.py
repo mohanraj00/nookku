@@ -595,6 +595,8 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
             inputs[name]["persona"] = given["tests"][name]["persona"].encode("utf-8")
         pinned = {"entry": given["tests"][name]["entry"], "policy": {}, "spec": []}
         pinned["config_sha256"] = {}
+        if "entry_trust" in given:
+            pinned["verdict_limits"] = sorted(given["tests"][name]["limits"])
         rows.append(gate.ledger_row(name, folder, None, pinned, pin))
     proof_rows, copies = [], {}
     for n, proof in enumerate(gate.parse_proofs(data), 1):
@@ -1473,6 +1475,7 @@ def test_entry_trust_conformance(
             top["tests"][0]["limits"] = case["limits"]
         for n, (row, test) in enumerate(zip(ledger["tests"], expect["tests"], strict=True)):
             path = Path(ledger["tests_dir"]) / row["test"]
+            row["verdict_limits"] = []
             manifest_file = path / "manifest.json"
             manifest = json.loads(manifest_file.read_bytes())
             bad = n == 0 and stored in ("trusted_manifest", "no_stop")
@@ -1528,6 +1531,32 @@ def test_entry_trust_conformance(
         ("result.json", json.dumps(expect).encode()),
     ):
         (folder / name).write_bytes(body)
+    if case["name"].startswith("unknown_") or case["name"].endswith("_verdict_limits"):
+        for file in ("run.json", "result.json") if "unknown" in case["name"] else ("run.json",):
+            path = folder / file
+            bad = json.loads(path.read_bytes())
+            if case["name"].startswith("unknown_"):
+                bad["entry_trust"] = case["value"]
+                if file == "run.json":
+                    bad["tests"] = 1  # Refuse the mode before reading any evidence.
+            elif "value" in case:
+                bad["tests"][0]["verdict_limits"] = case["value"]
+            else:
+                del bad["tests"][0]["verdict_limits"]
+            original = path.read_bytes()
+            path.write_text(json.dumps(bad))
+            seal.write(folder)
+            for flags in ([], ["--entry-trust", "untrusted"]):
+                args = ["gate", "verify", str(folder), *flags]
+                assert main(args) == 2
+                text = capsys.readouterr().out
+                assert main([*args, "--json"]) == 2
+                error = json.loads(capsys.readouterr().out)["error"]
+                for output in (text, error):
+                    assert file in output
+                    assert "gate.json is not valid" not in output
+            path.write_bytes(original)
+        return
     seal.write(folder)
     args = ["gate", "verify", str(folder), "--root", str(tmp_path)]
     for flags, code in zip(([], ["--entry-trust", "untrusted"]), case["exit"], strict=True):

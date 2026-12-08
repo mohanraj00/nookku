@@ -44,6 +44,15 @@ def finite(value: Any) -> tuple[Any, bool]:
     return value, False
 
 
+def visible_text(text: str) -> str:
+    """`text` with each character that is not printable as an escape, for example a new line as
+    `\\u000a`. Thus a record string cannot add a line to the transcript."""
+    return "".join(
+        c if c.isprintable() else f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"
+        for c in text
+    )
+
+
 def lone_surrogate(text: str) -> str | None:
     """Name the first lone surrogate in the text, or return None if the text has none.
 

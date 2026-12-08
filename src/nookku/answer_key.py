@@ -71,18 +71,15 @@ def _plain(cell: str) -> str:
     return cell.replace("`", "").strip()
 
 
-def read(root: Path, files: list[tuple[str, str]]) -> tuple[dict[str, Any] | None, bytes]:
-    """The manifest key `answer_key` and the bytes of the key file, or None and no bytes if no
-    spec file has an `Answer key` section. `files` holds the path and the text of each spec
-    file. Raise ConfigError if a part of the section or the key file is not valid, so the test
-    does not start with a key that the check cannot use."""
+def declaration(files: list[tuple[str, str]]) -> dict[str, Any] | None:
+    """The answer key declared by the app spec, with no read of the key file."""
     reader = _KeyReader()
     for path, text in files:
         reader.file(path, text)
     for p in reader.records():
         raise ConfigError(f"{p['file']} line {p['line']}: {p['problem']}")
     if not reader.rows:
-        return None, b""
+        return None
     if len(reader.rows) > 1:
         path, n, _ = reader.rows[1]
         raise ConfigError(f"{path} line {n}: the app spec has a second Answer key row")
@@ -100,21 +97,34 @@ def read(root: Path, files: list[tuple[str, str]]) -> tuple[dict[str, Any] | Non
         raise ConfigError(where + "the match number needs a Tolerance such as 0 or 0.5")
     if match == "exact" and tolerance:
         raise ConfigError(where + "the match exact takes no Tolerance")
-    data = spec_bytes(root, file, "answer key")
-    try:
-        key = parse(data, match, tolerance or None)
-    except ValueError as e:
-        raise ConfigError(f"the answer key {file!r} is not valid: {e}") from None
-    record = {
+    return {
         "file": file,
-        "sha256": hashlib.sha256(data).hexdigest(),
-        "source": key["source"],
-        "version": key["version"],
         "field": field,
         "match": match,
         "tolerance": tolerance or None,
     }
-    return record, data
+
+
+def read(root: Path, files: list[tuple[str, str]]) -> tuple[dict[str, Any] | None, bytes]:
+    """The key declaration, its hash, source and version, and the bytes of the key file."""
+    declared = declaration(files)
+    if declared is None:
+        return None, b""
+    file = declared["file"]
+    data = spec_bytes(root, file, "answer key")
+    try:
+        key = parse(data, declared["match"], declared["tolerance"])
+    except ValueError as e:
+        raise ConfigError(f"the answer key {file!r} is not valid: {e}") from None
+    return {
+        "file": file,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "source": key["source"],
+        "version": key["version"],
+        "field": declared["field"],
+        "match": declared["match"],
+        "tolerance": declared["tolerance"],
+    }, data
 
 
 def _no_constant(name: str) -> Any:

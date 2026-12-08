@@ -1,5 +1,6 @@
 """Run a scripted test through its bridge (SPEC.md section 7.10)."""
 
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -30,9 +31,7 @@ def _running(
         try:
             yield cur
         finally:
-            ended = bridge.end(root, find_stopped=False)
-            if ended is not None:
-                cur["manifest"] = ended
+            cur["manifest"] = bridge.end(root, find_stopped=False) or {}
     else:
         folder, _ = bridge._prepare_start(root, entry_name, script_path, egress, None, play)
         with running(
@@ -89,7 +88,7 @@ def run_script(
                 if not ok and failed is None:
                     failed = sent
         time.sleep(2 * bridge.POLL)
-    manifest = cur.get("manifest") or manifest_of(folder) or {}
+    manifest = cur["manifest"] if account is None else manifest_of(folder) or {}
     lines = [f"Test {cur['test']}: {cur['dir']}", f"Turns: {sent} of {len(messages)} messages"]
     # The audit can be clean when the last message got no reply, so name the turn here.
     first = (
@@ -99,4 +98,6 @@ def run_script(
     passed, lines, folder = bridge._report(folder, manifest, lines, first or late, gate)
     if first is not None and late is not None:
         lines.append(f"FAIL: {late}")
+    if failed is not None and "entry_diagnostic" in cur:
+        print(cur["entry_diagnostic"](), file=sys.stderr)
     return passed, lines, folder

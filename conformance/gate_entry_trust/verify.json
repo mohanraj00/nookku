@@ -7,6 +7,10 @@
   {"name": "missing_list", "mode": true, "limits": {"agent_error": 0}, "stored": "missing_list", "checks": [], "exit": [2, 2]},
   {"name": "false_empty_list", "mode": true, "limits": {"citation_not_read": 0}, "stored": "empty_list", "checks": ["citation_not_read"], "exit": [2, 2]},
   {"name": "missing_mode", "mode": true, "limits": {}, "stored": "missing_mode", "checks": [], "exit": [2, 2]},
+  {"mode": true, "limits": {}, "stored": "same", "checks": [], "name": "unknown_runner", "value": {"mode": "untrusted", "runner": "pod"}, "exit": [2, 2]},
+  {"mode": true, "limits": {}, "stored": "same", "checks": [], "name": "unknown_mode", "value": {"mode": "unknown", "runner": "account"}, "exit": [2, 2]},
+  {"mode": true, "limits": {}, "stored": "same", "checks": [], "name": "missing_verdict_limits", "exit": [2, 2]},
+  {"mode": true, "limits": {}, "stored": "same", "checks": [], "name": "invalid_verdict_limits", "value": ["agent_error", 0], "exit": [2, 2]},
   {"name": "trusted_manifest", "mode": true, "limits": {}, "stored": "trusted_manifest", "checks": [], "exit": [1, 1]},
   {"name": "no_stop_proof", "mode": true, "limits": {}, "stored": "no_stop", "checks": [], "exit": [1, 1]}
 ]

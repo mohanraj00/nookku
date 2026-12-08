@@ -236,7 +236,7 @@ def _run(
     env = None
     if runner is not None:
         try:
-            env = gate_account.prepare(runner, root, base, tests_dir, tests, egress)
+            env = gate_account.prepare(runner, root, gate_path.absolute(), tests_dir, tests, egress)
             for test in tests:
                 want = test["replay"]
                 if want and want["recorded"]:
@@ -733,6 +733,18 @@ def _older(report: dict[str, Any]) -> dict[str, Any]:
     return {**report, "tests": tests}
 
 
+class LedgerError(GateError):
+    """A fault of run.json."""
+
+
+def _ledger_trust(ledger: dict[str, Any]) -> dict[str, str] | None:
+    if gate_trust.FIELD not in ledger:
+        return None
+    if ledger[gate_trust.FIELD] != gate_trust.ACCOUNT:
+        raise LedgerError("run.json does not have a valid entry_trust")
+    return gate_trust.ACCOUNT
+
+
 def compute(
     gate: str,
     data: bytes,
@@ -745,13 +757,18 @@ def compute(
     test, the ledger, the evidence of each test and the copy of each proof file, by its number
     from 1. It reads no file."""
     declared = parse(data)
-    trust = ledger.get(gate_trust.FIELD)
-    if gate_trust.FIELD in ledger and trust != gate_trust.ACCOUNT:
-        raise GateError("run.json does not have a valid entry_trust")
+    trust = _ledger_trust(ledger)
     if read_top(data).get(gate_trust.FIELD) is not None and trust is None:
-        raise GateError("run.json does not record the required entry mode")
+        raise LedgerError("run.json does not record the required entry mode")
     declared_totals = parse_totals(data)
     rows: list[Any] = ledger["tests"] if isinstance(ledger.get("tests"), list) else []
+    app_limits: list[set[str]] = []
+    if trust is not None:
+        for n, row in enumerate(rows, 1):
+            listed = row.get("verdict_limits") if isinstance(row, dict) else None
+            if not isinstance(listed, list) or not all(isinstance(name, str) for name in listed):
+                raise LedgerError(f"run.json test row {n} has no valid verdict_limits")
+            app_limits.append(set(listed))
     subject = ledger.get("subject")
     problems = []
     if ledger.get("v") != VERSION or ledger.get("gate") != gate:
@@ -772,11 +789,7 @@ def compute(
         used = counted.setdefault(test["name"], {})
         if trust is not None and proof is None:
             proof = evidence.get(f"skipped:{test['name']}")
-        limits: set[str] = set()
-        if trust is not None and row is not None:
-            listed = row.get("verdict_limits")
-            if isinstance(listed, list):
-                limits.update(name for name in listed if isinstance(name, str))
+        limits = app_limits[n] if n < len(app_limits) else set()
         checks = _test_checks(
             test, row, inputs.get(test["name"], {}), proof, record, used, trust, limits
         )
@@ -857,6 +870,12 @@ def verify(
     ledger, stored = _json(data[RUN]), _json(data[RESULT])
     if not isinstance(ledger, dict):
         return None, f"{RUN} is not a JSON object."
+    if (
+        isinstance(stored, dict)
+        and gate_trust.FIELD in stored
+        and stored[gate_trust.FIELD] != gate_trust.ACCOUNT
+    ):
+        return None, f"{RESULT} does not have a valid entry_trust."
     inputs: dict[str, dict[str, bytes]] = {}
     proofs: dict[int, bytes] = {}
     for name, body in data.items():
@@ -866,9 +885,12 @@ def verify(
         if len(parts) == 2 and parts[0] == PROOFS and parts[1].isdigit():
             proofs[int(parts[1])] = body
     try:
+        _ledger_trust(ledger)
         report = compute(
             folder.name, data[GATE_FILE], inputs, ledger, read_evidence(ledger), proofs
         )
+    except LedgerError as e:
+        return None, str(e)
     except GateError as e:
         return None, f"{GATE_FILE} is not valid: {e}"
     problem = gate_trust.verify_lists(stored, report)

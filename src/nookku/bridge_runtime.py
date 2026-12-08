@@ -6,9 +6,11 @@ import contextlib
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -50,16 +52,18 @@ def running(
     *,
     account: AccountRunner | None = None,
     entry_env: dict[str, str] | None = None,
+    ready: Callable[[], None] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Start the tap and entry, supply the relay address, then end and seal the test."""
     root = root.resolve()
     folder = tests_dir(root) / test
+    log = partial(bridge._log, folder=folder)
     config = bridge.load_config(root, entry_name)
     copy = script.copy_in(folder)
     persona = folder / simulated_user.COPY
     pid_start = process_start(os.getpid())
     if pid_start is None:
-        raise BridgeError("cannot read the start time of the bridge")
+        raise BridgeError("cannot read the start time of its process")
     egress = bridge._start_egress(folder)
     if egress is None:
         raise BridgeError("the test folder has no valid egress answer")
@@ -143,7 +147,7 @@ def running(
     paths = [h["path"] for h in config.spec]
     bridge.write_spec_copies(folder, list(zip(paths, config.spec_data, strict=True)))
     bridge._write_json(folder / "manifest.json", manifest)
-    bridge._log("manifest written")
+    log("manifest written")
     # A `--version` call can take seconds. The test must not wait for it to start.
     versions: dict[str, str | None] = {}
     lookup = threading.Thread(
@@ -163,7 +167,7 @@ def running(
             start_in_thread(receiver)
             listeners.callback(receiver.server_close)
             listeners.callback(receiver.shutdown)
-            bridge._log(f"OTLP receiver on {receiver.url}")
+            log(f"OTLP receiver on {receiver.url}")
             # The coverage check skips the calls to the receiver (SPEC.md section 8.6).
             manifest["egress"]["receiver"] = receiver.url
         # The backend, model API and MCP proxies share one budget for the request bodies.
@@ -181,8 +185,7 @@ def running(
         listeners.callback(proxies.stop)
         env.update(proxies.start())
         for p in proxies.proxies:
-            if account is None:
-                bridge._log(f"backend {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
+            log(f"backend {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
         apis = backend.Proxies(
             model_apis,
             folder / model_api.FILE,
@@ -201,13 +204,9 @@ def running(
         if key is not None:
             # The key goes only to the entry, and only for its model APIs (SPEC.md section 7.16).
             env.update(key.environment([p.backend.name for p in apis.proxies]))
-            if account is None:
-                bridge._log(f"test gateway key {key.alias}: {key.base_url}, model {key.model}")
+            log(f"test gateway key {key.alias}: {key.base_url}, model {key.model}")
         for p in apis.proxies:
-            if account is None:
-                bridge._log(
-                    f"model API {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}"
-                )
+            log(f"model API {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
         # The MCP servers that have a variable (SPEC.md section 7.12).
         servers = egress["answer"]["mcp_servers"]
         mcp = backend.Proxies(
@@ -222,14 +221,11 @@ def running(
         listeners.callback(mcp.stop)
         env.update(mcp.start())
         for p in mcp.proxies:
-            if account is None:
-                bridge._log(
-                    f"MCP server {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}"
-                )
+            log(f"MCP server {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
         wrappers = mcp_proxy.stdio_environment(servers, folder) if account is None else {}
         env.update(wrappers)
         for name in wrappers:
-            bridge._log(f"MCP server wrapper: {name}")
+            log(f"MCP server wrapper: {name}")
         # The Postgres databases that have a variable (SPEC.md section 7.13). egress_proxies checked
         # each value.
         db_lock = threading.Lock()
@@ -241,7 +237,7 @@ def running(
             start_in_thread(d)
             listeners.callback(d.stop)
             # The log line has no value of the variable: the URL can hold a password.
-            bridge._log(f"database {d.database.name}: {d.database.env} -> {d.url}")
+            log(f"database {d.database.name}: {d.database.env} -> {d.url}")
         env.update(db_proxy.environment(dbs, os.environ))
         every = proxies.proxies + apis.proxies + mcp.proxies
         manifest["egress"]["proxies"] = {p.backend.name: p.url for p in every}
@@ -263,11 +259,12 @@ def running(
             scratch=scratch,
         )
         tap = StdioTap(("127.0.0.1", 0), agent, folder / "tap.jsonl")
-        bridge._log(f"tap bound to {tap.url}")
+        log(f"tap bound to {tap.url}")
         with contextlib.ExitStack() as cleanup:
             cleanup.callback(tap.server_close)
             try:
                 agent.start()
+                log(f"entry started: {config.entry}")
                 assert agent.proc is not None
                 if account is None:
                     exited = bridge._exits_at_start(agent.proc)
@@ -278,28 +275,37 @@ def running(
                     except subprocess.TimeoutExpired:
                         exited = False
                 if exited:
-                    detail = ":\n" + agent.tail() if account is None else ""
-                    raise BridgeError(f"the entry exited at start{detail}")
+                    if account is None:
+                        raise BridgeError(f"the entry exited at start:\n{agent.tail()}")
+                    raise BridgeError("the entry did not start")
             except (OSError, AccountError, BridgeError) as error:
                 bridge._start_failed(folder, manifest)
                 if account is not None:
                     assert scratch is not None
-                    account.stop_all()
+                    if agent.proc is None:
+                        account.stop_all()
+                    else:
+                        agent.stop(0)
                     account.discard(scratch)
+                    log(str(error))
                     if isinstance(error, AccountError):
                         raise
+                    if agent.proc is not None:
+                        print(agent.entry_diagnostic(), file=sys.stderr)
                     raise BridgeError("the entry did not start") from None
-                raise BridgeError(str(error)) from None
+                if isinstance(error, OSError):
+                    raise BridgeError(f"cannot start the entry {config.entry}: {error}") from None
+                raise
 
             # An exception before the relay is ready must also stop the entry.
             if account is not None:
                 cleanup.callback(agent.stop)
-            else:
-                bridge._log(f"entry started: {config.entry}")
             manifest.update(entry_pid=agent.proc.pid, entry_pid_start=process_start(agent.proc.pid))
             pids = {k: manifest[k] for k in ("entry_pid", "entry_pid_start")}
             bridge._write_run(root, test, {"test": test, "dir": str(folder), **pids})
             bridge._write_json(folder / "manifest.json", manifest)
+            if ready is not None:
+                ready()
             watcher = None
             if account is None:
                 watcher = bridge.ClaudeWatcher(agent.proc.pid, tap.writer)
@@ -320,9 +326,10 @@ def running(
             current = state(root) / "current.json"
             try:
                 bridge._write_json(current, cur, mode=0o600)
-                bridge._log(f"test {test} on {tap.url}")
+                log(f"test {test} on {tap.url}")
                 yield cur
             finally:
+                log("ending")
                 # Keep later sends out until the seal (SPEC.md section 5).
                 sends = lock_sends(root)
                 try:
@@ -335,6 +342,7 @@ def running(
                             stop_error = error
                         else:
                             manifest[gate_trust.STOPPED] = True
+                            cur["entry_diagnostic"] = agent.entry_diagnostic
                     tap.shutdown()
                     if watcher is not None:
                         watcher.stop()
@@ -367,9 +375,10 @@ def running(
                     if account is not None:
                         assert scratch is not None
                         try:
-                            manifest[gate_trust.SUPPLIED] = account.collect(
-                                scratch, folder, keep_on_discard_error=False
-                            )
+                            manifest[gate_trust.SUPPLIED] = [
+                                "app.log",
+                                *account.collect(scratch, folder, keep_on_discard_error=False),
+                            ]
                         except AccountError:
                             manifest.update(ended=time.time())
                             bridge._write_json(folder / "manifest.json", manifest)
@@ -380,7 +389,7 @@ def running(
                     os.close(sends)
                     if account is None:
                         tap.server_close()
-    bridge._log(f"test {test} ended")
+    log(f"test {test} ended")
 
 
 def _finish(
@@ -394,6 +403,7 @@ def _finish(
     config: bridge.TestConfig,
     copy: Path | None,
 ) -> None:
+    log = partial(bridge._log, folder=folder)
     ended = time.time()
     relay = folder / "relay.jsonl"
     tester = set(manifest["tester_sessions"])
@@ -413,7 +423,7 @@ def _finish(
     except RecordError as e:  # the test must still end
         # Without the tester sessions, an inferred Codex session can be a tester session.
         infer = False
-        bridge._log(f"the relay record is invalid, so the test infers no Codex session: {e}")
+        log(f"the relay record is invalid, so the test infers no Codex session: {e}")
     sessions: list[dict[str, Any]] = []
     copies = folder / "sessions"
     if watcher is None:
@@ -466,8 +476,8 @@ def _finish(
         try:
             answer_key.place(folder, config.answer_key_data)
         except OSError as e:  # the test must still end, and the check fails closed
-            bridge._log(f"the copy of the answer key failed: {e!r}")
-    bridge._collect(folder, copy)
+            log(f"the copy of the answer key failed: {e!r}")
+    bridge._collect(folder, copy, log)
 
 
 def _entry_sessions(

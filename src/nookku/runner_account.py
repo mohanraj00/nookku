@@ -76,7 +76,8 @@ try:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
     os.execvpe(what["argv"][0], what["argv"], what["env"])
-except (OSError, ValueError, TypeError):
+except (OSError, ValueError, TypeError) as error:
+    print(error, file=sys.stderr)
     sys.exit(1)
 """
 
@@ -750,8 +751,13 @@ class AccountRunner:
         if self._read_scratch_record() != scratch:
             raise self._scratch_error()
 
-    def check_runtime(self, cwd: Path, *, trees: Sequence[Path] = ()) -> None:
-        """Check which runtime paths could affect the gate or its runner."""
+    def private_paths(self) -> tuple[Path, Path]:
+        """The account lock and its scratch record."""
+        self._require_lock()
+        return self._record.with_suffix(".lock"), self._record
+
+    def runtime_paths(self, cwd: Path) -> list[tuple[str, Path]]:
+        """The gate and runner paths and their access checks."""
         helper_python = Path(PYTHON)
         mapped = _mapped_files()
         try:
@@ -761,19 +767,33 @@ class AccountRunner:
         except (ValueError, RecursionError):
             raise AccountError("the entry Python gave no clear stdlib path") from None
         runtime = sysconfig.get_paths()
-        self.check_paths(
-            readable=(cwd, helper_python),
-            protected=(helper_python, Path(sys.executable), *mapped),
-            trees=(
-                cwd,
-                *trees,
-                Path(__file__).parent,
-                Path(runtime["stdlib"]),
-                Path(runtime["purelib"]),
-                Path(runtime["platlib"]),
-                Path(stdlib),
-                *(Path(path) for path in sys.path),
+        return [
+            ("read", cwd),
+            ("read", helper_python),
+            *(("write", p) for p in (helper_python, Path(sys.executable), *mapped)),
+            *(
+                ("tree", p)
+                for p in (
+                    cwd,
+                    Path(__file__).parent,
+                    Path(runtime["stdlib"]),
+                    Path(runtime["purelib"]),
+                    Path(runtime["platlib"]),
+                    Path(stdlib),
+                    *(Path(path) for path in sys.path),
+                )
             ),
+        ]
+
+    def check_runtime(self, cwd: Path, *, paths: Sequence[tuple[str, Path]] = ()) -> None:
+        """Check the protected runtime and any other trusted paths supplied by the gate."""
+        if not paths:
+            paths = self.runtime_paths(cwd)
+        self.check_paths(
+            readable=[path for mode, path in paths if mode == "read"],
+            protected=[path for mode, path in paths if mode == "write"],
+            private=[path for mode, path in paths if mode == "private"],
+            trees=[path for mode, path in paths if mode == "tree"],
         )
 
     def start(

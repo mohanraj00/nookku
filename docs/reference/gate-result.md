@@ -27,7 +27,7 @@ The result also has these fields. The contract fixes their names and their types
 | Field | Type | In the result |
 |---|---|---|
 | `gate_sha256` | string | Always. The SHA-256 of the gate file. |
-| `entry_trust` | object | Only if the entry used the untrusted mode. The value is `{"mode": "untrusted", "runner": "account"}`. A missing field makes no claim about the trust of the entry. |
+| `entry_trust` | object | Only if the [entry](glossary.md#entry) used the untrusted mode. The value is `{"mode": "untrusted", "runner": "account"}`. A missing field makes no claim about the trust of the entry. |
 | `tests` | list of objects | Always. One object for each declared test. |
 | `proofs` | list of objects | Only if the gate file has the key `proofs`. |
 | `inconclusive` | list of objects | Only if a test is inconclusive. |
