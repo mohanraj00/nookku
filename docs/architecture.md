@@ -284,5 +284,5 @@ Each number links to its constant. The [5 seconds](../tests/test_timeouts.py#L21
 | Proxies and receiver | [backend.py](../src/nookku/backend.py), [model_api.py](../src/nookku/model_api.py), [otlp.py](../src/nookku/otlp.py) |
 | Records and audit | [record.py](../src/nookku/record.py), [audit.py](../src/nookku/audit.py) |
 | Seal | [seal.py](../src/nookku/seal.py) |
-| Trace and evaluation | [trace.py](../src/nookku/trace.py), [evaluation.py](../src/nookku/evaluation.py), [evaluate.md](../src/nookku/evaluate.md) |
+| Trace and evaluation | [trace.py](../src/nookku/trace.py), [trace_items.py](../src/nookku/trace_items.py), [trace_proxy.py](../src/nookku/trace_proxy.py), [trace_tap.py](../src/nookku/trace_tap.py), [evaluation.py](../src/nookku/evaluation.py), [evaluate.md](../src/nookku/evaluate.md) |
 | Read check of the deny | [commands.py](../src/nookku/commands.py) |

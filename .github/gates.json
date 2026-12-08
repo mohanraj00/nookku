@@ -18,6 +18,7 @@
     "src/nookku/mcp_stdio_client.py", "src/nookku/mcp_stdio_gate.py",
     "src/nookku/config.py", "src/nookku/discovery.py", "src/nookku/export.py",
     "src/nookku/backend.py", "src/nookku/model_api.py", "src/nookku/mcp_proxy.py", "src/nookku/db_proxy.py",
+    "src/nookku/proxy_socket.py",
     "src/nookku/otlp.py", "src/nookku/gateway.py", "src/nookku/page.py", "src/nookku/page_auto.py",
     "src/nookku/page_end.py",
     "plugins/nookku/hooks/*", "redirect/verbatim-relay/src/*"

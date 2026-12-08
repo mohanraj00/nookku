@@ -517,9 +517,12 @@ class Proxy(LimitedServer, HTTPServer):
         """The connection for the call of `row`: to the backend, or to the player."""
         if self.player is not None:
             return player_mod.Connection(self.player, row, self.lock)
-        if self.scheme == "https":
-            return http.client.HTTPSConnection(self.host, self.port, timeout=TIMEOUT)
-        return http.client.HTTPConnection(self.host, self.port, timeout=TIMEOUT)
+        kind = http.client.HTTPSConnection if self.scheme == "https" else http.client.HTTPConnection
+        conn = kind(self.host, self.port, timeout=TIMEOUT)
+        if self.addresses:
+            # http.client keeps the host name for the TLS check, and opens the socket with this.
+            conn._create_connection = self.open_target  # type: ignore[attr-defined]
+        return conn
 
     def refuse_connection(self, request: socket.socket, reason: str) -> None:
         row = {
