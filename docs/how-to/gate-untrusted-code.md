@@ -134,14 +134,15 @@ Do these steps in each new checkout, after `nookku init` and `nookku register` a
 5. Make the folder of the seal copies private:
 
    ```bash
-   mkdir -p "$NOOKKU_HOME" && chmod go-rwx "$NOOKKU_HOME"
+   home="${NOOKKU_HOME:-$HOME/.nookku}"
+   mkdir -p "$home" && chmod go-rwx "$home"
    ```
 
-   If you do not set `NOOKKU_HOME`, the folder is `~/.nookku`.
+   If you do not set `NOOKKU_HOME`, the folder is `~/.nookku`. The commands work for the two cases.
 
 ## Give the entry its variables
 
-The entry does not get the environment of the gate. It gets the variables of the test and the proxies, and `HOME`, `TMPDIR` and `NOOKKU_TEST_DIR`, which name a new, empty scratch folder. Name each other variable in the config key [`entry_env`](../reference/config.md#test-keys), for example with `nookku init plugin --entry "python3 agent.py" --entry-env SHOP_REGION`. Do not name a variable with a secret that the tested code must not have.
+The entry does not get the environment of the gate. It gets the variables of the test and the proxies, and `HOME`, `TMPDIR` and `NOOKKU_TEST_DIR`, which name a new, empty scratch folder. Name each other variable in the key [`entry_env`](../reference/config.md#test-keys) of `.nookku/config.json`, for example `"entry_env": ["SHOP_REGION"]`. Do not name a variable with a secret that the tested code must not have.
 
 The entry also gets no `PATH`, unless `entry_env` names it. Without it, a command with no slash, such as `python3`, comes from the default folders of the system. The entry runs in the project folder and cannot write there. Your app must write its files to `NOOKKU_TEST_DIR` or `TMPDIR`.
 

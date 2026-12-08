@@ -146,7 +146,7 @@ The command prints the lines of each test, one line for each test and the aggreg
 
 A test is inconclusive if a call failed for a cause outside the app, and no good call followed it: the model provider gave the HTTP status 429, or a service of the test refused the connection ([SPEC.md section 8.13](../../SPEC.md#813-outside-failures)). An inconclusive result is not a pass and not a fail. Stop the release job, and run the gate again when the limit is gone or the service runs.
 
-The result folder is `.nookku/gates/<gate id>/`. In CI, set `NOOKKU_HOME` to a folder that the job can write, because the copy of the seal goes there. The tested code and the later steps of the job can also write this folder, so the copy does not show a change by them. Thus upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then verify the result in a later job that only verifies ([the trust model](../reference/gate-result.md#the-trust-model)).
+The result folder is `.nookku/gates/<gate id>/`. In CI, set `NOOKKU_HOME` to a folder that the job can write, because the copy of the seal goes there. The later steps of the job can also write this folder, and in the default mode the tested code can too. The copy does not show a change by them. Thus upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then verify the result in a later job that only verifies ([the trust model](../reference/gate-result.md#the-trust-model)).
 
 ## Read the result in a CI job or a rollout controller
 
