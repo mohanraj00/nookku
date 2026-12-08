@@ -1,0 +1,510 @@
+"""The running bridge of a test (SPEC.md section 7.2)."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import shutil
+import subprocess
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from nookku import (
+    __version__,
+    answer_key,
+    backend,
+    bridge,
+    db_proxy,
+    discovery,
+    gate_account,
+    gate_trust,
+    mcp_proxy,
+    model_api,
+    otlp,
+    replay,
+    script,
+    simulated_user,
+)
+from nookku.bridge import BridgeError
+from nookku.record import RecordError, loads, turns
+from nookku.runner_account import AccountError, AccountRunner
+from nookku.state import TOKEN_KEY, lock_sends, process_start, state, tests_dir
+from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
+from nookku.stdio import Agent, StdioTap, start_in_thread
+
+
+@contextlib.contextmanager
+def running(
+    root: Path,
+    test: str,
+    tester_session: str | None,
+    timeout: float = AGENT_TIMEOUT,
+    entry_name: str | None = None,
+    script_source: str | None = None,
+    check: bool = False,
+    persona_source: str | None = None,
+    play_base: str | None = None,
+    *,
+    account: AccountRunner | None = None,
+    entry_env: dict[str, str] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Start the tap and entry, supply the relay address, then end and seal the test."""
+    root = root.resolve()
+    folder = tests_dir(root) / test
+    config = bridge.load_config(root, entry_name)
+    copy = script.copy_in(folder)
+    persona = folder / simulated_user.COPY
+    pid_start = process_start(os.getpid())
+    if pid_start is None:
+        raise BridgeError("cannot read the start time of the bridge")
+    egress = bridge._start_egress(folder)
+    if egress is None:
+        raise BridgeError("the test folder has no valid egress answer")
+    if account is not None:
+        gate_account.check_egress(egress)
+    key = bridge.gateway_key()
+    backends, model_apis = bridge.egress_proxies(egress["answer"], os.environ, config.otel, key)
+    started = time.time()
+    manifest: dict[str, Any] = {
+        "v": "0.2",
+        "test": test,
+        "dir": str(folder),
+        "root": str(root),
+        "entry": config.entry,
+        "entry_name": entry_name,
+        "script": None
+        if copy is None
+        else {
+            "source": script_source,
+            "file": copy.name,
+            "sha256": script.sha256(copy.read_bytes()),
+        },
+        "persona": None
+        if persona_source is None or not persona.is_file()
+        else {
+            "source": persona_source,
+            "file": persona.name,
+            "sha256": script.sha256(persona.read_bytes()),
+        },
+        "models": config.models,
+        "started": started,
+        "ended": None,
+        "versions": {"nookku": __version__, "claude-code": None, "codex": None},
+        "config_sha256": bridge.config_hashes(root),
+        "policy": config.policy,
+        "trace": config.trace,
+        "spec": config.spec,
+        # The bridge copies the spec files into spec/ (SPEC.md section 7.2).
+        "spec_copies": True,
+        "trace_points": config.trace_points,
+        "trace_points_unread": config.trace_points_unread,
+        "verdict": config.verdict
+        if play_base is None
+        else {**config.verdict, "limits": {**replay.LIMITS, **config.verdict["limits"]}},
+        # A replay with the recorded backends: the base test and the SHA-256 of each copied base
+        # record (SPEC.md section 7.10).
+        "replay": None
+        if play_base is None
+        else replay.manifest_key(folder, play_base, config.replay_ignore),
+        # After the entry stops, the bridge copies the key file into answer_key.json (SPEC.md
+        # section 7.17).
+        "answer_key": config.answer_key,
+        # The actions that need an approval (SPEC.md section 7.18).
+        "approvals": config.approvals,
+        "tester_sessions": [tester_session] if tester_session else [],
+        "model_sessions": [],
+        "codex_gate": {"start": bridge._start_gate(folder), "end": None},
+        "check": check,
+        # The accepted answer, the parts that no proxy sees, and the URL of each proxy.
+        "egress": {
+            **egress,
+            "unseen": discovery.unseen(egress["answer"]),
+            "driver": discovery.drivers(egress["answer"]),
+            "client_trace": discovery.clients(egress["answer"]),
+            "proxies": {},
+            "sslmode": {},
+            "receiver": None,
+        },
+        # The alias, the base URL and the model of the gateway key, never the key (section 7.16).
+        "test_key": None if key is None else key.record(),
+    }
+    scratch = None if account is None else account.scratch()
+    if account is not None:
+        manifest.update(
+            {
+                gate_trust.FIELD: gate_trust.ACCOUNT,
+                gate_trust.STOPPED: False,
+                gate_trust.SUPPLIED: [],
+            }
+        )
+    paths = [h["path"] for h in config.spec]
+    bridge.write_spec_copies(folder, list(zip(paths, config.spec_data, strict=True)))
+    bridge._write_json(folder / "manifest.json", manifest)
+    bridge._log("manifest written")
+    # A `--version` call can take seconds. The test must not wait for it to start.
+    versions: dict[str, str | None] = {}
+    lookup = threading.Thread(
+        target=lambda: versions.update(
+            claude=bridge._version("claude"), codex=bridge._version("codex")
+        ),
+        daemon=True,
+    )
+    lookup.start()
+
+    with contextlib.ExitStack() as listeners:
+        receiver = otlp.Receiver(("127.0.0.1", 0), folder / otlp.FILE) if config.otel else None
+        env = dict(entry_env or {})
+        if receiver:
+            env.update(otlp.environment(receiver.url))
+        if receiver:
+            start_in_thread(receiver)
+            listeners.callback(receiver.server_close)
+            listeners.callback(receiver.shutdown)
+            bridge._log(f"OTLP receiver on {receiver.url}")
+            # The coverage check skips the calls to the receiver (SPEC.md section 8.6).
+            manifest["egress"]["receiver"] = receiver.url
+        # The backend, model API and MCP proxies share one budget for the request bodies.
+        buffered_limit = backend.BODY_LIMIT if config.body_limit == "stream" else config.body_limit
+        budget = backend.Budget(backend.BODIES_TIMES * buffered_limit)
+        proxies = backend.Proxies(
+            backends,
+            folder / backend.FILE,
+            keep=config.record_limit,
+            body_limit=config.body_limit,
+            budget=budget,
+        )
+        if play_base is not None:
+            bridge._play(folder, proxies, backend.FILE, config.replay_ignore)
+        listeners.callback(proxies.stop)
+        env.update(proxies.start())
+        for p in proxies.proxies:
+            if account is None:
+                bridge._log(f"backend {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}")
+        apis = backend.Proxies(
+            model_apis,
+            folder / model_api.FILE,
+            model_api.ModelProxy,
+            config.record_limit,
+            buffered_limit,
+            budget,
+        )
+        if play_base is not None:
+            bridge._play(folder, apis, model_api.FILE, config.replay_ignore)
+        listeners.callback(apis.stop)
+        env.update(apis.start())
+        # The app can keep its state in the test folder, for example in app-state/, so that the seal
+        # covers it (SPEC.md section 6.1).
+        env.update({bridge.TEST_DIR: str(folder.resolve()), bridge.TEST_ID: test})
+        if key is not None:
+            # The key goes only to the entry, and only for its model APIs (SPEC.md section 7.16).
+            env.update(key.environment([p.backend.name for p in apis.proxies]))
+            if account is None:
+                bridge._log(f"test gateway key {key.alias}: {key.base_url}, model {key.model}")
+        for p in apis.proxies:
+            if account is None:
+                bridge._log(
+                    f"model API {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}"
+                )
+        # The MCP servers that have a variable (SPEC.md section 7.12).
+        servers = egress["answer"]["mcp_servers"]
+        mcp = backend.Proxies(
+            mcp_proxy.http_servers(servers),
+            folder / mcp_proxy.FILE,
+            mcp_proxy.HttpProxy,
+            body_limit=buffered_limit,
+            budget=budget,
+        )
+        if play_base is not None:
+            bridge._play(folder, mcp, mcp_proxy.FILE, config.replay_ignore)
+        listeners.callback(mcp.stop)
+        env.update(mcp.start())
+        for p in mcp.proxies:
+            if account is None:
+                bridge._log(
+                    f"MCP server {p.backend.name}: {p.backend.env}={p.url} -> {p.backend.url}"
+                )
+        wrappers = mcp_proxy.stdio_environment(servers, folder) if account is None else {}
+        env.update(wrappers)
+        for name in wrappers:
+            bridge._log(f"MCP server wrapper: {name}")
+        # The Postgres databases that have a variable (SPEC.md section 7.13). egress_proxies checked
+        # each value.
+        db_lock = threading.Lock()
+        dbs = [
+            db_proxy.Proxy(d, folder / db_proxy.FILE, db_lock)
+            for d in db_proxy.databases(egress["answer"]["databases"], os.environ)
+        ]
+        for d in dbs:
+            start_in_thread(d)
+            listeners.callback(d.stop)
+            # The log line has no value of the variable: the URL can hold a password.
+            bridge._log(f"database {d.database.name}: {d.database.env} -> {d.url}")
+        env.update(db_proxy.environment(dbs, os.environ))
+        every = proxies.proxies + apis.proxies + mcp.proxies
+        manifest["egress"]["proxies"] = {p.backend.name: p.url for p in every}
+        manifest["egress"]["proxies"].update({d.database.name: d.url for d in dbs})
+        # The sslmode of each proxy to its database (SPEC.md section 7.13).
+        manifest["egress"]["sslmode"] = {d.database.name: d.database.sslmode for d in dbs}
+        # A stdio server has no address. Its value is STDIO (SPEC.md section 7.12).
+        manifest["egress"]["proxies"].update(
+            {p["name"]: mcp_proxy.STDIO for p in servers if p["env"] in wrappers}
+        )
+        # The bridge passes the tap address only to the relay.
+        agent = Agent(
+            config.entry,
+            root,
+            folder / "app.log",
+            timeout=timeout,
+            env=env,
+            account=account,
+            scratch=scratch,
+        )
+        tap = StdioTap(("127.0.0.1", 0), agent, folder / "tap.jsonl")
+        bridge._log(f"tap bound to {tap.url}")
+        with contextlib.ExitStack() as cleanup:
+            cleanup.callback(tap.server_close)
+            try:
+                agent.start()
+                assert agent.proc is not None
+                if account is None:
+                    exited = bridge._exits_at_start(agent.proc)
+                else:
+                    try:
+                        agent.proc.wait(timeout=bridge.START_CHECK)
+                        exited = True
+                    except subprocess.TimeoutExpired:
+                        exited = False
+                if exited:
+                    detail = ":\n" + agent.tail() if account is None else ""
+                    raise BridgeError(f"the entry exited at start{detail}")
+            except (OSError, AccountError, BridgeError) as error:
+                bridge._start_failed(folder, manifest)
+                if account is not None:
+                    assert scratch is not None
+                    account.stop_all()
+                    account.discard(scratch)
+                    if isinstance(error, AccountError):
+                        raise
+                    raise BridgeError("the entry did not start") from None
+                raise BridgeError(str(error)) from None
+
+            # An exception before the relay is ready must also stop the entry.
+            if account is not None:
+                cleanup.callback(agent.stop)
+            else:
+                bridge._log(f"entry started: {config.entry}")
+            manifest.update(entry_pid=agent.proc.pid, entry_pid_start=process_start(agent.proc.pid))
+            pids = {k: manifest[k] for k in ("entry_pid", "entry_pid_start")}
+            bridge._write_run(root, test, {"test": test, "dir": str(folder), **pids})
+            bridge._write_json(folder / "manifest.json", manifest)
+            watcher = None
+            if account is None:
+                watcher = bridge.ClaudeWatcher(agent.proc.pid, tap.writer)
+                watcher.start()
+                cleanup.callback(watcher.stop)
+            start_in_thread(tap)
+            cur = {
+                "v": 1,
+                "test": test,
+                "dir": str(folder),
+                "tap_url": tap.url,
+                TOKEN_KEY: tap.token,
+                "pid": os.getpid(),
+                "pid_start": pid_start,
+            }
+            if account is not None:
+                cur[gate_trust.FIELD] = gate_trust.ACCOUNT
+            current = state(root) / "current.json"
+            try:
+                bridge._write_json(current, cur, mode=0o600)
+                bridge._log(f"test {test} on {tap.url}")
+                yield cur
+            finally:
+                # Keep later sends out until the seal (SPEC.md section 5).
+                sends = lock_sends(root)
+                try:
+                    cleanup.pop_all()
+                    stop_error = None
+                    if account is not None:
+                        try:
+                            agent.stop()
+                        except (AccountError, OSError) as error:
+                            stop_error = error
+                        else:
+                            manifest[gate_trust.STOPPED] = True
+                    tap.shutdown()
+                    if watcher is not None:
+                        watcher.stop()
+                        watcher.poll()
+                        agent.stop()
+                    if stop_error is None:
+                        tap.record_rest()
+                    if account is not None:
+                        tap.server_close()
+                    if receiver:
+                        if stop_error is None:
+                            receiver.quiet()
+                        receiver.shutdown()
+                        if account is not None:
+                            receiver.cut_requests()
+                        receiver.server_close()
+                    proxies.stop()
+                    apis.stop()
+                    mcp.stop()
+                    mcp_proxy.close(folder)
+                    for database in dbs:
+                        database.stop()
+                    listeners.pop_all()
+                    if stop_error is not None:
+                        manifest.update(ended=time.time())
+                        bridge._write_json(folder / "manifest.json", manifest)
+                        if isinstance(stop_error, AccountError):
+                            raise stop_error
+                        raise AccountError("cannot prove the stop of the entry account") from None
+                    if account is not None:
+                        assert scratch is not None
+                        try:
+                            manifest[gate_trust.SUPPLIED] = account.collect(
+                                scratch, folder, keep_on_discard_error=False
+                            )
+                        except AccountError:
+                            manifest.update(ended=time.time())
+                            bridge._write_json(folder / "manifest.json", manifest)
+                            raise
+                    _finish(root, folder, manifest, watcher, tap, lookup, versions, config, copy)
+                finally:
+                    current.unlink(missing_ok=True)
+                    os.close(sends)
+                    if account is None:
+                        tap.server_close()
+    bridge._log(f"test {test} ended")
+
+
+def _finish(
+    root: Path,
+    folder: Path,
+    manifest: dict[str, Any],
+    watcher: bridge.ClaudeWatcher | None,
+    tap: StdioTap,
+    lookup: threading.Thread,
+    versions: dict[str, str | None],
+    config: bridge.TestConfig,
+    copy: Path | None,
+) -> None:
+    ended = time.time()
+    relay = folder / "relay.jsonl"
+    tester = set(manifest["tester_sessions"])
+    ending = state(root) / bridge.ENDING
+    with contextlib.suppress(OSError, ValueError):
+        data = loads(ending.read_text())
+        if (
+            isinstance(data, dict)
+            and data.get("test") == manifest["test"]
+            and isinstance(data.get("tester_session"), str)
+        ):
+            tester.add(data["tester_session"])
+    ending.unlink(missing_ok=True)
+    infer = True
+    try:
+        tester |= {t.session for t in turns(relay, missing_ok=True) if t.session is not None}
+    except RecordError as e:  # the test must still end
+        # Without the tester sessions, an inferred Codex session can be a tester session.
+        infer = False
+        bridge._log(f"the relay record is invalid, so the test infers no Codex session: {e}")
+    sessions: list[dict[str, Any]] = []
+    copies = folder / "sessions"
+    if watcher is None:
+        sessions = _entry_sessions(folder, manifest, tester)
+        infer = False
+    for sid, pid in watcher.found.items() if watcher is not None else []:
+        files = sorted((bridge.claude_home() / "projects").glob(f"*/{sid}.jsonl"))
+        for f in files:
+            (copies / "claude-code").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, copies / "claude-code" / f.name)
+        sessions.append(
+            {
+                "harness": "claude-code",
+                "session": sid,
+                "pid": pid,
+                "inferred": False,
+                "file": f"sessions/claude-code/{sid}.jsonl" if files else None,
+            }
+        )
+    for f, meta in bridge.codex_sessions(root, manifest["started"], ended, tester) if infer else []:
+        row: dict[str, Any] = {
+            "type": "model_session",
+            "harness": "codex",
+            "session": meta["id"],
+            "pid": None,
+            "inferred": True,
+        }
+        if isinstance(meta.get("originator"), str):
+            row["originator"] = meta["originator"]
+        tap.writer.append(row)
+        (copies / "codex").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, copies / "codex" / f.name)
+        sessions.append(
+            {**{k: v for k, v in row.items() if k != "type"}, "file": f"sessions/codex/{f.name}"}
+        )
+    lookup.join(timeout=40)
+    manifest["versions"].update(
+        {"claude-code": versions.get("claude"), "codex": versions.get("codex")}
+    )
+    manifest.update(ended=ended, tester_sessions=sorted(tester), model_sessions=sessions)
+    try:
+        from nookku import codex_gate
+
+        manifest["codex_gate"]["end"] = codex_gate.check(root)
+    except Exception as e:  # the test must still end
+        manifest["codex_gate"]["end"] = {"codex": None, "hooks": [], "problems": [repr(e)]}
+    bridge._write_json(folder / "manifest.json", manifest)
+    if config.answer_key is not None:
+        # The entry stopped, so it cannot read the copy (SPEC.md section 7.17).
+        try:
+            answer_key.place(folder, config.answer_key_data)
+        except OSError as e:  # the test must still end, and the check fails closed
+            bridge._log(f"the copy of the answer key failed: {e!r}")
+    bridge._collect(folder, copy)
+
+
+def _entry_sessions(
+    folder: Path, manifest: dict[str, Any], tester: set[str]
+) -> list[dict[str, Any]]:
+    """Name session files from the runner copy in the manifest for the trace."""
+    files = manifest[gate_trust.SUPPLIED]
+    sessions: list[dict[str, Any]] = []
+    if "claude-code" in manifest["models"]:
+        for file in files:
+            if file.startswith(".claude/projects/"):
+                sid = Path(file).stem
+                if bridge.SESSION_ID.fullmatch(sid) and sid not in tester:
+                    sessions.append(
+                        {
+                            "harness": "claude-code",
+                            "session": sid,
+                            "file": file,
+                            "pid": None,
+                            "inferred": True,
+                        }
+                    )
+    if "codex" in manifest["models"]:
+        for path, meta in bridge.codex_sessions(
+            Path(manifest["root"]),
+            manifest["started"],
+            time.time(),
+            tester,
+            folder / ".codex/sessions",
+        ):
+            sessions.append(
+                {
+                    "harness": "codex",
+                    "session": meta["id"],
+                    "file": path.relative_to(folder).as_posix(),
+                    "pid": None,
+                    "inferred": True,
+                }
+            )
+    return sessions

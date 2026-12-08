@@ -19,6 +19,7 @@ from pathlib import Path
 from nookku import contract
 from nookku.record import Writer, lone_surrogate
 from nookku.runner import TRUSTED, TrustedRunner
+from nookku.runner_account import AccountRunner
 from nookku.state import DURING_HEADER, TOKEN_HEADER
 
 # The agent timeout of both taps, HTTP and stdio. Each tap answers well before the relay
@@ -49,8 +50,11 @@ class Agent:
         timeout: float = TIMEOUT,
         env: dict[str, str] | None = None,
         runner: TrustedRunner = TRUSTED,
+        account: AccountRunner | None = None,
+        scratch: Path | None = None,
     ):
         self.runner = runner
+        self.account, self.scratch = account, scratch
         self.argv, self.cwd, self.log, self.timeout = list(argv), cwd, log, timeout
         # Variables that the bridge adds to the environment of the agent, for example OTLP.
         self.env = env or {}
@@ -69,8 +73,14 @@ class Agent:
         self._reader: threading.Thread | None = None
 
     def start(self) -> None:
-        with self.log.open("ab") as err:
-            self.proc = self.runner.start(self.argv, self.cwd, err.fileno(), self.env)
+        if self.account is None:
+            with self.log.open("ab") as err:
+                self.proc = self.runner.start(self.argv, self.cwd, err.fileno(), self.env)
+        else:
+            assert self.scratch is not None
+            self.proc = self.account.start(
+                self.argv, self.cwd, self.scratch, self.env, subprocess.DEVNULL
+            )
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -82,6 +92,13 @@ class Agent:
 
     def _exited(self) -> str:
         assert self.proc is not None
+        if self.account is not None:
+            try:
+                code = self.proc.wait(timeout=5)
+                self.failed = f"the agent exited (code {code})"
+            except subprocess.TimeoutExpired:
+                self.failed = "the agent closed stdout before it exited"
+            return self.failed
         try:
             code = self.runner.wait(self.proc, 5)
         except subprocess.TimeoutExpired:
@@ -207,7 +224,7 @@ class Agent:
                 out = self._lines.get(timeout=left)
             except queue.Empty:
                 self.kill()
-                self.failed = _no_reply(rid, self.timeout, strays)
+                self.failed = _no_reply(rid, self.timeout, strays if self.account is None else [])
                 return "timeout", self.failed
             if out is None:
                 return "exited", self._exited()
@@ -229,13 +246,17 @@ class Agent:
         return "\n".join(lines[-TAIL:])
 
     def kill(self, sig: int = signal.SIGKILL) -> None:
-        if self.proc is not None:
+        # The gate stops the whole account at test end, before closing the tap.
+        if self.proc is not None and self.account is None:
             self.runner.kill(self.proc, sig)
 
     def stop(self, grace: float = 5.0) -> None:
         """Close stdin, then SIGTERM the process group, then SIGKILL it."""
         if self.proc is not None:
-            self.runner.stop(self.proc, grace)
+            if self.account is None:
+                self.runner.stop(self.proc, grace)
+            else:
+                self.account.stop(self.proc, grace)
 
 
 def _no_reply(rid: str, timeout: float, strays: list[bytes]) -> str:

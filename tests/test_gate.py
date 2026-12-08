@@ -510,6 +510,9 @@ def _case_test(folder: Path, given: dict) -> bytes:
         "script": {"source": None, "file": "script.jsonl", "sha256": script.sha256(body)},
         "verdict": {"limits": given["limits"], "unread": []},
     }
+    if "entry_trust" in given:
+        for key in ("entry_trust", "entry_stopped", "entry_supplied"):
+            manifest[key] = given[key]
     if "recorded" in given:
         # A test with the recorded backends of a base: the manifest key of SPEC.md section 7.10,
         # with the SHA-256 of each record of the base folder that the bridge copies.
@@ -611,6 +614,8 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
         "tests": rows,
         "proofs": proof_rows,
     }
+    if "entry_trust" in given:
+        ledger["entry_trust"] = given["entry_trust"]
     return data, inputs, ledger, copies
 
 
@@ -1444,3 +1449,198 @@ def test_the_tests_of_a_group_are_in_the_order_of_the_gate_file() -> None:
     assert gate.parse_totals(json.dumps(data).encode()) == [
         {"check": "agent_error", "group": "g", "most": 1, "tests": ["a", "c"]}
     ]
+
+
+ENTRY_TRUST_CASES = json.loads(
+    (ROOT / "conformance" / "gate_entry_trust" / "verify.json").read_text()
+)
+ACCOUNT_MODE = {"mode": "untrusted", "runner": "account"}
+
+
+@pytest.mark.parametrize("case", ENTRY_TRUST_CASES, ids=[c["name"] for c in ENTRY_TRUST_CASES])
+def test_entry_trust_conformance(
+    case: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = ROOT / "conformance" / "gate" / ("fail" if case["name"] == "old_fail" else "pass")
+    data, inputs, ledger, _ = _case_run(source, tmp_path)
+    top = json.loads(data)
+    expect = json.loads((source / "expect_result.json").read_bytes())
+    stored = case["stored"]
+    if case["mode"]:
+        ledger["entry_trust"] = ACCOUNT_MODE
+        expect["entry_trust"] = ACCOUNT_MODE
+        if case["limits"]:
+            top["tests"][0]["limits"] = case["limits"]
+        for n, (row, test) in enumerate(zip(ledger["tests"], expect["tests"], strict=True)):
+            path = Path(ledger["tests_dir"]) / row["test"]
+            manifest_file = path / "manifest.json"
+            manifest = json.loads(manifest_file.read_bytes())
+            bad = n == 0 and stored in ("trusted_manifest", "no_stop")
+            if n or stored != "trusted_manifest":
+                manifest["entry_trust"] = ACCOUNT_MODE
+                manifest["entry_stopped"] = not bad
+                manifest["entry_supplied"] = []
+            manifest_file.write_text(json.dumps(manifest))
+            if n == 0 and case["limits"]:
+                findings = path / "findings.json"
+                report = json.loads(findings.read_bytes())
+                report["counts"].update(dict.fromkeys(case["limits"], 0))
+                findings.write_text(json.dumps(report))
+                verdict.build(path)
+                for file in ("findings.json", "verdict.json"):
+                    row["files"][file] = seal.sha256_of((path / file).read_bytes())
+            seal.write(path)
+            row["files"]["manifest.json"] = seal.sha256_of(manifest_file.read_bytes())
+            test["entry_supplied"] = case["checks"] if n == 0 else []
+            test["checks"].insert(
+                4,
+                {
+                    "check": "entry_trust",
+                    "verdict": "fail" if bad else "pass",
+                    "text": "The test does not record the gate entry mode and a proven stop."
+                    if bad
+                    else None,
+                },
+            )
+            if bad:
+                test["verdict"] = expect["verdict"] = "fail"
+                expect["reasons"] = [{"test": test["name"], "check": "entry_trust"}]
+    data = json.dumps(top).encode()
+    expect["gate_sha256"] = seal.sha256_of(data)
+    computed = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger))
+    assert computed == expect
+    first = expect["tests"][0]
+    if stored == "missing_mode":
+        del expect["entry_trust"]
+    if stored == "missing_list":
+        del first["entry_supplied"]
+    if stored == "empty_list":
+        first["entry_supplied"] = []
+    folder = tmp_path / ".nookku/gates/gate-case"
+    for name, files in inputs.items():
+        path = folder / "inputs" / name
+        path.mkdir(parents=True)
+        for file, body in files.items():
+            (path / file).write_bytes(body)
+    for name, body in (
+        ("gate.json", data),
+        ("run.json", json.dumps(ledger).encode()),
+        ("result.json", json.dumps(expect).encode()),
+    ):
+        (folder / name).write_bytes(body)
+    seal.write(folder)
+    args = ["gate", "verify", str(folder), "--root", str(tmp_path)]
+    for flags, code in zip(([], ["--entry-trust", "untrusted"]), case["exit"], strict=True):
+        assert main([*args, *flags]) == code
+        output = capsys.readouterr().out
+        if case["name"].startswith("old_") and not flags:
+            assert output.splitlines() == [f"Gate gate-case: {folder}", *gate.summary(expect)]
+        if case["checks"] or stored == "missing_list":
+            assert first["name"] in output
+            assert all(name in output for name in case["checks"])
+    if case["mode"]:
+        from nookku import gate_release
+
+        facts = gate_release.read_gate(tmp_path, folder.name)
+        assert (facts["result"] is not None) == (case["exit"][0] != 2)
+        release = {
+            "release": "toy-shop",
+            "subject": ledger["subject"],
+            "gates": [{"path": "gate.json", "sha256": computed["gate_sha256"]}],
+        }
+        recorded = gate_release.compute(
+            "release-case", json.dumps(release).encode(), [folder.name], {folder.name: facts}
+        )
+        if facts["result"] is not None:
+            assert recorded["gates"][0]["entry_trust"] == ACCOUNT_MODE
+        else:
+            assert recorded["refused"][0]["reason"] == "not_verified"
+
+
+def test_macos_refuses_before_files_or_processes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path = _shop(tmp_path, TWO[:1])
+    if sys.platform != "darwin":
+        monkeypatch.setattr(sys, "platform", "darwin")
+    (root / ".nookku").rename(root / ".verbatim-relay")
+    before = {p: p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
+
+    def started(*args: object, **kwargs: object) -> None:
+        pytest.fail("the refusal started a process")
+
+    monkeypatch.setattr("subprocess.Popen", started)
+    args = ["gate", "run", str(path), "--subject", SUBJECT, "--root", str(root)]
+    assert main([*args, "--entry-account", "shop"]) == 2
+    assert "the second-account runner needs Linux. Use a Linux host" in capsys.readouterr().out
+    assert {p: p.read_bytes() if p.is_file() else None for p in root.rglob("*")} == before
+
+
+def test_a_gate_file_can_require_an_entry_account(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, path = _shop(tmp_path, TWO[:1])
+
+    def started(*args: object, **kwargs: object) -> None:
+        pytest.fail("the refusal started a test")
+
+    monkeypatch.setattr(gate.bridge, "run_script", started)
+    data = json.loads(path.read_bytes())
+    path.write_text(json.dumps({**data, "entry_trust": "untrusted"}))
+    args = ["gate", "run", str(path), "--subject", SUBJECT, "--root", str(root)]
+    assert main(args) == 2
+    assert "requires --entry-account" in capsys.readouterr().out
+    assert not gate.folder_of(root).exists()
+
+
+def test_entry_supplied_uses_app_gate_and_scoped_total_limits(tmp_path: Path) -> None:
+    data, inputs, ledger, _ = _case_run(ROOT / "conformance/gate/untrusted_pass", tmp_path)
+    top = json.loads(data)
+    top["tests"][0]["limits"] = {"citation_not_read": 0}
+    top["groups"] = {"prices": ["price"]}
+    top["totals"] = [{"group": "prices", "check": "tool_error", "most": 0}]
+    ledger["tests"][0]["verdict_limits"] = ["reply_not_from_model", "answer_key_missing"]
+    evidence = gate.read_evidence(ledger)
+    report = gate.compute("gate-case", json.dumps(top).encode(), inputs, ledger, evidence)
+    assert [row["entry_supplied"] for row in report["tests"]] == [
+        ["citation_not_read", "reply_not_from_model"],
+        ["tool_error"],
+    ]
+
+
+def test_entry_supplied_keeps_the_app_limit_if_a_test_has_no_seal(tmp_path: Path) -> None:
+    data, inputs, ledger, _ = _case_run(ROOT / "conformance/gate/untrusted_pass", tmp_path)
+    ledger["tests"][0].update(
+        test=None, error="the copy failed", verdict_limits=["trace_points_unread"]
+    )
+    report = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger))
+    assert report["tests"][0]["entry_supplied"] == ["trace_points_unread"]
+    assert report["verdict"] == "fail"
+
+
+def test_differential_run_has_no_entry_account_option(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as error:
+        main(
+            [
+                "differential",
+                "run",
+                "--script",
+                "shop.jsonl",
+                "--entry-a",
+                "old",
+                "--subject-a",
+                "sha256:ab12",
+                "--entry-b",
+                "new",
+                "--subject-b",
+                "sha256:cd34",
+                "--match",
+                "exact",
+                "--entry-account",
+                "shop",
+            ]
+        )
+    assert error.value.code == 2
+    assert "unrecognized arguments: --entry-account" in capsys.readouterr().err

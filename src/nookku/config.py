@@ -152,6 +152,8 @@ class Config:
     # The runner of a simulated user: claude-code or a declared command (SPEC.md section 7.10,
     # "Simulated user").
     persona_runner: str | list[str] = "claude-code"
+    # Variable names passed to the entry in untrusted gate mode (SPEC.md section 6.1).
+    entry_env: list[str] = field(default_factory=list)
 
     @classmethod
     def load(cls, root: Path) -> Config:
@@ -214,6 +216,12 @@ def _check_types(data: dict[str, Any]) -> None:
     entry = data.get("entry", [])
     if not (isinstance(entry, list) and all(isinstance(a, str) for a in entry)):
         raise ConfigError(f"{FILE}: 'entry' must be a list of strings")
+    entry_env = data.get("entry_env", [])
+    if not (
+        isinstance(entry_env, list)
+        and all(isinstance(name, str) and ENV_NAME.fullmatch(name) for name in entry_env)
+    ):
+        raise ConfigError(f"{FILE}: 'entry_env' must be a list of variable names")
     models = data.get("models", [])
     if not (isinstance(models, list) and all(m in HARNESSES for m in models)):
         raise ConfigError(f"{FILE}: 'models' must be a list of {', '.join(HARNESSES)}")

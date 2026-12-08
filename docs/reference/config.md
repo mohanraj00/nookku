@@ -31,6 +31,9 @@ If the file does not exist, each command has its own result ([SPEC.md section 7.
 
 ### Test keys
 
+`entry_env` is a list of variable names, for example `["SHOP_REGION"]`. In an untrusted gate run, Nookku copies these variables to the entry. A name that is not set causes a refusal before any test. The bridge also gives the entry its test and proxy variables. The normal mode ignores `entry_env`. See [the gate command](commands/gate.md#untrusted-entry-mode).
+
+
 These keys configure a test ([SPEC.md section 7.1](../../SPEC.md#71-configuration)).
 
 | Key | Type | Default | Meaning |

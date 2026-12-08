@@ -12,8 +12,10 @@ reads both forms.
 from __future__ import annotations
 
 import base64
+import contextlib
 import gzip
 import json
+import socket
 import struct
 import threading
 import time
@@ -394,6 +396,26 @@ class Receiver(ThreadingHTTPServer):
         self.record = record
         self.lock = threading.Lock()
         self.last = time.time()
+        self.requests: set[socket.socket] = set()
+
+    def get_request(self) -> tuple[socket.socket, tuple[str, int]]:
+        request, address = super().get_request()
+        with self.lock:
+            self.requests.add(request)
+        return request, address
+
+    def close_request(self, request: socket.socket | tuple[bytes, socket.socket]) -> None:
+        if isinstance(request, socket.socket):
+            with self.lock:
+                self.requests.discard(request)
+        super().close_request(request)
+
+    def cut_requests(self) -> None:
+        """After shutdown, close the connections that a failed entry stop left open."""
+        with self.lock:
+            for request in self.requests:
+                with contextlib.suppress(OSError):
+                    request.shutdown(socket.SHUT_RDWR)
 
     def server_bind(self) -> None:
         stdio.bind(self)

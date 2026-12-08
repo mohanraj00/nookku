@@ -11,6 +11,12 @@ import contextlib
 import os
 import stat
 from pathlib import Path
+from typing import Any
+
+GATE_FILE = "gate.json"
+INPUTS = "inputs"
+# The proof copies use numbers from 1 (SPEC.md section 7.15).
+PROOFS = "proofs"
 
 _DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _NEW = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
@@ -64,3 +70,44 @@ def replace(path: Path, data: bytes) -> None:
         os.replace(temp, path.name, src_dir_fd=folder, dst_dir_fd=folder)
     finally:
         os.close(folder)
+
+
+def restore(
+    folder: Path,
+    data: bytes,
+    held: dict[str, dict[str, bytes]],
+    names: list[str],
+    proofs: dict[int, bytes],
+) -> None:
+    """Write the gate file, each snapshot and each proof copy again from the bytes that the
+    gate read, so that the seal covers only those bytes. A tested entry can put a symlink in
+    the folder, so each write is relative to the open folder and follows no symlink."""
+    fd = open_folder(folder)
+    try:
+        remove(fd, GATE_FILE)
+        write_new(fd, GATE_FILE, data)
+        remove(fd, INPUTS)
+        if names:
+            os.mkdir(INPUTS, dir_fd=fd)
+            _restore_tree(fd, INPUTS, {n: held.get(n, {}) for n in names})
+        remove(fd, PROOFS)
+        if proofs:
+            os.mkdir(PROOFS, dir_fd=fd)
+            _restore_tree(fd, PROOFS, {str(n): body for n, body in proofs.items()})
+    finally:
+        os.close(fd)
+
+
+def _restore_tree(fd: int, name: str, files: dict[str, Any]) -> None:
+    """Write the files of a new folder in the open folder. A value is the bytes of a file, or
+    the files of a new folder."""
+    sub = open_folder(name, fd)
+    try:
+        for child, body in files.items():
+            if isinstance(body, dict):
+                os.mkdir(child, dir_fd=sub)
+                _restore_tree(sub, child, body)
+            else:
+                write_new(sub, child, body)
+    finally:
+        os.close(sub)

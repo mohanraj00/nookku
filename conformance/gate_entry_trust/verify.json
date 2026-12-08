@@ -1,0 +1,12 @@
+[
+  {"name": "old_pass", "mode": false, "limits": {}, "stored": "old", "checks": [], "exit": [0, 2]},
+  {"name": "old_fail", "mode": false, "limits": {}, "stored": "old", "checks": [], "exit": [1, 2]},
+  {"name": "closed_list", "mode": true, "limits": {"agent_error": 0, "repeated_reply": 0, "citation_missing": 0, "citation_out_of_scope": 0, "answer_key_mismatch": 0, "answer_key_missing": 0, "replay_changed": 0, "replay_miss": 0}, "stored": "same", "checks": [], "exit": [0, 0]},
+  {"name": "entry_limits", "mode": true, "limits": {"citation_not_read": 0}, "stored": "same", "checks": ["citation_not_read"], "exit": [2, 2]},
+  {"name": "trace_point_error", "mode": true, "limits": {"trace_points_unread": 0}, "stored": "same", "checks": ["trace_points_unread"], "exit": [2, 2]},
+  {"name": "missing_list", "mode": true, "limits": {"agent_error": 0}, "stored": "missing_list", "checks": [], "exit": [2, 2]},
+  {"name": "false_empty_list", "mode": true, "limits": {"citation_not_read": 0}, "stored": "empty_list", "checks": ["citation_not_read"], "exit": [2, 2]},
+  {"name": "missing_mode", "mode": true, "limits": {}, "stored": "missing_mode", "checks": [], "exit": [2, 2]},
+  {"name": "trusted_manifest", "mode": true, "limits": {}, "stored": "trusted_manifest", "checks": [], "exit": [1, 1]},
+  {"name": "no_stop_proof", "mode": true, "limits": {}, "stored": "no_stop", "checks": [], "exit": [1, 1]}
+]
