@@ -4,7 +4,7 @@ Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/pr
 
 ## 1.2.0
 
-Released 2026-12-08.
+Released 2026-12-09.
 
 This release keeps the contracts of 1.1.0: `verdict.json` version 1, the gate result version 1, the gate file version 1, the finding record format 1.0, and the read of each older row version. No record changes its row version, so the spec version stays 1.0. The release adds the untrusted entry mode of a gate run on Linux with its guide, the check of a reply that is not a JSON object, the stop of the children of the entry, and the Koodam v0.7.3 seam tests. A user of 1.1.0 needs a step only in the cases of [upgrade.md](docs/how-to/upgrade.md#120). [compatibility.md](docs/reference/compatibility.md#the-formats-of-120) gives the formats of 1.2.0.
 
