@@ -47,7 +47,7 @@ Reason: before each test, the gate asks `crontab` and `atq` if the account has a
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin nookku-entry
 ```
 
-- Use `--system`. On the 2 hosted runners, a normal `useradd` also gives the account a range of subordinate IDs in `/etc/subuid` and `/etc/subgid`. With such a range, the account can possibly run a process under another ID, and the stop check does not find that process. Thus the gate refuses an account with a range.
+- Use `--system`. On `ubuntu-24.04` and `ubuntu-latest`, a normal `useradd` also gave the account a range of subordinate IDs in `/etc/subuid` and `/etc/subgid` (the job `entry-account`: [log 1](https://github.com/mohanraj00/nookku/actions/runs/48153189700/job/147785611658), [log 2](https://github.com/mohanraj00/nookku/actions/runs/48153189700/job/147785612049)). With such a range, the account can possibly run a process under another ID, and the stop check does not find that process. Thus the gate refuses an account with a range.
 - Use a new account, not an old one. The next step stops only new cron and `at` jobs. A job that existed before can still run. The gate does not see it, because `crontab` and `atq` do not list the jobs of a denied account.
 - Give the account no more rights: no group such as `docker`, and no sudo rule of its own. The gate refuses an account that can use `sudo` or write the Docker socket.
 
@@ -80,7 +80,7 @@ sudo install -m 0440 -o root -g root "$rule" /etc/sudoers.d/nookku-entry
 ```
 
 - The first line lets the gate account run `/usr/bin/python3` as the entry account, with no password. The gate starts the entry, the checks and the stop with this one command. The rule gives no root access.
-- The second line is only for the sudo of sudo.ws, for example on `ubuntu-24.04`. The gate asks sudo for the rights of the entry account. Without the line, this sudo asks for a password first, so the gate cannot read the rights, and it refuses. The line lets the entry account list its own rules. It gives the account no other right. sudo-rs 0.2.13, on `ubuntu-latest`, does not need the line.
+- The second line is only for the sudo of sudo.ws, for example on `ubuntu-24.04`. The gate asks sudo for the rights of the entry account. Without the line, this sudo asks for a password first, so the gate cannot read the rights, and it refuses. The line lets the entry account list its own rules. It gives the account no other right. sudo-rs does not need the line. The job `entry-account` ([ci.yml](../../.github/workflows/ci.yml)) adds it only for the sudo of sudo.ws. On `ubuntu-latest`, the job had sudo-rs 0.2.13 and no such line, and the tests of the mode passed ([log](https://github.com/mohanraj00/nookku/actions/runs/48153189700/job/147785612049)).
 - `visudo -cf` checks the file before the install. A sudoers file with an error can block `sudo`.
 
 ### 5. Check ptrace_scope
