@@ -1505,6 +1505,15 @@ Both forms also exit with 2 if an `entry_supplied` list is missing, invalid or d
 
 **Read a result with no Nookku.** `result.json` is plain JSON. A reader takes `verdict` and `subject`, and compares `subject` with the digest that it expects, because the subject is only what the caller gave. Only the verdict `pass` is a pass: a reader stops for `fail` and for `inconclusive`. A compare of the SHA-256 of `result.json` with the copy of the seal shows that `result.json` did not change. It does not check the test folders: only `nookku gate verify` does. [docs/how-to/gate-a-release.md](docs/how-to/gate-a-release.md) gives the commands.
 
+**The trust claim of each mode.** A result with no `entry_trust` has only the claim of the default mode.
+
+| Mode | What a `pass` claims | What it does not claim |
+|---|---|---|
+| Default | The sealed records of the declared tests meet the checks of the gate file. A change after the seal makes `nookku gate verify` fail, if the process that made the change cannot write the copy of the seal. | That the tested code did not change a record, a later test or the gate folder before the seal. |
+| Untrusted entry (`--entry-account`) | The claim of the default mode, and also: the entry did not write the tap records, the proxy records, the gate folder or the copies of the seals, before or after the seal. It did not write the checkout or the inputs of a later test. The bridge proved the stop of each process of the entry before it copied the files and sealed the test. | That the data from the entry is true ("Evidence of an untrusted entry"). That each call of the entry is in a record: a call around the proxies is not. That the gate file, the scripts and the app spec are the correct ones. |
+
+The claim of the untrusted mode depends on the accounts of the operating system. It does not include a process of the gate account or of root, for example tested code that another step runs with the gate account. It does not include a fault of the kernel or of sudo. An entry can block a run, and then the verdict is not `pass`. [docs/how-to/gate-untrusted-code.md](docs/how-to/gate-untrusted-code.md) gives the setup and the limits.
+
 **Known limit of the default mode: the gate trusts the tested code.** The run pins the argv of each entry, the policy, the spec and the config files of `.nookku/`. It does not pin the bytes of the program that an entry starts, or of its imports. A tested entry runs with the permissions of the account. Thus an earlier test of a gate run can change the code of a later test, and the later test can then pass. The deny of the relay does not stop the tested entry. Run a gate only on code that you trust, for example in a new CI checkout of the subject, and put the digest of that code in `--subject`.
 
 **The relay.** A gate run runs scripted tests, so the relay denies a model command that runs `nookku gate`, with each policy (section 5, "Drive commands"). `nookku gate verify` passes, because it only reads. The relay also denies a model write to `gates/` (section 5).

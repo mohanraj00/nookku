@@ -53,6 +53,23 @@ jobs:
       # A docs-only PR skips the test job. These tests check the links and the numbers of the docs.
       - name: The docs tests
         run: uv run pytest tests/test_docs.py
+      # One exact version. The SHA-256 value is from the checksums file of the actionlint release.
+      - name: Check the workflow examples of the docs
+        env:
+          ACTIONLINT_VERSION: 1.7.7
+          ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+        run: |
+          mkdir "$RUNNER_TEMP/actionlint"
+          curl --fail --silent --show-error --location --proto '=https' --output "$RUNNER_TEMP/actionlint/actionlint.tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint/actionlint.tgz" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/actionlint/actionlint.tgz" --directory "$RUNNER_TEMP/actionlint" actionlint
+          for page in gate-a-ci-job gate-untrusted-code; do
+            # Each page has one yaml block, and it is a complete workflow.
+            sed -n '/^```yaml$/,/^```$/p' "docs/how-to/$page.md" | sed '/^```/d' > "$RUNNER_TEMP/actionlint/$page.yml"
+            test -s "$RUNNER_TEMP/actionlint/$page.yml"
+            "$RUNNER_TEMP/actionlint/actionlint" "$RUNNER_TEMP/actionlint/$page.yml"
+          done
   # A project job that runs only for a change that is not docs-only.
   test:
     needs: changes
@@ -295,9 +312,28 @@ jobs:
         run: |
           sudo --version | head -n 1
           .venv/bin/python -m pytest -v -rsP tests/test_runner_account.py tests/test_runner_account_linux.py tests/test_gate_untrusted_linux.py
+  # The commands of docs/how-to/gate-untrusted-code.md, on a new host. The script makes its own account.
+  untrusted-guide:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-latest has sudo-rs. ubuntu-24.04 has the sudo of sudo.ws.
+        os: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: bash scripts/guide_untrusted.sh
   # The required check. Add each project job to needs. A skipped job passes. A failed or cancelled job fails.
   ci-ok:
-    needs: [changes, lint, test, claude-code-plugin, kind-testkey, dashboard, entry-account, release-samples, release-tests]
+    needs: [changes, lint, test, claude-code-plugin, kind-testkey, dashboard, entry-account, untrusted-guide, release-samples, release-tests]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
