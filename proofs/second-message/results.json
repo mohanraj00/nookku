@@ -1,7 +1,7 @@
 {
- "date": "2026-12-03",
+ "date": "2026-12-08",
  "versions": {
-  "nookku": "1.1.0",
+  "nookku": "1.2.0",
   "python": "3.13.12",
   "os": "Darwin"
  },
@@ -39,22 +39,22 @@
   "tap": [
    {
     "started": 0.0,
-    "ts": 0.512
+    "ts": 0.496
    },
    {
-    "started": 0.498,
-    "ts": 0.512
+    "started": 0.486,
+    "ts": 0.496
    },
    {
-    "started": 0.513,
-    "ts": 0.513
+    "started": 0.497,
+    "ts": 0.497
    }
   ],
   "second_messages": [
    {
     "turn": 2,
     "during": 1,
-    "after": 0.498,
+    "after": 0.486,
     "reply_first": false,
     "calls_cut": 1
    }
@@ -115,15 +115,15 @@
   "tap": [
    {
     "started": 0.0,
-    "ts": 1.506
-   },
-   {
-    "started": 1.508,
-    "ts": 1.508
-   },
-   {
-    "started": 1.51,
     "ts": 1.51
+   },
+   {
+    "started": 1.514,
+    "ts": 1.514
+   },
+   {
+    "started": 1.515,
+    "ts": 1.516
    }
   ],
   "second_messages": null,

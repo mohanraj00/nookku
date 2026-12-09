@@ -1,7 +1,7 @@
 {
-  "date": "2026-12-03",
+  "date": "2026-12-08",
   "versions": {
-    "nookku": "1.1.0",
+    "nookku": "1.2.0",
     "claude_code": "2.1.319 (Claude Code)",
     "codex": "codex-cli 0.169.0"
   },

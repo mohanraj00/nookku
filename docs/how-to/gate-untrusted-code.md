@@ -1,6 +1,6 @@
 # Gate code that you do not trust
 
-Release: nookku 1.1.0. Not in a release yet: the option `--entry-account` comes in the next release.
+Release: nookku 1.2.0. New in 1.2.0: the option `--entry-account`.
 
 By default, a [gate run](gate-a-release.md) trusts the tested code. The [entry](../reference/glossary.md#entry) runs with the account of the gate, so it can change a record before the [seal](../reference/glossary.md#seal). This page shows the untrusted entry mode: on Linux, the gate runs the entry as a second account that cannot write the records. [ADR 0003](../contributing/adr/0003-untrusted-gate-mode.md) gives the reasons for this design.
 

@@ -1,6 +1,6 @@
 # Gate a rollout on a gate result
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 A rollout controller moves traffic to a new version of an app only if a check passes. A [gate run](gate-a-release.md) gives this check: one sealed result with an aggregate verdict and the subject digest of the version. This page names the files and the fields that a controller reads. [The gate result contract](../reference/gate-result.md) is the reference: it gives version 1 of the result, the exit codes and the rule for a change. [SPEC.md section 7.15](../../SPEC.md#715-gate-run) has the rules of a gate run.
 

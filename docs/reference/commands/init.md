@@ -1,6 +1,6 @@
 # `nookku init`
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0. New in 1.2.0: the flag `--entry-env`.
 
 ```text
 nookku init HARNESS [--root PATH] [--entry COMMAND] [--models LIST] [options]

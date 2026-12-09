@@ -1,6 +1,6 @@
 # `nookku hook`
 
-Release: nookku 1.1.0.
+Release: nookku 1.2.0.
 
 The hook command that `init` writes into the hook file. It reads one hook event as JSON on stdin and writes the answer on stdout ([SPEC.md section 5](../../../SPEC.md#5-relays)).
 
