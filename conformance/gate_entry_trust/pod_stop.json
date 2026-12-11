@@ -1,0 +1,527 @@
+{
+ "about": "The stop proof of the pod runner (SPEC.md section 7.15, The pod runner). With no change, the 3 values prove the stop of the entry pod of a toy shop test.",
+ "created": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d0",
+   "namespace": "toy-shop-entries",
+   "uid": "5b0e2f0c-6d1a-4a57-9c3e-2f8a1d4b7e10",
+   "labels": {"app.kubernetes.io/component": "entry"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "initContainers": [
+    {"name": "project", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+   ],
+   "containers": [
+    {"name": "entry", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+   ]
+  },
+  "status": {"phase": "Pending"}
+ },
+ "container_id": "containerd://3c1e9a7b5d2f4e6a8c0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c",
+ "read": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d0",
+   "namespace": "toy-shop-entries",
+   "uid": "5b0e2f0c-6d1a-4a57-9c3e-2f8a1d4b7e10",
+   "labels": {"app.kubernetes.io/component": "entry"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "nodeName": "kind-worker",
+   "initContainers": [
+    {"name": "project", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+   ],
+   "containers": [
+    {"name": "entry", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+   ]
+  },
+  "status": {
+   "phase": "Failed",
+   "initContainerStatuses": [
+    {
+     "name": "project",
+     "restartCount": 0,
+     "ready": true,
+     "containerID": "containerd://a7d3f1b9c5e2084b6d1f3a5c7e9b0d2f4a6c8e1b3d5f7a9c0e2b4d6f8a1c3e5b",
+     "imageID": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "state": {
+      "terminated": {
+       "exitCode": 0,
+       "reason": "Completed",
+       "startedAt": "2026-12-11T10:15:00Z",
+       "finishedAt": "2026-12-11T10:15:01Z",
+       "containerID": "containerd://a7d3f1b9c5e2084b6d1f3a5c7e9b0d2f4a6c8e1b3d5f7a9c0e2b4d6f8a1c3e5b"
+      }
+     }
+    }
+   ],
+   "containerStatuses": [
+    {
+     "name": "entry",
+     "restartCount": 0,
+     "ready": false,
+     "started": false,
+     "containerID": "containerd://3c1e9a7b5d2f4e6a8c0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c",
+     "imageID": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "lastState": {},
+     "state": {
+      "terminated": {
+       "exitCode": 3,
+       "reason": "Error",
+       "startedAt": "2026-12-11T10:15:02Z",
+       "finishedAt": "2026-12-11T10:15:40Z",
+       "containerID": "containerd://3c1e9a7b5d2f4e6a8c0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "cases": [
+  {
+   "name": "proven",
+   "about": "No change. Each rule passes.",
+   "changes": [],
+   "expect": null
+  },
+  {
+   "name": "false_keys_are_absent_keys",
+   "about": "The namespace keys are false and null, and the ephemeral lists are empty and null. The stop is proven.",
+   "changes": [
+    {"in": "read", "path": ["spec", "shareProcessNamespace"], "value": false},
+    {"in": "read", "path": ["spec", "hostPID"], "value": false},
+    {"in": "read", "path": ["spec", "hostIPC"], "value": null},
+    {"in": "read", "path": ["spec", "hostNetwork"], "value": false},
+    {"in": "read", "path": ["spec", "ephemeralContainers"], "value": []},
+    {"in": "read", "path": ["status", "ephemeralContainerStatuses"], "value": null}
+   ],
+   "expect": null
+  },
+  {
+   "name": "created_not_a_pod",
+   "about": "Rule 1. The create answer is a Status object.",
+   "changes": [
+    {"in": "created", "path": [], "value": {"apiVersion": "v1", "kind": "Status", "status": "Failure", "reason": "Forbidden", "code": 403}}
+   ],
+   "expect": "the create answer is not a pod object"
+  },
+  {
+   "name": "read_not_a_pod",
+   "about": "Rule 2. The read answer is a Status object, as for an answer that is not 200.",
+   "changes": [
+    {"in": "read", "path": [], "value": {"apiVersion": "v1", "kind": "Status", "status": "Failure", "reason": "NotFound", "code": 404}}
+   ],
+   "expect": "the read answer is not a pod object"
+  },
+  {
+   "name": "read_is_null",
+   "about": "Rule 2. No read answer.",
+   "changes": [
+    {"in": "read", "path": [], "value": null}
+   ],
+   "expect": "the read answer is not a pod object"
+  },
+  {
+   "name": "read_is_a_list",
+   "about": "Rule 2. The read answer is a JSON list.",
+   "changes": [
+    {"in": "read", "path": [], "value": []}
+   ],
+   "expect": "the read answer is not a pod object"
+  },
+  {
+   "name": "other_uid",
+   "about": "Rule 3. A new pod has the name of the created pod, with another UID.",
+   "changes": [
+    {"in": "read", "path": ["metadata", "uid"], "value": "0d9c8b7a-1f2e-4d3c-8b5a-6e7f8091a2b3"}
+   ],
+   "expect": "the pod does not have the UID, the name and the namespace of the create answer"
+  },
+  {
+   "name": "other_namespace",
+   "about": "Rule 3. The read pod is in another namespace.",
+   "changes": [
+    {"in": "read", "path": ["metadata", "namespace"], "value": "default"}
+   ],
+   "expect": "the pod does not have the UID, the name and the namespace of the create answer"
+  },
+  {
+   "name": "other_name",
+   "about": "Rule 3. The read pod has another name.",
+   "changes": [
+    {"in": "read", "path": ["metadata", "name"], "value": "nookku-entry-00000000"}
+   ],
+   "expect": "the pod does not have the UID, the name and the namespace of the create answer"
+  },
+  {
+   "name": "no_uid",
+   "about": "Rule 3. The 2 pod objects have no UID, so the UID of the create answer is not a string.",
+   "changes": [
+    {"in": "created", "path": ["metadata", "uid"], "remove": true},
+    {"in": "read", "path": ["metadata", "uid"], "remove": true}
+   ],
+   "expect": "the pod does not have the UID, the name and the namespace of the create answer"
+  },
+  {
+   "name": "empty_uid",
+   "about": "Rule 3. The 2 pod objects have an empty UID.",
+   "changes": [
+    {"in": "created", "path": ["metadata", "uid"], "value": ""},
+    {"in": "read", "path": ["metadata", "uid"], "value": ""}
+   ],
+   "expect": "the pod does not have the UID, the name and the namespace of the create answer"
+  },
+  {
+   "name": "restart_policy_always",
+   "about": "Rule 4. The kubelet can start the container again.",
+   "changes": [
+    {"in": "read", "path": ["spec", "restartPolicy"], "value": "Always"}
+   ],
+   "expect": "the pod does not have the restart policy Never"
+  },
+  {
+   "name": "restart_policy_on_failure",
+   "about": "Rule 4. The exit code 3 is a failure, so the kubelet starts the container again.",
+   "changes": [
+    {"in": "read", "path": ["spec", "restartPolicy"], "value": "OnFailure"}
+   ],
+   "expect": "the pod does not have the restart policy Never"
+  },
+  {
+   "name": "no_restart_policy",
+   "about": "Rule 4. The spec has no restart policy.",
+   "changes": [
+    {"in": "read", "path": ["spec", "restartPolicy"], "remove": true}
+   ],
+   "expect": "the pod does not have the restart policy Never"
+  },
+  {
+   "name": "second_container",
+   "about": "Rule 5. The read pod has a second container, for example from an admission webhook.",
+   "changes": [
+    {"in": "read", "path": ["spec", "containers", 1], "value": {"name": "proxy", "image": "registry.example/proxy@sha256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e9f2b6c1d4e"}}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "other_container_name",
+   "about": "Rule 5. The container of the read pod does not have the name entry.",
+   "changes": [
+    {"in": "read", "path": ["spec", "containers", 0, "name"], "value": "shop"}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "other_init_container_name",
+   "about": "Rule 5. The init container of the read pod does not have the name of the create answer.",
+   "changes": [
+    {"in": "read", "path": ["spec", "initContainers", 0, "name"], "value": "setup"}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "second_init_container",
+   "about": "Rule 5. The read pod has a second init container.",
+   "changes": [
+    {"in": "read", "path": ["spec", "initContainers", 1], "value": {"name": "setup", "image": "registry.example/proxy@sha256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e9f2b6c1d4e"}}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "created_has_no_init_container",
+   "about": "Rule 5. The create answer has no init container.",
+   "changes": [
+    {"in": "created", "path": ["spec", "initContainers"], "remove": true}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "shared_process_namespace",
+   "about": "Rule 6. The containers of the pod share one PID namespace, so the end of process 1 of the entry container does not stop each process.",
+   "changes": [
+    {"in": "read", "path": ["spec", "shareProcessNamespace"], "value": true}
+   ],
+   "expect": "the pod shares a process namespace or a host namespace"
+  },
+  {
+   "name": "host_pid",
+   "about": "Rule 6. The pod uses the PID namespace of the node.",
+   "changes": [
+    {"in": "read", "path": ["spec", "hostPID"], "value": true}
+   ],
+   "expect": "the pod shares a process namespace or a host namespace"
+  },
+  {
+   "name": "host_ipc",
+   "about": "Rule 6. The pod uses the IPC namespace of the node.",
+   "changes": [
+    {"in": "read", "path": ["spec", "hostIPC"], "value": true}
+   ],
+   "expect": "the pod shares a process namespace or a host namespace"
+  },
+  {
+   "name": "host_network",
+   "about": "Rule 6. The pod uses the network namespace of the node.",
+   "changes": [
+    {"in": "read", "path": ["spec", "hostNetwork"], "value": true}
+   ],
+   "expect": "the pod shares a process namespace or a host namespace"
+  },
+  {
+   "name": "namespace_key_is_a_string",
+   "about": "Rule 6. A namespace key has a value that is not false.",
+   "changes": [
+    {"in": "read", "path": ["spec", "hostPID"], "value": "false"}
+   ],
+   "expect": "the pod shares a process namespace or a host namespace"
+  },
+  {
+   "name": "ephemeral_container_in_spec",
+   "about": "Rule 7. A person added an ephemeral container to the pod.",
+   "changes": [
+    {"in": "read", "path": ["spec", "ephemeralContainers"], "value": [{"name": "debugger", "image": "registry.example/tools@sha256:4d5e6f7a8b9c0d1e9f2b6c1d4e1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c"}]}
+   ],
+   "expect": "the pod has an ephemeral container"
+  },
+  {
+   "name": "ephemeral_container_in_status",
+   "about": "Rule 7. The status has an ephemeral container.",
+   "changes": [
+    {"in": "read", "path": ["status", "ephemeralContainerStatuses"], "value": [{"name": "debugger", "restartCount": 0, "state": {"running": {"startedAt": "2026-12-11T10:15:20Z"}}}]}
+   ],
+   "expect": "the pod has an ephemeral container"
+  },
+  {
+   "name": "no_container_status",
+   "about": "Rule 8. The status has no container.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses"], "value": []}
+   ],
+   "expect": "the pod status does not have 1 container with the name entry"
+  },
+  {
+   "name": "no_status",
+   "about": "Rule 8. The read pod has no status.",
+   "changes": [
+    {"in": "read", "path": ["status"], "remove": true}
+   ],
+   "expect": "the pod status does not have 1 container with the name entry"
+  },
+  {
+   "name": "second_container_status",
+   "about": "Rule 8. The status has 2 containers.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 1], "value": {"name": "proxy", "restartCount": 0, "state": {"running": {"startedAt": "2026-12-11T10:15:02Z"}}}}
+   ],
+   "expect": "the pod status does not have 1 container with the name entry"
+  },
+  {
+   "name": "other_status_name",
+   "about": "Rule 8. The container of the status does not have the name entry.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "name"], "value": "shop"}
+   ],
+   "expect": "the pod status does not have 1 container with the name entry"
+  },
+  {
+   "name": "restart_count_1",
+   "about": "Rule 9. The container started again, so its record is the record of a later container.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "restartCount"], "value": 1}
+   ],
+   "expect": "the entry container has a restart count that is not 0"
+  },
+  {
+   "name": "restart_count_is_a_string",
+   "about": "Rule 9. The restart count is not an integer.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "restartCount"], "value": "0"}
+   ],
+   "expect": "the entry container has a restart count that is not 0"
+  },
+  {
+   "name": "restart_count_is_false",
+   "about": "Rule 9. The restart count is a boolean.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "restartCount"], "value": false}
+   ],
+   "expect": "the entry container has a restart count that is not 0"
+  },
+  {
+   "name": "other_container_id",
+   "about": "Rule 10. The record is the record of another container than the one that the bridge saw.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "containerID"], "value": "containerd://f0e1d2c3b4a5968778695a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"}
+   ],
+   "expect": "the entry container does not have the container ID that the bridge saw"
+  },
+  {
+   "name": "no_seen_container_id",
+   "about": "Rule 10. The bridge saw no container ID while the container ran.",
+   "changes": [
+    {"in": "container_id", "path": [], "value": null}
+   ],
+   "expect": "the entry container does not have the container ID that the bridge saw"
+  },
+  {
+   "name": "empty_container_id",
+   "about": "Rule 10. The seen container ID and the container ID of the status are empty strings.",
+   "changes": [
+    {"in": "container_id", "path": [], "value": ""},
+    {"in": "read", "path": ["status", "containerStatuses", 0, "containerID"], "value": ""}
+   ],
+   "expect": "the entry container does not have the container ID that the bridge saw"
+  },
+  {
+   "name": "running",
+   "about": "Rule 11. The container runs.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state"], "value": {"running": {"startedAt": "2026-12-11T10:15:02Z"}}}
+   ],
+   "expect": "the entry container is not terminated with a start time and an end time"
+  },
+  {
+   "name": "waiting",
+   "about": "Rule 11. The container waits.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state"], "value": {"waiting": {"reason": "CrashLoopBackOff"}}}
+   ],
+   "expect": "the entry container is not terminated with a start time and an end time"
+  },
+  {
+   "name": "terminated_and_running",
+   "about": "Rule 11. The state has a second key.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "running"], "value": {"startedAt": "2026-12-11T10:15:41Z"}}
+   ],
+   "expect": "the entry container is not terminated with a start time and an end time"
+  },
+  {
+   "name": "no_start_time",
+   "about": "Rule 11. The record has no start time.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "startedAt"], "remove": true}
+   ],
+   "expect": "the entry container is not terminated with a start time and an end time"
+  },
+  {
+   "name": "null_end_time",
+   "about": "Rule 11. The end time is null.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "finishedAt"], "value": null}
+   ],
+   "expect": "the entry container is not terminated with a start time and an end time"
+  },
+  {
+   "name": "exit_255_error",
+   "about": "Rule 12. The record after a SIGKILL of the containerd shim: the reason Error and the exit code 255. A process of the container can still exist.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 255}
+   ],
+   "expect": "the entry container did not end with the reason Error and the exit code 3"
+  },
+  {
+   "name": "container_status_unknown",
+   "about": "Rule 12. The kubelet did not find the container: the reason ContainerStatusUnknown and the exit code 137.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "reason"], "value": "ContainerStatusUnknown"},
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 137}
+   ],
+   "expect": "the entry container did not end with the reason Error and the exit code 3"
+  },
+  {
+   "name": "exit_3_status_unknown",
+   "about": "Rule 12. The exit code 3 with another reason.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "reason"], "value": "ContainerStatusUnknown"}
+   ],
+   "expect": "the entry container did not end with the reason Error and the exit code 3"
+  },
+  {
+   "name": "oom_killed",
+   "about": "Rule 12. The kernel stopped a process of the container for its memory limit.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "reason"], "value": "OOMKilled"},
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 137}
+   ],
+   "expect": "the entry container did not end with the reason Error and the exit code 3"
+  },
+  {
+   "name": "completed",
+   "about": "Rule 12. Process 1 ended with the exit code 0.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "reason"], "value": "Completed"},
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 0}
+   ],
+   "expect": "the entry container did not end with the reason Error and the exit code 3"
+  },
+  {
+   "name": "exit_code_is_a_string",
+   "about": "Rule 12. The exit code is not an integer.",
+   "changes": [
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": "3"}
+   ],
+   "expect": "the entry container did not end with the reason Error and the exit code 3"
+  },
+  {
+   "name": "init_exit_1",
+   "about": "Rule 13. The init container failed.",
+   "changes": [
+    {"in": "read", "path": ["status", "initContainerStatuses", 0, "state", "terminated", "exitCode"], "value": 1}
+   ],
+   "expect": "the init container did not end with the exit code 0"
+  },
+  {
+   "name": "init_running",
+   "about": "Rule 13. The init container runs.",
+   "changes": [
+    {"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"running": {"startedAt": "2026-12-11T10:15:00Z"}}}
+   ],
+   "expect": "the init container did not end with the exit code 0"
+  },
+  {
+   "name": "no_init_status",
+   "about": "Rule 13. The status has no init container.",
+   "changes": [
+    {"in": "read", "path": ["status", "initContainerStatuses"], "remove": true}
+   ],
+   "expect": "the init container did not end with the exit code 0"
+  },
+  {
+   "name": "init_restart_count_1",
+   "about": "Rule 13. The init container started again.",
+   "changes": [
+    {"in": "read", "path": ["status", "initContainerStatuses", 0, "restartCount"], "value": 1}
+   ],
+   "expect": "the init container did not end with the exit code 0"
+  },
+  {
+   "name": "other_init_status_name",
+   "about": "Rule 13. The init container of the status does not have the name of the create answer.",
+   "changes": [
+    {"in": "read", "path": ["status", "initContainerStatuses", 0, "name"], "value": "setup"}
+   ],
+   "expect": "the init container did not end with the exit code 0"
+  },
+  {
+   "name": "first_failed_rule_gives_the_reason",
+   "about": "Rules 4 and 12 fail. The reason is the reason of rule 4.",
+   "changes": [
+    {"in": "read", "path": ["spec", "restartPolicy"], "value": "Always"},
+    {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 255}
+   ],
+   "expect": "the pod does not have the restart policy Never"
+  }
+ ]
+}
