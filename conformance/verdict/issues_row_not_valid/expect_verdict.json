@@ -56,6 +56,12 @@
    "verdict": "pass"
   },
   {
+   "check": "retrieval_miss",
+   "count": 0,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "tool_error",
    "count": 0,
    "most": null,
