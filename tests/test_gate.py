@@ -1468,6 +1468,14 @@ ENTRY_TRUST_CASES = json.loads(
     (ROOT / "conformance" / "gate_entry_trust" / "verify.json").read_text()
 )
 ACCOUNT_MODE = {"mode": "untrusted", "runner": "account"}
+# The entry pod of a test of the pod runner (SPEC.md section 7.15, "The pod runner").
+POD_RECORD = {
+    "uid": "5b0e2f0c-6d1a-4a57-9c3e-2f8a1d4b7e10",
+    "image": "registry.example/toy-shop@sha256:" + "9f" * 32,
+    "container_id": "containerd://" + "3c" * 32,
+}
+# The values of `stored` that make the check entry_trust of test 1 fail.
+BAD_MANIFESTS = ("trusted_manifest", "no_stop", "no_pod_record", "empty_container_id")
 
 
 @pytest.mark.parametrize("case", ENTRY_TRUST_CASES, ids=[c["name"] for c in ENTRY_TRUST_CASES])
@@ -1479,9 +1487,11 @@ def test_entry_trust_conformance(
     top = json.loads(data)
     expect = json.loads((source / "expect_result.json").read_bytes())
     stored = case["stored"]
+    runner = case.get("runner", "account")
+    mode = {"mode": "untrusted", "runner": runner}
     if case["mode"]:
-        ledger["entry_trust"] = ACCOUNT_MODE
-        expect["entry_trust"] = ACCOUNT_MODE
+        ledger["entry_trust"] = mode
+        expect["entry_trust"] = mode
         if case["limits"]:
             top["tests"][0]["limits"] = case["limits"]
         for n, (row, test) in enumerate(zip(ledger["tests"], expect["tests"], strict=True)):
@@ -1489,11 +1499,16 @@ def test_entry_trust_conformance(
             row["verdict_limits"] = []
             manifest_file = path / "manifest.json"
             manifest = json.loads(manifest_file.read_bytes())
-            bad = n == 0 and stored in ("trusted_manifest", "no_stop")
+            own = case.get("manifest_runner", runner) if n == 0 else runner
+            bad = n == 0 and (stored in BAD_MANIFESTS or own != runner)
             if n or stored != "trusted_manifest":
-                manifest["entry_trust"] = ACCOUNT_MODE
-                manifest["entry_stopped"] = not bad
+                manifest["entry_trust"] = {"mode": "untrusted", "runner": own}
+                manifest["entry_stopped"] = not (n == 0 and stored == "no_stop")
                 manifest["entry_supplied"] = []
+                if own == "pod" and not (n == 0 and stored == "no_pod_record"):
+                    manifest["entry_pod"] = dict(POD_RECORD)
+                    if n == 0 and stored == "empty_container_id":
+                        manifest["entry_pod"]["container_id"] = ""
             manifest_file.write_text(json.dumps(manifest))
             if n == 0 and case["limits"]:
                 findings = path / "findings.json"
@@ -1532,6 +1547,9 @@ def test_entry_trust_conformance(
         first["entry_supplied"] = ""
     if stored == "empty_list":
         first["entry_supplied"] = []
+    if stored == "other_runner":
+        other = "account" if runner == "pod" else "pod"
+        expect["entry_trust"] = {"mode": "untrusted", "runner": other}
     folder = tmp_path / ".nookku/gates/gate-case"
     for name, files in inputs.items():
         path = folder / "inputs" / name
@@ -1601,7 +1619,7 @@ def test_entry_trust_conformance(
             "release-case", json.dumps(release).encode(), [folder.name], {folder.name: facts}
         )
         if facts["result"] is not None:
-            assert recorded["gates"][0]["entry_trust"] == ACCOUNT_MODE
+            assert recorded["gates"][0]["entry_trust"] == mode
         else:
             assert recorded["refused"][0]["reason"] == "not_verified"
 

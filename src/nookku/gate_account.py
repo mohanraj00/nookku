@@ -31,7 +31,7 @@ def check_recorded_stdio(tests_dir: Path, tests: list[dict[str, Any]]) -> None:
             continue
         old = tests_dir / want["base"]
         try:
-            if not gate_trust.proven(replay.held_manifest(old)):
+            if not gate_trust.proven(replay.held_manifest(old), gate_trust.ACCOUNT):
                 continue
             servers = replay.held_egress(old)["answer"]["mcp_servers"]
         except replay.ReplayError:
