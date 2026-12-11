@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock",
+   "script": "scripts/stock.jsonl",
+   "limits": {
+    "answer_key_mismatch": 0,
+    "answer_key_missing": 0
+   },
+   "answers": {
+    "file": "keys/stock.json",
+    "field": "count",
+    "match": "number",
+    "tolerance": "0.5"
+   }
+  },
+  {
+   "name": "faq",
+   "script": "scripts/faq.jsonl",
+   "limits": {
+    "answer_key_mismatch": 0,
+    "answer_key_missing": 0
+   }
+  }
+ ]
+}

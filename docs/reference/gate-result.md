@@ -158,6 +158,12 @@ These additions came in 1.2.0. Each one is a change of the first list, so `v` st
 | `entry_supplied` | An optional field of each object of `tests`, a sorted list of strings. | The names of the limited checks that trusted items alone do not show pass ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Evidence of an untrusted entry"). |
 | `entry_trust` | A new value of `check`, in the checks of a test. | The manifest of the test records the mode and a proven stop of the entry. |
 
+This addition is not in a release yet. It comes in the next release, and it is a change of the first list, so `v` stays 1:
+
+| Addition | Where | Meaning |
+|---|---|---|
+| `answers` | A new value of `check`, in `reasons` and in the checks of a test. | Only for a test with the key `answers` of the gate file. The test used the answer key that the run read before the first test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The answer key of a test", [#806](https://github.com/mohanraj00/nookku/issues/806)). |
+
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.
 
 These changes are breaking. They need a new major version of Nookku and a new value of `v`:

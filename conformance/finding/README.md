@@ -4,7 +4,9 @@ Each file is one case of the reader of a finding record (SPEC.md section 10). `r
 
 | Case | It shows |
 |---|---|
-| `valid_answer_key_mismatch` | A mismatch with the answer key that a person adjudicated as `agent_wrong`: the key gives 112, and the reply gives 120. |
+| `valid_answer_key_mismatch` | A mismatch with the answer key that a person adjudicated as `agent_wrong`: the key gives 112, and the reply gives 120. The record has the version `1.0`, so its `expected` has no `key_file`. |
+| `valid_key_file` | The same mismatch as a record of version `1.1`: its `expected` has `key_file`, the key file of the test. |
+| `key_file_not_a_string` | A record of version `1.1` with a `key_file` that is a number. The reader refuses it. |
 | `valid_issue_row` | An issue row of a person, with a turn. `expected` and `observed` are `null`. |
 | `valid_model_issue_row` | A model row with no turn. The author is `null`, and the author type is `model`. |
 | `valid_gate_record` | A record of a test of a gate run, with the gate id, the name of the test and the SHA-256 of `result.json`. |

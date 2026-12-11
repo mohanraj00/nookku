@@ -348,6 +348,7 @@ def start(
     egress: dict[str, Any] | None = None,
     persona_path: Path | None = None,
     play: Path | None = None,
+    answers: tuple[Path, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Start a test in a background bridge process. Return the contents of current.json.
 
@@ -362,8 +363,12 @@ def start(
     the test starts, and its bytes are copied into the test folder (SPEC.md section 7.10).
     With play, the test is a replay with the recorded backends: the HTTP proxies answer from the
     records of the base test folder `play`, which the start copies into the test folder.
+    With answers, the test is a gate test with its own answer key: the copy of the key file in
+    the gate folder and the manifest key `answer_key` (SPEC.md section 7.15).
     """
-    folder, pending = _prepare_start(root, entry_name, script_path, egress, persona_path, play)
+    folder, pending = _prepare_start(
+        root, entry_name, script_path, egress, persona_path, play, answers
+    )
     test = folder.name
     argv = child_argv("bridge", "--root", str(root), "--test", test)
     if tester_session:
@@ -409,9 +414,15 @@ def _prepare_start(
     egress: dict[str, Any] | None,
     persona_path: Path | None,
     play: Path | None,
+    answers: tuple[Path, dict[str, Any]] | None = None,
 ) -> tuple[Path, bool]:
     """Check the inputs and write the files that the bridge reads at start."""
     config = load_config(root, entry_name)
+    if answers is not None:
+        try:
+            answer_key.given(*answers)
+        except ValueError as e:
+            raise BridgeError(f"the answer key of the test: {e}") from None
     copy: tuple[str, bytes] | None = None
     if script_path is not None:
         try:
@@ -487,6 +498,8 @@ def _prepare_start(
     # The bridge puts the result in the manifest, and removes this file.
     _write_json(folder / GATE_FILE, gate)
     _write_json(folder / EGRESS_FILE, egress)
+    if answers is not None:
+        _write_json(folder / KEY_FILE, {"copy": str(answers[0].resolve()), "record": answers[1]})
     if copy is not None:
         (folder / copy[0]).write_bytes(copy[1])
     if play is not None:
@@ -741,6 +754,9 @@ def end(
 GATE_FILE = "codex-gate.json"
 # start writes the egress answer here, and the bridge moves it into the manifest.
 EGRESS_FILE = "egress-answer.json"
+# start writes the answer key of a gate test with its own key here: the path of the copy in the
+# gate folder and the manifest key. The bridge reads the copy, and removes this file.
+KEY_FILE = "answer-key-start.json"
 
 
 def _start_gate(folder: Path) -> dict[str, Any] | None:
@@ -752,6 +768,27 @@ def _start_gate(folder: Path) -> dict[str, Any] | None:
         return None
     path.unlink(missing_ok=True)
     return gate
+
+
+def _start_key(folder: Path) -> tuple[dict[str, Any], bytes] | None:
+    """The answer key of a gate test with its own key: the manifest key and the bytes of the
+    copy in the gate folder, or None if start gave no key (SPEC.md section 7.15). The bridge
+    checks the SHA-256 and the rules of the key file again. Raise BridgeError if a check fails,
+    so the test does not start."""
+    path = folder / KEY_FILE
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise BridgeError(f"the answer key of the test: cannot read {KEY_FILE}: {e}") from None
+    path.unlink(missing_ok=True)
+    try:
+        data = loads(text)
+        record = data["record"]
+        return record, answer_key.given(Path(data["copy"]), record)
+    except (ValueError, TypeError, KeyError) as e:
+        raise BridgeError(f"the answer key of the test: {e}") from None
 
 
 def _start_egress(folder: Path) -> dict[str, Any] | None:
@@ -1273,10 +1310,11 @@ def run_script(
     *,
     account: AccountRunner | None = None,
     entry_env: dict[str, str] | None = None,
+    answers: tuple[Path, dict[str, Any]] | None = None,
 ) -> tuple[bool, list[str], Path]:
     from nookku.bridge_script import run_script as run
 
-    return run(root, script_path, entry_name, egress, gate, play, account, entry_env)
+    return run(root, script_path, entry_name, egress, gate, play, account, entry_env, answers)
 
 
 def _send_pair(
