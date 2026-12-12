@@ -368,6 +368,10 @@ class Proof:
             c.k("wait", "-n", space, "--for=condition=Ready", f"pod/{name}", "--timeout=180s")
         logs = ("logs", "-n", STARTER, "deployment/nookku-pod-starter")
         wait("the pod starter", lambda: b"listening on" in c.k(*logs), 180)
+        # The Service can forward the first connection some time after this line of the log.
+        call = f"import socket; socket.create_connection(('{STARTER}.{STARTER}.svc', 8080), 5)"
+        up = ("exec", "-n", WORKSPACE, "workspace", "--", "python3", "-c", f"{call}; print('up')")
+        wait("the Service of the pod starter", lambda: b"up" in c.k(*up), 60)
         self.address["workspace"] = self._pod_ip("workspace", WORKSPACE)
         self.address["visitor"] = self._pod_ip("visitor", VISITOR)
         [pod] = c.get("pods", "-n", STARTER)["items"]
