@@ -1169,6 +1169,7 @@ def counts(**n: int) -> dict:
         "citation_missing",
         "answer_key_mismatch",
         "answer_key_missing",
+        "retrieval_miss",
         "tool_error",
         "command_failed",
         "span_error",
@@ -8875,6 +8876,368 @@ SECOND_MESSAGE_CASE = {
 }
 
 
+# The retrieval check (SPEC.md section 7.17, "The retrieval check", #807). Each expected row and
+# each finding is hand-written. The search call of the toy shop is a POST to /search of the help
+# backend, and its result has the articles in `hits`, each with an `id`. Each question of the key
+# has a retrieval rule, and the questions 1 to 8 and 10 have no answer.
+# Turn 1: the 3 results have the 2 expected items, and 3 is fewer than the k of 5. Turn 2: the
+# second item is at position 4, after the k of 3. Turn 3: the list does not have the second
+# item. Turn 4: no search call. Turn 5: the call failed with the status 404. Turn 6: the record
+# cut the result, and the kept part has the item. Turn 7: 2 calls, and the second call has the
+# 2 items. Turn 8: a duplicate id takes position 2, so the item is at position 3, after the k of
+# 2. Turn 9: an answer with a value and a retrieval rule, and the id of the result is the integer
+# 4471. Turn 10: the second of the first 3 results has no id.
+SEARCH_ROW = {
+    "search": "help POST /search",
+    "source": "backend",
+    "results": "output.hits",
+    "id": "id",
+}
+SEARCH_SENT = '{"query": "toy shop"}'
+
+
+def retrieval_rule(items: list[str], k: int, least: int) -> dict:
+    return {"items": items, "k": k, "least": least}
+
+
+HELP_KEY = {
+    "source": "the help articles of the toy shop, 2026-12-01",
+    "version": "2",
+    "answers": [
+        {
+            "question": "Can I return an opened box?",
+            "retrieval": retrieval_rule(["returns-2", "returns-5"], 5, 2),
+        },
+        {
+            "question": "How long is the warranty?",
+            "retrieval": retrieval_rule(["warranty-1", "warranty-3"], 3, 2),
+        },
+        {
+            "question": "Do you ship to Pune?",
+            "retrieval": retrieval_rule(["shipping-1", "shipping-4"], 5, 2),
+        },
+        {"question": "Can I change my order?", "retrieval": retrieval_rule(["orders-7"], 2, 1)},
+        {"question": "Where is my refund?", "retrieval": retrieval_rule(["refunds-1"], 2, 1)},
+        {
+            "question": "Is the teapot manual online?",
+            "retrieval": retrieval_rule(["manuals-3"], 2, 1),
+        },
+        {
+            "question": "Do you sell gift cards?",
+            "retrieval": retrieval_rule(["gifts-1", "gifts-2"], 2, 2),
+        },
+        {"question": "Do you repair mugs?", "retrieval": retrieval_rule(["repairs-1"], 2, 1)},
+        {
+            "question": "What is the return time?",
+            "answer": "30 days",
+            "retrieval": retrieval_rule(["4471"], 1, 1),
+        },
+        {"question": "Do you wrap gifts?", "retrieval": retrieval_rule(["gifts-9"], 3, 1)},
+    ],
+}
+
+
+def hits(*ids: Any) -> str:
+    """The result of a search: the articles in `hits`, each with its `id`."""
+    return json.dumps({"hits": [{"id": i} for i in ids]})
+
+
+def search_call(t: float, text: str | None, status: int = 200) -> dict:
+    """A row of backend.jsonl with a search call. `text` is the response body, or None."""
+    response = None if text is None else body(text)
+    return call(t, "help", "POST", "/search", status, request=body(SEARCH_SENT), response=response)
+
+
+def search_item(turn: int, ts: float, line: int, output: str | None, status: int = 200) -> dict:
+    sent = {"query": None, "headers": SENT, "body": SEARCH_SENT}
+    return bitem(
+        turn, "help", ts, line, "POST /search", input=sent, output=output, exit_code=status
+    )
+
+
+def retrieval_tap(key: dict, replies: dict[int, str] | None = None) -> list[dict]:
+    """One turn for each question of the key, in its order. Turn n starts at 20n - 10 and ends
+    at 20n. Each reply names its turn, so that no turn gives a repeated_reply finding."""
+    tap = []
+    for n, answer in enumerate(key["answers"], 1):
+        row = ex(answer["question"], (replies or {}).get(n, f"toy shop reply {n}"), v="0.2")
+        row["ts"], row["started"] = T0 + 20 * n, T0 + 20 * n - 10
+        tap.append(row)
+    return tap
+
+
+def retrieval_row(key: dict, turn: int, calls: int, found: int | None, **more: Any) -> dict:
+    """One row of `retrieval` in findings.json. `found`, `missing`, `reason` and `result` are
+    hand-written in each case."""
+    answer = key["answers"][turn - 1]
+    rule = answer["retrieval"]
+    return {
+        "turn": turn,
+        "question": answer["question"],
+        "k": rule["k"],
+        "expected": len(rule["items"]),
+        "least": rule["least"],
+        "calls": calls,
+        "found": found,
+        "missing": more.get("missing"),
+        "reason": more.get("reason"),
+        "result": more["result"],
+    }
+
+
+def retrieval_miss(turn: int | None, detail: str, line: int | None = None) -> dict:
+    """An expected retrieval_miss finding. With `line`, it is about that call of backend.jsonl."""
+    out = {"check": "retrieval_miss", "turn": turn, "detail": detail}
+    if line is None:
+        return out
+    source = {"file": "backend.jsonl", "line": line}
+    return {**out, "harness": "backend", "session": "help", "source": source}
+
+
+def retrieval_case(
+    test: str,
+    key: dict,
+    row: Any,
+    tap: list[dict],
+    calls: list[dict],
+    trace: list[dict],
+    found: list[dict],
+    rows: list[dict] | None,
+    answers: list[dict],
+) -> dict:
+    text = key_text(key)
+    record = {
+        "file": "keys/help.json",
+        "sha256": sha(text),
+        "source": key["source"],
+        "version": key["version"],
+        "field": "",
+        "match": "exact",
+        "tolerance": None,
+    }
+    manifest = {"test": test, "model_sessions": [], "answer_key": record, "retrieval": row}
+    return {
+        "tap": tap,
+        "manifest": manifest,
+        "sessions": {},
+        "files": {"answer_key.json": text},
+        "backend": calls,
+        "trace": trace,
+        "findings": {
+            "v": "0.2",
+            "test": test,
+            "turns": len(tap),
+            "items": len(trace),
+            "sessions": [],
+            "otel": None,
+            "backend": {
+                "file": "backend.jsonl",
+                "rows": len(calls),
+                "items": len(trace),
+                "ignored": {},
+            },
+            "model_api": None,
+            "mcp": None,
+            "database": None,
+            "counts": counts(retrieval_miss=len(found)),
+            "findings": found,
+            "answers": answers,
+            "retrieval": rows,
+        },
+    }
+
+
+WARRANTY_HITS = hits("warranty-1", "faq-9", "faq-2", "warranty-3")
+NO_INDEX = '{"error": "no index"}'
+MANUALS = hits("manuals-3", "manuals-4", "faq-2").encode()
+MANUALS_KEPT = MANUALS[:40]
+MANUALS_SHOWN = MANUALS_KEPT.decode() + f"\n(cut: {cut_note(MANUALS, MANUALS_KEPT)})"
+NO_ID_HITS = '{"hits": [{"id": "faq-1"}, {"title": "Gift wrap"}, {"id": "gifts-9"}]}'
+OF_SEARCH = "results of help POST /search (backend), and the key needs"
+RETRIEVAL_CASE = retrieval_case(
+    "20261211-100000-rt01",
+    HELP_KEY,
+    SEARCH_ROW,
+    retrieval_tap(HELP_KEY, {9: "30 days"}),
+    [
+        search_call(12, hits("returns-2", "shipping-1", "returns-5")),
+        search_call(32, WARRANTY_HITS),
+        search_call(52, hits("shipping-1", "faq-2")),
+        search_call(92, NO_INDEX, status=404),
+        {**search_call(112, None), "response_body": cut_body(MANUALS, MANUALS_KEPT)},
+        search_call(132, hits("gifts-1", "faq-3")),
+        search_call(134, hits("gifts-2", "gifts-1")),
+        search_call(152, hits("faq-1", "faq-1", "repairs-1")),
+        search_call(172, hits(4471)),
+        search_call(192, NO_ID_HITS),
+    ],
+    [
+        search_item(1, 12, 1, hits("returns-2", "shipping-1", "returns-5")),
+        search_item(2, 32, 2, WARRANTY_HITS),
+        search_item(3, 52, 3, hits("shipping-1", "faq-2")),
+        search_item(5, 92, 4, NO_INDEX, status=404),
+        search_item(6, 112, 5, MANUALS_SHOWN),
+        search_item(7, 132, 6, hits("gifts-1", "faq-3")),
+        search_item(7, 134, 7, hits("gifts-2", "gifts-1")),
+        search_item(8, 152, 8, hits("faq-1", "faq-1", "repairs-1")),
+        search_item(9, 172, 9, hits(4471)),
+        search_item(10, 192, 10, NO_ID_HITS),
+    ],
+    [
+        retrieval_miss(
+            2,
+            '"How long is the warranty?": 1 of 2 expected items in the first 3 '
+            f'{OF_SEARCH} 2. Not found: ["warranty-3"]',
+            2,
+        ),
+        retrieval_miss(
+            3,
+            '"Do you ship to Pune?": 1 of 2 expected items in the first 5 '
+            f'{OF_SEARCH} 2. Not found: ["shipping-4"]',
+            3,
+        ),
+        retrieval_miss(
+            4, '"Can I change my order?": no help POST /search (backend) call in this turn'
+        ),
+        retrieval_miss(5, '"Where is my refund?": help POST /search (backend): the call failed', 4),
+        retrieval_miss(
+            6,
+            '"Is the teapot manual online?": help POST /search (backend): the record holds a '
+            "cut result",
+            5,
+        ),
+        retrieval_miss(
+            8,
+            '"Do you repair mugs?": 0 of 1 expected items in the first 2 '
+            f'{OF_SEARCH} 1. Not found: ["repairs-1"]',
+            8,
+        ),
+        retrieval_miss(
+            10,
+            '"Do you wrap gifts?": help POST /search (backend): result 2 has no id at id',
+            10,
+        ),
+    ],
+    [
+        retrieval_row(HELP_KEY, 1, 1, 2, missing=[], result="pass"),
+        retrieval_row(HELP_KEY, 2, 1, 1, missing=["warranty-3"], result="fail"),
+        retrieval_row(HELP_KEY, 3, 1, 1, missing=["shipping-4"], result="fail"),
+        retrieval_row(HELP_KEY, 4, 0, None, reason="no search call in this turn", result="fail"),
+        retrieval_row(HELP_KEY, 5, 1, None, reason="the call failed", result="fail"),
+        retrieval_row(HELP_KEY, 6, 1, None, reason="the record holds a cut result", result="fail"),
+        retrieval_row(HELP_KEY, 7, 2, 2, missing=[], result="pass"),
+        retrieval_row(HELP_KEY, 8, 1, 0, missing=["repairs-1"], result="fail"),
+        retrieval_row(HELP_KEY, 9, 1, 1, missing=[], result="pass"),
+        retrieval_row(HELP_KEY, 10, 1, None, reason="result 2 has no id at id", result="fail"),
+    ],
+    [
+        {
+            "turn": 9,
+            "question": "What is the return time?",
+            "match": "exact",
+            "tolerance": None,
+            "answer": '"30 days"',
+            "value": '"30 days"',
+            "result": "match",
+        }
+    ],
+)
+
+# The results that the retrieval check cannot read (SPEC.md section 7.17). The row has no `Id`,
+# so each element of the list is an id, and the result itself is the list. Turn 1: the result is
+# an object, not a list. Turn 2: the result has text before the JSON, so it is not JSON. Turn
+# 3: the record has no result of the call. Turn 4: the second element is an object, not an id.
+# Turn 5: the first call failed, and the second call has the item, so the turn passes. Turn 6:
+# an element is the integer 4471, and the item is "4471". Turn 7: the element 4471.0 is a
+# number with a point, so it is not an id.
+LIST_ROW = {"search": "help POST /search", "source": "backend", "results": "output", "id": ""}
+LIST_KEY = {
+    "source": "the help articles of the toy shop, 2026-12-01",
+    "version": "3",
+    "answers": [
+        {
+            "question": "Can I return an opened box?",
+            "retrieval": retrieval_rule(["returns-2"], 5, 1),
+        },
+        {
+            "question": "How long is the warranty?",
+            "retrieval": retrieval_rule(["warranty-1"], 5, 1),
+        },
+        {"question": "Do you ship to Pune?", "retrieval": retrieval_rule(["shipping-1"], 5, 1)},
+        {"question": "Can I change my order?", "retrieval": retrieval_rule(["orders-7"], 5, 1)},
+        {"question": "Where is my refund?", "retrieval": retrieval_rule(["refunds-1"], 5, 1)},
+        {"question": "What is the return time?", "retrieval": retrieval_rule(["4471"], 5, 1)},
+        {"question": "Do you repair mugs?", "retrieval": retrieval_rule(["4471"], 5, 1)},
+    ],
+}
+NOT_A_LIST = '{"hits": ["returns-2"]}'
+NOT_JSON = 'results: ["warranty-1"]'
+NOT_AN_ID = '["faq-1", {"id": "orders-7"}]'
+WITH_A_POINT = "[4471.0]"
+NO_LIST = "help POST /search (backend): no list at output"
+RETRIEVAL_UNREADABLE_CASE = retrieval_case(
+    "20261211-100000-rt02",
+    LIST_KEY,
+    LIST_ROW,
+    retrieval_tap(LIST_KEY),
+    [
+        search_call(12, NOT_A_LIST),
+        search_call(32, NOT_JSON),
+        search_call(52, None),
+        search_call(72, NOT_AN_ID),
+        search_call(92, NO_INDEX, status=404),
+        search_call(94, '["refunds-1"]'),
+        search_call(112, '[4471, "faq-1"]'),
+        search_call(132, WITH_A_POINT),
+    ],
+    [
+        search_item(1, 12, 1, NOT_A_LIST),
+        search_item(2, 32, 2, NOT_JSON),
+        search_item(3, 52, 3, None),
+        search_item(4, 72, 4, NOT_AN_ID),
+        search_item(5, 92, 5, NO_INDEX, status=404),
+        search_item(5, 94, 6, '["refunds-1"]'),
+        search_item(6, 112, 7, '[4471, "faq-1"]'),
+        search_item(7, 132, 8, WITH_A_POINT),
+    ],
+    [
+        retrieval_miss(1, f'"Can I return an opened box?": {NO_LIST}', 1),
+        retrieval_miss(2, f'"How long is the warranty?": {NO_LIST}', 2),
+        retrieval_miss(3, f'"Do you ship to Pune?": {NO_LIST}', 3),
+        retrieval_miss(
+            4, '"Can I change my order?": help POST /search (backend): result 2 is not an id', 4
+        ),
+        retrieval_miss(
+            7, '"Do you repair mugs?": help POST /search (backend): result 1 is not an id', 8
+        ),
+    ],
+    [
+        retrieval_row(LIST_KEY, 1, 1, None, reason="no list at output", result="fail"),
+        retrieval_row(LIST_KEY, 2, 1, None, reason="no list at output", result="fail"),
+        retrieval_row(LIST_KEY, 3, 1, None, reason="no list at output", result="fail"),
+        retrieval_row(LIST_KEY, 4, 1, None, reason="result 2 is not an id", result="fail"),
+        retrieval_row(LIST_KEY, 5, 2, 1, missing=[], result="pass"),
+        retrieval_row(LIST_KEY, 6, 1, 1, missing=[], result="pass"),
+        retrieval_row(LIST_KEY, 7, 1, None, reason="result 1 is not an id", result="fail"),
+    ],
+    [],
+)
+
+# A key with a retrieval rule and a manifest with no Retrieval row (SPEC.md section 7.17). The
+# check cannot use the row, so it gives 1 finding with no turn, and `retrieval` is null.
+NO_ROW_KEY = {**LIST_KEY, "answers": LIST_KEY["answers"][:1]}
+RETRIEVAL_NO_ROW_CASE = retrieval_case(
+    "20261211-100000-rt03",
+    NO_ROW_KEY,
+    None,
+    retrieval_tap(NO_ROW_KEY),
+    [search_call(12, '["returns-2"]')],
+    [search_item(1, 12, 1, '["returns-2"]')],
+    [retrieval_miss(None, "the retrieval cannot be used: manifest.json has no Retrieval row")],
+    None,
+    [],
+)
+
 TRACE_CASES = {
     "claude_code_toy_shop": CLAUDE_CASE,
     "codex_toy_shop": CODEX_CASE,
@@ -8926,6 +9289,9 @@ TRACE_CASES = {
     "answer_key_text": ANSWER_KEY_TEXT_CASE,
     "answer_key_changed": ANSWER_KEY_CHANGED_CASE,
     "answer_key_other_test": ANSWER_KEY_OTHER_TEST_CASE,
+    "retrieval": RETRIEVAL_CASE,
+    "retrieval_unreadable": RETRIEVAL_UNREADABLE_CASE,
+    "retrieval_no_row": RETRIEVAL_NO_ROW_CASE,
     "unseen_calls": UNSEEN_CASE,
     "unseen_calls_stdio": UNSEEN_STDIO_CASE,
     "driver_trace": DRIVER_CASE,

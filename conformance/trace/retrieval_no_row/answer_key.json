@@ -1,0 +1,16 @@
+{
+ "source": "the help articles of the toy shop, 2026-12-01",
+ "version": "3",
+ "answers": [
+  {
+   "question": "Can I return an opened box?",
+   "retrieval": {
+    "items": [
+     "returns-2"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  }
+ ]
+}

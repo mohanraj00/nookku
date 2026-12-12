@@ -40,6 +40,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 - [Gate a release with a set of tests](how-to/gate-a-release.md): run a declared set of scripted tests, and read one sealed result with the subject digest in CI.
 - [Gate code that you do not trust](how-to/gate-untrusted-code.md): on Linux, run the [entry](reference/glossary.md#entry) as a second account that cannot write the records, with a complete CI job.
 - [Compare 2 builds of an agent on one case set](how-to/compare-two-subjects.md): run one case set on 2 subjects, and see each reply that does not match.
+- [Check the retrieval of an agent](how-to/check-the-retrieval.md): give each question its expected search results, and find a search that does not give them in its first `k` results.
 - [Gate a rollout on a gate result](how-to/gate-a-rollout.md): the files and the fields that a rollout controller reads, with an example that stops a rollout.
 
 ### Read the results
