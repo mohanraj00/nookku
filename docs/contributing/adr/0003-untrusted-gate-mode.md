@@ -1,6 +1,6 @@
 # ADR 0003: A gate mode that does not trust the tested code
 
-Status: accepted on 2026-12-02, with option A, and amended on [2026-12-06](#amendment-of-2026-12-06) and [2026-12-07](#amendment-of-2026-12-07). Date: 2026-12-02. Issue: [#747](https://github.com/mohanraj00/nookku/issues/747). The SPEC claim and the tests of the mode are in [#784](https://github.com/mohanraj00/nookku/issues/784).
+Status: accepted on 2026-12-02, with option A, and amended on [2026-12-06](#amendment-of-2026-12-06), [2026-12-07](#amendment-of-2026-12-07) and [2026-12-11](#amendment-of-2026-12-11). Date: 2026-12-02. Issue: [#747](https://github.com/mohanraj00/nookku/issues/747). The SPEC claim and the tests of the mode are in [#784](https://github.com/mohanraj00/nookku/issues/784).
 
 ## Context
 
@@ -106,6 +106,8 @@ Items that it closes: the same items as option A.
 
 ## Option C: the collectors in a separate pod
 
+The [amendment of 2026-12-11](#amendment-of-2026-12-11) replaces the form of this option. This section keeps the first form as a record.
+
 The trusted domain leaves the machine or the container of the entry. The gate, the bridge, the tap and the proxies run in a separate container or pod, with a volume that the entry cannot mount. The entry runs in the Workspace container. The 2 sides share only the network and the scratch volume. A small runner in the entry container starts the entry on a request and carries its stdin and stdout over the network. The runner is in the untrusted domain, as the entry is. The tap records the bytes at the trusted side, so this changes no claim.
 
 The trust claim is the claim of option A. The platform gives the boundary: separate containers with separate file systems.
@@ -178,8 +180,33 @@ Each trusted script that runs as the entry account gets `/dev/null` as its stdin
 
 The measurements are on the hosted runners: [run 2](https://github.com/mohanraj00/nookku/actions/runs/47716623557), [run 3](https://github.com/mohanraj00/nookku/actions/runs/47717665539) and [run 4](https://github.com/mohanraj00/nookku/actions/runs/47721802636). The text of the first amendment stays.
 
+## Amendment of 2026-12-11
+
+The owner selected the form of option C on 2026-12-11, with the words "Form 2, entry pod". The issue is [#788](https://github.com/mohanraj00/nookku/issues/788), and its [design comment](https://github.com/mohanraj00/nookku/issues/788#issuecomment-7636749720) gives the 3 possible forms. The 7 properties and the claim of the mode do not change. The text of option C above stays as a record of the first form.
+
+1. **The entry leaves the Workspace container, and the collectors stay.** The first form of option C keeps the entry in the Workspace container and moves the collectors to a second pod. That form cannot give 3 of the 7 properties:
+   - Property 5: the Workspace container is long-lived, and it also has the SSH server and the harness of the tester. The entry and its runner have the same user ID, and the runner is in the untrusted domain. Thus no trusted process can stop each process of the entry, and nothing can prove the stop.
+   - Property 1: the entry has the user ID of the tester in the same container. It can write the checkout and the harness state there.
+   - Property 4: the entry can read the environment of each process of its user ID in `/proc`. Thus it can read the variables of the harness of the tester.
+
+   In the new form, the entry of each test runs in its own pod, the entry pod. The gate, the bridge, the tap, the proxies, the OTLP receiver and the seal stay in the Workspace container. The Workspace container has the role of the gate account, and the pod boundary has the role of the second account. The records stay where they are today, so `nookku gate verify` in the Workspace does not change.
+2. **A pod starter is the only part with rights on the cluster API.** The pod starter is one small trusted service in its own pod. Its service account can create, get and delete pods in 1 namespace, and it has no other right. The Workspace container gets no right on the cluster API. The trusted domain gets these parts: the pod starter, the API server, the kubelet, the container runtime and the kernel of the node. The runner that starts the entry in the entry pod has the user ID of the entry, so it is in the untrusted domain. Each byte that the runner sends is data from the entry.
+3. **The network.** The bridge and the proxies listen on the pod address of the Workspace. A network policy permits the entry pod to connect only to the Workspace pod. The mode refuses if the cluster does not enforce the policy.
+4. **The proof of a stop (property 5) for an entry pod.** Process 1 of the container `entry` is the runner. On a stop, it exits with the code 3, and the kernel then stops each process of the PID namespace of the container. The bridge does not trust the runner for this. It reads the pod from the API, through the pod starter, and accepts the stop only if all these conditions are true:
+   1. The pod has the UID that the create answer gave.
+   2. The spec has `restartPolicy: Never`, the same container names as the request, no shared process namespace, no host namespace and no ephemeral container.
+   3. The status has 1 container with the name `entry`, the restart count 0 and the container ID that the bridge saw while the container ran.
+   4. The container is `terminated` with a start time, an end time, the reason `Error` and the exit code 3.
+   5. The init container ended with the exit code 0.
+
+   If the proof does not come in the time limit, the gate run fails as property 5 says: the test gets the reason, no later test starts, and the aggregate verdict is never `pass`. [SPEC.md section 7.15](../../../SPEC.md#the-pod-runner) gives the rule and the reason of each failed condition.
+5. **The evidence for the proof, and its limits.** The measurements of [#821](https://github.com/mohanraj00/nookku/pull/821) asked if the `terminated` record of a container proves that each of its processes stopped. A false proof is an accepted record while a process of the container still exists. A first function accepted each exit code. After a SIGKILL of the containerd shim, it gave a false proof in [5 of 5 pods](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880), and the record had the reason `Error` and the exit code 255. Thus condition 4 accepts only the exit code 3. In the third run, [1,027 pods](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880) gave [544 proofs](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880) with these conditions, and [0 were false](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). The first function gave [14 false proofs](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880) in the same run. The result is valid only for the tested faults, with [Kubernetes 1.37.0 in kind, containerd 2.3.4 and runc](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). The docs of the mode state these limits.
+6. **The files of the entry come before the stop.** Property 3 says that the bridge copies `app-state/` and the model session files at the end of a test. With the second account, the copy comes after the proven stop. With an entry pod, the runner sends these files over its connection before the stop, because no trusted process can read the scratch volume after the end of the container. The bridge checks each name, each size and the limits, and writes the files itself. The bytes are data from the entry in the 2 forms, so the trust does not change.
+7. **The record.** The field of property 7 gets a second exact value, `{"mode": "untrusted", "runner": "pod"}`. Nookku 1.2.0 and older refuse this value in `nookku gate verify`, so the versions of the gate file and of the gate result stay.
+8. **Limit of the first version: no stdio MCP server.** With the pod runner, the mode refuses a project with a stdio MCP server. The wrapper of such a server uses an abstract Unix socket and the user ID of its peer, and the two do not cross a pod boundary.
+
 ## Consequences
 
 - #784 gives the name of the mode, the field of the result, the SPEC claim of each mode and the tests. The tests show that the entry cannot change a record, the gate folder, `current.json` or a proof file in this mode.
-- Option C is the planned later step for a Workspace pod with no root, in [#788](https://github.com/mohanraj00/nookku/issues/788). It uses the same runner function as #784.
+- Option C is the planned later step for a Workspace pod with no root, in [#788](https://github.com/mohanraj00/nookku/issues/788), in the form of the [amendment of 2026-12-11](#amendment-of-2026-12-11). It uses the same runner function as #784.
 - The trusted mode stays the default, with its current claim.

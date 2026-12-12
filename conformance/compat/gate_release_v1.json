@@ -55,6 +55,10 @@
     {
      "mode": "untrusted",
      "runner": "account"
+    },
+    {
+     "mode": "untrusted",
+     "runner": "pod"
     }
    ]
   }

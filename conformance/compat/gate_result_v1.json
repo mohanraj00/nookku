@@ -9,7 +9,7 @@
   "verdict": {"type": "string", "required": true, "values": ["pass", "fail", "inconclusive"]},
   "problems": {"type": "list", "required": true, "items": "string"},
   "reasons": {"type": "list", "required": true, "items": "object"},
-  "entry_trust": {"type": "object", "required": false, "values": [{"mode": "untrusted", "runner": "account"}]},
+  "entry_trust": {"type": "object", "required": false, "values": [{"mode": "untrusted", "runner": "account"}, {"mode": "untrusted", "runner": "pod"}]},
   "tests": {"type": "list", "required": true, "items": "object"},
   "proofs": {"type": "list", "required": false, "items": "object"},
   "inconclusive": {"type": "list", "required": false, "items": "object"},

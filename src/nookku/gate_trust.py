@@ -4,7 +4,14 @@ from typing import Any
 
 FIELD = "entry_trust"
 ACCOUNT = {"mode": "untrusted", "runner": "account"}
+# The runner of a Workspace pod with no root: the entry of each test runs in its own pod
+# (SPEC.md section 7.15, "The pod runner").
+POD = {"mode": "untrusted", "runner": "pod"}
+RUNNERS = (ACCOUNT, POD)
 STOPPED = "entry_stopped"
+# The manifest key of the entry pod of a test of the pod runner, and its string keys.
+POD_RECORD = "entry_pod"
+POD_KEYS = ("uid", "image", "container_id")
 SUPPLIED = "entry_supplied"
 STDIO_ERROR = "mcp_stdio_error"
 
@@ -23,11 +30,28 @@ INDEPENDENT = frozenset(
 )
 
 
-def proven(manifest: object) -> bool:
+def runner_of(value: object) -> dict[str, str] | None:
+    """The trust object of a runner that is exactly the value, or None."""
+    return next((runner for runner in RUNNERS if value == runner), None)
+
+
+def pod_record(value: object) -> bool:
+    """True if the value has the form of the manifest key entry_pod."""
+    return isinstance(value, dict) and all(
+        isinstance(value.get(key), str) and value[key] for key in POD_KEYS
+    )
+
+
+def proven(manifest: object, trust: object) -> bool:
+    """True if a manifest records the runner of `trust`, the trust object of the ledger, and a
+    proven stop. Thus a ledger of one runner does not accept a test of the other runner. A test
+    of the pod runner also needs the record of its entry pod."""
     return (
         isinstance(manifest, dict)
-        and manifest.get(FIELD) == ACCOUNT
+        and runner_of(trust) is not None
+        and manifest.get(FIELD) == trust
         and manifest.get(STOPPED) is True
+        and (trust != POD or pod_record(manifest.get(POD_RECORD)))
     )
 
 

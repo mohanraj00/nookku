@@ -71,7 +71,7 @@
       "required": ["mode", "runner"],
       "properties": {
        "mode": {"const": "untrusted"},
-       "runner": {"const": "account"}
+       "runner": {"enum": ["account", "pod"]}
       }
      },
      "path": {

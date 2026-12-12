@@ -342,7 +342,7 @@ def _run(
             if runner is not None and play is not None:
                 assert replay_pin is not None
                 base_info = _base_evidence(play, replay_pin["files"], RECORDED_FILES)
-                problem = _base_problem(want, replay_pin, base_info, untrusted=True)
+                problem = _base_problem(want, replay_pin, base_info, gate_trust.ACCOUNT)
                 if problem is not None:
                     skip(test, problem, pinned, replay_pin, f"did not run. {problem}")
                     continue
@@ -415,7 +415,7 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
     its seal, and the bytes of each pinned file, read one time."""
     out: dict[str, dict[str, Any]] = {}
     tests_dir = Path(str(ledger.get("tests_dir")))
-    untrusted = ledger.get(gate_trust.FIELD) == gate_trust.ACCOUNT
+    untrusted = gate_trust.runner_of(ledger.get(gate_trust.FIELD)) is not None
     for row in ledger.get("tests") or []:
         if not isinstance(row, dict):
             continue
@@ -515,7 +515,7 @@ def _test_checks(
     if trust is not None and want and want["recorded"] and proof and "base" in proof:
         value = row.get("replay")
         pin = value if isinstance(value, dict) else {}
-        problem = _base_problem(want, pin, proof["base"], untrusted=True)
+        problem = _base_problem(want, pin, proof["base"], trust)
         if problem is not None and row.get("test") is None:
             return [_check("missing_base", False, problem)]
     if row.get("error") is not None or row.get("test") is None or proof is None:
@@ -560,7 +560,7 @@ def _test_checks(
     checks.append(_check("entry", ok, text))
     if trust is not None:
         text = "The test does not record the gate entry mode and a proven stop."
-        checks.append(_check("entry_trust", gate_trust.proven(manifest), text))
+        checks.append(_check("entry_trust", gate_trust.proven(manifest, trust), text))
     if declared["answers"] is not None:
         problem = gate_answers.problem(declared["answers"], row, inputs, manifest, copy)
         checks.append(_check("answers", problem is None, problem))
@@ -610,7 +610,7 @@ def _test_checks(
     changed = bridge.gate_changed(manifest)
     checks.append(_check("codex_hooks", changed is None, f"The Codex hooks changed: {changed}"))
     if want is not None:
-        checks += _replay_checks(want, row, proof, data, record, manifest, trust is not None)
+        checks += _replay_checks(want, row, proof, data, record, manifest, trust)
     return checks
 
 
@@ -639,7 +639,7 @@ def _replay_checks(
     data: dict[str, bytes | None],
     record: dict[str, Any],
     manifest: dict[str, Any],
-    untrusted: bool = False,
+    trust: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """The checks missing_base, recorded and changed_turns of a replay check. They compare the
     sealed relay and tap records of the base test and of the new test with the rule of `nookku
@@ -653,7 +653,7 @@ def _replay_checks(
     info: dict[str, Any] = found if isinstance(found, dict) else {}
     value = pin.get("files")
     files: dict[str, Any] = value if isinstance(value, dict) else {}
-    problem = _base_problem(want, pin, info, untrusted)
+    problem = _base_problem(want, pin, info, trust)
     if problem is not None:
         return [_check("missing_base", False, problem)]
     out = [_check("missing_base", True)]
@@ -681,8 +681,11 @@ def _replay_checks(
 
 
 def _base_problem(
-    want: dict[str, Any], pin: dict[str, Any], info: dict[str, Any], untrusted: bool
+    want: dict[str, Any], pin: dict[str, Any], info: dict[str, Any], trust: dict[str, Any] | None
 ) -> str | None:
+    """Why a test cannot use the base test of its replay check, or None. With `trust`, the trust
+    object of an untrusted ledger, the base must also record the same runner and a proven stop."""
+    untrusted = trust is not None
     base = want["base"]
     value = pin.get("files")
     files: dict[str, Any] = value if isinstance(value, dict) else {}
@@ -711,7 +714,7 @@ def _base_problem(
     if (
         problem is None
         and untrusted
-        and not gate_trust.proven(gate_evidence.read_json(info["files"][verdict.MANIFEST]))
+        and not gate_trust.proven(gate_evidence.read_json(info["files"][verdict.MANIFEST]), trust)
     ):
         problem = (
             f"The base test {base} does not record the untrusted entry mode and a proven stop."
@@ -744,9 +747,10 @@ class LedgerError(GateError):
 def _ledger_trust(ledger: dict[str, Any]) -> dict[str, str] | None:
     if gate_trust.FIELD not in ledger:
         return None
-    if ledger[gate_trust.FIELD] != gate_trust.ACCOUNT:
+    runner = gate_trust.runner_of(ledger[gate_trust.FIELD])
+    if runner is None:
         raise LedgerError("run.json does not have a valid entry_trust")
-    return gate_trust.ACCOUNT
+    return runner
 
 
 def compute(
@@ -877,7 +881,7 @@ def verify(
     if (
         isinstance(stored, dict)
         and gate_trust.FIELD in stored
-        and stored[gate_trust.FIELD] != gate_trust.ACCOUNT
+        and gate_trust.runner_of(stored[gate_trust.FIELD]) is None
     ):
         return None, f"{RESULT} does not have a valid entry_trust."
     inputs: dict[str, dict[str, bytes]] = {}
