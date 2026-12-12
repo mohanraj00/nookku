@@ -89,8 +89,10 @@ def test_a_test_relays_and_records_both_sides(tmp_path: Path, homes: tuple) -> N
     assert manifest["tester_sessions"] == ["tester-1"]
     assert manifest["model_sessions"] == []
     assert "config.json" in manifest["config_sha256"]
-    # The manifest has citation_required_json only if it is true (SPEC.md section 7.2).
-    off = {k: v for k, v in trace.TRACE_KEYS.items() if k != "citation_required_json"}
+    # The manifest has citation_required_json only if it is true, and citation_evidence only
+    # if it is `app` (SPEC.md section 7.2).
+    absent = ("citation_required_json", "citation_evidence")
+    off = {k: v for k, v in trace.TRACE_KEYS.items() if k not in absent}
     assert manifest["trace"] == off
     folder = Path(cur["dir"])
     assert not (root / ".nookku" / "current.json").exists()

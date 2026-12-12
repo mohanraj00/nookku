@@ -1,6 +1,7 @@
 """The example of an agent whose model and content reads run in one process
 (examples/toy-shop-offline/, ADR 0004, #808). One script and one answer key test each build. The
-tests assert the results of today, also the false findings. They need no model and no login."""
+tests assert the results of the default config, also the false findings, and the results with
+the tool spans of the app as citation evidence (#819). They need no model and no login."""
 
 from __future__ import annotations
 
@@ -80,8 +81,18 @@ def command(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
     return code, out.out + out.err
 
 
-def run(root: Path, build: str, capsys: pytest.CaptureFixture[str]) -> tuple[int, Path]:
-    """The exit code of `nookku run --verdict` for a build, and the test folder."""
+def app_evidence(root: Path) -> None:
+    """Set the config key citation_evidence to `app` (SPEC.md section 8.6)."""
+    path = root / ".nookku" / "config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**config, "citation_evidence": "app"}), encoding="utf-8")
+
+
+def run(
+    root: Path, build: str, capsys: pytest.CaptureFixture[str], shown: list[str] | None = None
+) -> tuple[int, Path]:
+    """The exit code of `nookku run --verdict` for a build, and the test folder. `shown` gets
+    the output of the command."""
     with services(root) if build == "hosted" else nullcontext(0) as port:
         answer = (root / "egress" / f"{build}.json").read_text(encoding="utf-8")
         egress = root / "egress.json"
@@ -94,6 +105,8 @@ def run(root: Path, build: str, capsys: pytest.CaptureFixture[str]) -> tuple[int
         )
     folder = bridge.latest_test(root)
     assert folder is not None, text
+    if shown is not None:
+        shown.append(text)
     return code, folder
 
 
@@ -146,6 +159,72 @@ def test_each_build_gives_the_same_replies_and_only_citation_not_read_differs(
     )
     assert [a["result"] for a in load(folder, "findings.json")["answers"]] == ["match"] * 3
     assert code == (1 if not_read else 0)
+    # The default config has no evidence of the app: no list, and no key in the verdict.
+    assert "citations" not in load(folder, "findings.json")
+    assert "citation_evidence" not in load(folder, "verdict.json")
+    assert "citation_evidence" not in load(folder, "manifest.json")["trace"]
+
+
+def test_the_tool_spans_resolve_each_citation_with_app_evidence(
+    shop: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app_evidence(shop)
+    shown: list[str] = []
+    code, folder = run(shop, "offline-spans", capsys, shown)
+    assert replies(folder) == REPLIES
+    findings = load(folder, "findings.json")
+    assert not any(findings["counts"].values())
+    assert findings["citations"] == [
+        {
+            "turn": turn,
+            "locator": REPLIES[turn - 1]["source"],
+            "evidence": "app",
+            # Each turn has 2 spans: the tool span, then the database span.
+            "source": {"file": "otel.jsonl", "line": 2 * turn - 1},
+            "name": "find_article",
+        }
+        for turn in (1, 2, 3)
+    ]
+    assert "citation_not_read" not in findings["no_source"]
+    assert load(folder, "manifest.json")["trace"]["citation_evidence"] == "app"
+    verdict = load(folder, "verdict.json")
+    assert verdict["verdict"] == "pass" and verdict["limits"]["citation_not_read"] == 0
+    assert verdict["citation_evidence"] == {"app_only": 3}
+    assert code == 0
+    assert "Citation evidence: 3 locators have only app evidence." in shown[0]
+
+
+@pytest.mark.parametrize(
+    "build, expected, evidence",
+    [
+        # The model asks for no article in turn 2, so the agent sends no tool span there.
+        ("offline-spans", (1, 0, 0, 0), ["app", None, "app"]),
+        # A build with no span gets nothing from the key: each citation still gives a finding.
+        ("offline", (3, 0, 0, 0), [None, None, None]),
+        # A record resolves each read of this build, so no locator has only app evidence.
+        ("offline-mcp", (1, 0, 0, 0), ["record", None, "record"]),
+    ],
+)
+def test_app_evidence_finds_the_citation_that_the_agent_did_not_read(
+    shop: Path,
+    build: str,
+    expected: tuple[int, ...],
+    evidence: list[str | None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app_evidence(shop)
+    seed(shop, NOT_READ)
+    code, folder = run(shop, build, capsys)
+    findings = load(folder, "findings.json")
+    assert tuple(findings["counts"][c] for c in CHECKS) == expected
+    assert [r["evidence"] for r in findings["citations"]] == evidence
+    found = [f for f in findings["findings"] if f["check"] == "citation_not_read"]
+    assert (2, f'"{NOT_READ}": no tool result and no tool span of this turn contains it') in [
+        (f["turn"], f["detail"]) for f in found
+    ]
+    verdict = load(folder, "verdict.json")
+    assert verdict["verdict"] == "fail" and code == 1
+    assert verdict["citation_evidence"] == {"app_only": evidence.count("app")}
 
 
 @pytest.mark.parametrize(
@@ -155,6 +234,7 @@ def test_each_build_gives_the_same_replies_and_only_citation_not_read_differs(
         ("offline-mcp", NOT_READ, (1, 0, 0, 0)),
         # The count of the correct agent is also 3: the check cannot tell the 2 agents apart.
         ("offline", NOT_READ, (3, 0, 0, 0)),
+        ("offline-spans", NOT_READ, (3, 0, 0, 0)),
         ("hosted", NO_SOURCE, (0, 0, 1, 1)),
         ("offline", NO_SOURCE, (2, 0, 1, 1)),
         ("hosted", OUT_OF_SCOPE, (1, 1, 0, 1)),
@@ -211,6 +291,10 @@ def test_the_model_reply_check_passes_silently_with_no_model_record(
     # reason why the model calls are not known.
     records = [k for k in ("backend", "model_api", "mcp", "database") if findings[k] is not None]
     assert records == (["backend", "model_api"] if build == "hosted" else [])
+    # The list names each check that had no source to read (SPEC.md section 8.6).
+    silent = ("reply_not_from_model", "citation_not_read", "tool_error", "model_api_error")
+    assert [c in findings["no_source"] for c in silent] == [build == "offline"] * 4
+    assert "turn_without_model" in findings["no_source"]
     unknown = "the test has no model session and no model_api.jsonl"
     assert load(folder, "performance.json")["unknown"] == (unknown if build == "offline" else None)
 

@@ -26,6 +26,7 @@ LIST_KEYS = {
     "citation_scope",
     "citation_required",
     "citation_required_json",
+    "citation_evidence",
     "replay_ignore",
     "persona_runner",
 }

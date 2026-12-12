@@ -33,7 +33,8 @@ Each row of the table gives the releases with the same values. The data is [matr
 | 0.5.8 to 0.5.9 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1` |
 | 0.6.0 to 0.6.2 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1`, with the optional `adjudications` and `issues` |
 | 0.7.0 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
-| 1.0.0 and later | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
+| 1.0.0 to 1.2.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
+| Unreleased | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
 
 Each row version after `0.2` is for some rows only:
 
@@ -45,7 +46,7 @@ Each other row has the version `0.2`.
 
 ## The formats of 1.1.0
 
-1.1.0 writes and reads the same row versions as 1.0.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.0.0 and later" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
+1.1.0 writes and reads the same row versions as 1.0.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.0.0 to 1.2.0" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
 
 - **`verdict.json`** stays version 1. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) does not change.
 - **The gate result** stays version 1. 1.1.0 adds 2 optional fields: `totals` of `result.json`, and `recorded` in the `replay` object of a test. It also adds the value `recorded` of `check` and new texts in `problems` ([gate-result.md](gate-result.md#the-change-rule)).
@@ -56,7 +57,7 @@ Each other row has the version `0.2`.
 
 ## The formats of 1.2.0
 
-1.2.0 writes and reads the same row versions as 1.1.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.0.0 and later" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
+1.2.0 writes and reads the same row versions as 1.1.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.0.0 to 1.2.0" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
 
 - **`verdict.json`** stays version 1. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) does not change. In an untrusted gate test, a recording error of a stdio MCP server can add a text to `problems` ([SPEC.md section 7.14](../../SPEC.md#714-verdict)).
 - **The gate result** stays version 1. 1.2.0 adds 2 optional fields: `entry_trust` of `result.json`, and `entry_supplied` in each object of `tests`. Both are only in the result of an untrusted run. It also adds the value `entry_trust` of `check` in the checks of a test, and new texts in `problems` ([gate-result.md](gate-result.md#the-change-rule)). The pin [gate_result_v1.json](../../conformance/compat/gate_result_v1.json) gets the optional field `entry_trust`.
@@ -66,6 +67,16 @@ Each other row has the version `0.2`.
 - **The test manifest** has new keys only for an untrusted gate test: `entry_trust`, `entry_stopped`, `entry_supplied` and `mcp_stdio_error` ([SPEC.md section 7.2](../../SPEC.md#72-start-and-end)). The key `citation_required_json` is in `trace` of the manifest only if its value is `true`, so the manifest of a test that does not use the key is the same as in 1.1.0.
 
 The default of each new config key keeps the behavior of 1.1.0. The config keys `entry_env` and `citation_required_json` are new, and Nookku 1.1.0 refuses a `config.json` with one of them. A result of an untrusted run is not usable with 1.1.0: `nookku gate verify` of 1.1.0 exits with 2. A gate result and a [test folder](glossary.md#test-folder) of the default mode have no new field, so 1.1.0 and 1.2.0 read each other's files, with one exception: `nookku trace` of 1.1.0 ignores `citation_required_json` in a manifest ([upgrade.md](../how-to/upgrade.md#120)).
+
+## The formats after 1.2.0
+
+The code after 1.2.0 is in the row "Unreleased" of the matrix. It writes and reads the same row versions as 1.2.0, and the spec version stays `1.0`. The citation evidence of a tool span ([SPEC.md section 8.6](../../SPEC.md#86-findings), [#819](https://github.com/mohanraj00/nookku/issues/819)) adds these parts:
+
+- **`verdict.json`** stays version 1. It gets the optional field `citation_evidence`, only for a test with the config value `citation_evidence` `app`. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) gets this one optional field.
+- **`findings.json`** gets the key `no_source` in each test, and the key `citations` only for a test with `citation_evidence` `app`.
+- **The test manifest** has `citation_evidence` in `trace` only if its value is `app`. Thus the manifest of a test that does not use the key does not change.
+
+The default of the config key `citation_evidence` is `record`, which keeps each count and each verdict of 1.2.0. Nookku 1.2.0 refuses a `config.json` with this key. For a test folder with `citation_evidence` `app`, `nookku trace` of 1.2.0 ignores the key and gives the [findings](glossary.md#findings) of `record`, and the verdict check of 1.2.0 refuses the `verdict.json`, because it has a field that 1.2.0 does not compute.
 
 ## The spec version and the row versions
 

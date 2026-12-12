@@ -39,12 +39,34 @@ nookku register --file egress/offline.json
 nookku run --script script.jsonl --entry offline --verdict --no-evaluate
 ```
 
-The last command exits with 1. The 3 citations are correct, but the verdict has 3 `citation_not_read` findings, because no record holds a read in the process of the agent. For another build, register its egress answer and give its name to `--entry`. The build `offline-spans` gives the same 3 findings. The builds `hosted` and `offline-mcp` exit with 0.
+The last command exits with 1. The 3 citations are correct, but the verdict has 3 `citation_not_read` findings, because no record holds a read in the process of the agent. For another build, register its egress answer and give its name to `--entry`. With this config, the build `offline-spans` gives the same 3 findings. The builds `hosted` and `offline-mcp` exit with 0. `no_source` of `findings.json` names each check that had no record to read, for example `reply_not_from_model` for the build `offline`.
 
 For the build `hosted`, first start the 2 services in another terminal:
 
 ```bash
 python3 services.py
 ```
+
+## Count the tool spans as citation evidence
+
+The build `offline-spans` sends a tool span with the article for each read. The config key `citation_evidence` makes such a span evidence of a read ([SPEC.md section 8.6](../../SPEC.md#86-findings), "Citation evidence"). Add this line to `.nookku/config.json`:
+
+```json
+"citation_evidence": "app"
+```
+
+Then run the build:
+
+```bash
+nookku register --file egress/offline-spans.json
+```
+
+```bash
+nookku run --script script.jsonl --entry offline-spans --verdict --no-evaluate
+```
+
+The last command exits with 0, with the limit 0 for `citation_not_read`. The verdict line ends with `Citation evidence: 3 locators have only app evidence.` `citations` of `findings.json` gives the line of `otel.jsonl` with the span of each locator. A span is a statement of the app, not a record of a proxy. The build `offline` sends no span, so it still gives 3 findings with this key.
+
+The key finds a model that cites an article that the agent did not read. The test plants this fault for the question about Pune: the build `offline-spans` then gives 1 `citation_not_read` finding, in turn 2, and exits with 1.
 
 [tests/test_example_offline.py](../../tests/test_example_offline.py) checks these results.
