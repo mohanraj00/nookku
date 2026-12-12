@@ -1263,7 +1263,7 @@ A gate run is one declared set of scripted tests (section 7.10), with optional p
 | `proofs` | list | Optional. 0 to 200 proof files (below, #572). |
 | `groups` | object | Optional. 0 to 200 groups of tests (below, #757). |
 | `totals` | list | Optional. 0 to 200 total limits (below, #757). |
-| `entry_trust` | string | Optional. The only value is `untrusted`. The run requires `--entry-account`. |
+| `entry_trust` | string | Optional. The only value is `untrusted`. The run requires `--entry-account` or `--entry-pod`. |
 
 Each test is an object with these keys. A key that is not in this table is refused, so an older Nookku does not ignore a check that a later version adds.
 
@@ -1285,7 +1285,7 @@ Each test is an object with these keys. A key that is not in this table is refus
 - A persona set is a gate file with one test for each persona (#547, [ADR 0002](docs/contributing/adr/0002-seeded-faults-personas-answer-keys-verifiers.md)). The `name` of the test names the persona, and the persona file gives its profile: the persona and the goal. The result gives the verdict and the checks of each test, so it shows each persona. A test with `replay` compares a persona with its test of an earlier run. The tester makes the script of a persona with a simulated user and `nookku script save`, and the gate run sends the script again.
 - A replay check compares the new test with its base test, with the rule of `nookku replay` (section 7.10): the replies of the tap records, turn n with turn n, byte for byte. It uses no model. The base test is a test folder in the tests folder of the run. It does not run again.
 
-**Untrusted entry mode.** On Linux, `nookku gate run FILE --subject S --entry-account NAME` runs the entry under a dedicated account. See [ADR 0003](docs/contributing/adr/0003-untrusted-gate-mode.md). Without the option, the run uses its normal permissions. A gate file that requires the mode exits with 2 if the option is absent.
+**Untrusted entry mode.** On Linux, `nookku gate run FILE --subject S --entry-account NAME` runs the entry under a dedicated account. See [ADR 0003](docs/contributing/adr/0003-untrusted-gate-mode.md). Without the option, the run uses its normal permissions. A gate file that requires the mode exits with 2 if the run has no option `--entry-account` and no option `--entry-pod`.
 
 - Before it makes a gate folder, the run locks and checks the entry account. It refuses on macOS, or if an account, job, sudo, runtime or access check fails. It exits with 2 and starts no test.
 - Each test has a new scratch folder. The entry works in the project folder. The bridge starts tested code through the second-account runner. The entry starts its own stdio MCP servers. For each server with a variable, the bridge records the wrapper's frames as in section 7.12.
@@ -1312,7 +1312,7 @@ The gate ledger and result have the same `entry_trust` object as an untrusted te
 
 #### The pod runner
 
-The untrusted entry mode has 2 runners. The account runner is the text above. The pod runner is for a Workspace pod with no root ([ADR 0003, amendment of 2026-12-11](docs/contributing/adr/0003-untrusted-gate-mode.md#amendment-of-2026-12-11), [#788](https://github.com/mohanraj00/nookku/issues/788)). The entry of each test runs in its own pod, the entry pod. The gate, the bridge, the tap and the proxies stay in the Workspace container. This section gives the record of a test of the pod runner, the proof of its stop and the rule of the check `entry_trust`. This version of Nookku computes the proof and verifies a result of the pod runner. It has no command that starts an entry pod.
+The untrusted entry mode has 2 runners. The account runner is the text above. The pod runner is for a Workspace pod with no root ([ADR 0003, amendment of 2026-12-11](docs/contributing/adr/0003-untrusted-gate-mode.md#amendment-of-2026-12-11), [#788](https://github.com/mohanraj00/nookku/issues/788)). The entry of each test runs in its own pod, the entry pod. The gate, the bridge, the tap and the proxies stay in the Workspace container. This section gives the record of a test of the pod runner, the proof of its stop and the rule of the check `entry_trust`. This version of Nookku computes the proof and verifies a result of the pod runner. "A run with the pod runner" gives the run, the pod starter and the connection of the runner.
 
 **The record.** The manifest of a test of the pod runner has these keys:
 
@@ -1360,6 +1360,111 @@ The rules are in order. The proof gives the reason of the first rule that fails,
 Rule 12 accepts only the exit code 3, because another record is not a proof. After a SIGKILL of the containerd shim, a container had the reason `Error` and the exit code 255 while its process still existed, in [5 of 5 pods](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). In the measurement of these rules, [1,027 pods](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880) gave [544 proofs](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880), and [0 were false](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). The measurement is valid only for its faults, with [Kubernetes 1.37.0 in kind, containerd 2.3.4 and runc](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). If the proof gives a reason, the stop is not proven, and the test fails as a test of the account runner with no proven stop.
 
 The cases in [`conformance/gate_entry_trust/pod_stop.json`](conformance/gate_entry_trust/pod_stop.json) give a created pod, a seen container ID and a read pod that prove a stop, and 1 change or more for each rule with the expected reason. The cases in [`conformance/gate_entry_trust/verify.json`](conformance/gate_entry_trust/verify.json) give a result of the pod runner that verifies, a ledger of one runner with a test of the other runner, a test of the pod runner with no proven stop and with no `entry_pod`, and a result that names another runner than its ledger.
+
+#### A run with the pod runner
+
+`nookku gate run FILE --subject S --entry-pod` selects the pod runner. A run takes `--entry-account` or `--entry-pod`, not the two. A gate file with `"entry_trust": "untrusted"` accepts each of the 2 options. This version of Nookku has the runner program, the protocol and the bridge side of the pod runner. It has no pod starter service and no client for one, so the command starts no test and exits with 2. The text below is the contract for that service and for the runner.
+
+Before it makes a gate folder, the run refuses in each of these cases. It exits with 2 and starts no test:
+
+- The run has no pod starter.
+- The egress answer of the project has a stdio MCP server with a variable (section 7.12). The wrapper of such a server uses an abstract Unix socket and the user ID of its peer, and the two do not cross a pod boundary.
+- A variable of `entry_env` is not set, as for the account runner.
+
+The run has no path check, because the entry has no file system of the Workspace container. The Workspace container needs no right on the cluster API.
+
+**The pod starter.** The pod starter is the only part with rights on the cluster API. The bridge uses 3 operations:
+
+| Operation | The bridge gives | The pod starter gives |
+|---|---|---|
+| create | The request, an object with 3 keys. `runner`: the text of the runner program. `address`: an object with `host`, `port` and `token`, the address where the runner connects and the token of the test. `limits`: an object with `deadline`, the most seconds of the pod. | An object with 2 keys. `request`: the pod object that the pod starter sent to the cluster API. `pod`: the pod object of the create answer, with no change. |
+| read | The name of the pod. | The pod object of a read answer, with no change. |
+| delete | The name of the pod. | Nothing. |
+
+The pod starter makes the pod object from its own template. A request gives no image, no command and no volume. The template has 1 init container and 1 container with the name `entry`, as the stop proof needs. Process 1 of each of the 2 containers is the runner program: with the role `project` in the init container, and with the role `entry` in the container `entry`. If an operation fails, the test fails as for a stop that is not proven.
+
+**The check of a created pod.** An admission step of the cluster can change a pod before the cluster API stores it, for example to add a container. Thus the bridge compares `pod` with `request` before it accepts a connection of the runner. The check is a function of the 2 objects, and it reads nothing else. The rules are in order, and the check gives the reason of the first rule that fails:
+
+| Rule | The check needs | Reason |
+|---|---|---|
+| 1 | `request` is a JSON object with the `kind` `Pod`. | `the request is not a pod object` |
+| 2 | `pod` is a JSON object with the `kind` `Pod`. | `the create answer is not a pod object` |
+| 3 | `metadata.name` and `metadata.namespace` of `request` are strings that are not empty, and `pod` has the same 2 values. | `the pod does not have the name and the namespace of the request` |
+| 4 | `metadata.labels` of `pod` is the same object as in `request`, and so is `metadata.annotations`. An absent key is the same as an empty object. | `the pod does not have the labels and the annotations of the request` |
+| 5 | `spec` of `pod` is the `spec` of `request`, with the compare rule below. | `the pod spec is not the spec of the request: ` and the path of the first difference |
+
+The compare rule of rule 5 is for 2 values, the value of `request` and the value of `pod`:
+
+- 2 objects are the same if each key of the 2 objects is the same. The compare reads the keys in sorted order. A key of `request` must be in `pod`. A key that only `pod` has is a difference, but not if it is a permitted added key.
+- 2 lists are the same if they have the same length and each element is the same as the element at its position.
+- 2 other values are the same if they have the same JSON type and the same value. Thus `false` is not `0`.
+
+The permitted added keys are the keys that the cluster API sets when a request does not have them. In `spec`: `dnsPolicy`, `preemptionPolicy`, `priority`, `schedulerName`, `serviceAccount`, `serviceAccountName`, `terminationGracePeriodSeconds` and `tolerations`. In each element of `spec.containers` and of `spec.initContainers`: `imagePullPolicy`, `terminationMessagePath` and `terminationMessagePolicy`. The list is a fixed list. I made it from the default values of the cluster API, with no measurement on a cluster. A path names each key with a dot and each list position in brackets, for example `spec.containers[0].image`. The path of a list with another length is the path of the list.
+
+If the check gives a reason, the bridge deletes the pod and the test fails as for a stop that is not proven. The cases are in [`conformance/gate_entry_trust/pod_spec.json`](conformance/gate_entry_trust/pod_spec.json).
+
+**The connection of the runner.** The runner program is one text of Python, with the standard library only (`pod_entry.py`). The bridge listens on the `host` of the pod starter. The runner connects with TCP, one connection for each role. Each side sends frames. A frame is 1 byte for the kind, 4 bytes for the length of the payload as an unsigned number in network byte order, and the payload.
+
+| From | Kind | Payload | Most bytes |
+|---|---|---|---|
+| runner | `H` | The hello: a JSON object with exactly the keys `v` (the number 1), `role` (`project` or `entry`) and `token`. | 1024 |
+| runner | `P` | Empty. The project copy is in the project folder. | 0 |
+| runner | `O`, `E` | Bytes of the standard output and of the standard error of the entry. | 1048576 (1 MiB) |
+| runner | `o`, `e` | Empty. The end of the standard output and of the standard error. | 0 |
+| runner | `X` | The exit of the entry: a JSON object with exactly the key `code`, an integer from -255 to 255. A negative code is the number of a signal. | 1024 |
+| runner | `F` | Bytes of the file stream. | 1048576 |
+| runner | `f` | Empty. The end of the file stream. | 0 |
+| bridge | `T` | Bytes of the project copy, a tar stream. | 1048576 |
+| bridge | `t` | Empty. The end of the project copy. | 0 |
+| bridge | `S` | The start object: a JSON object with exactly the keys `argv`, `cwd` and `env`. | 1048576 |
+| bridge | `I` | Bytes for the standard input of the entry. | 1048576 |
+| bridge | `i` | Empty. The end of the standard input. | 0 |
+| bridge | `G` | Empty. The runner must send the file stream now. | 0 |
+| bridge | `Q` | Empty. The runner must stop. | 0 |
+
+Each limit is a chosen value, not a measurement. The bridge sends and records the bytes of `I`, `O` and `E` with no change. The tap is in the Workspace container, so it records the bytes at the trusted side, as with the account runner.
+
+The start object has these rules. `argv` is a list of 1 string or more. `cwd` is the working folder as a path from the project folder, with `/` between its parts: `.` for the project folder itself, and no part that is empty, `.` or `..` in another path. `env` is an object of strings, and it is the full environment of the entry. A name of `env` is not empty and has no `=`. No string has a NUL character. The runner sets `HOME`, `TMPDIR` and `NOOKKU_TEST_DIR` to its scratch folder. The bridge refuses a start object that breaks a rule and starts no pod.
+
+The bridge makes a new token for each entry pod, from 32 random bytes. These rules apply to a connection:
+
+- The first frame is the hello, and it comes in 10 seconds. The bridge compares the token in constant time. If the hello is late or not valid, has another role than the bridge waits for, or has a wrong token, the bridge closes the connection and sends nothing. It then waits for the next connection.
+- The bridge accepts each role one time for a pod: first `project`, then `entry`. The entry can read the token of its runner. A later connection with the token gets no role.
+- The bridge closes the connection for a frame with an unknown kind, a frame above its limit, an `F` frame before the bridge sent `G`, or an `X` frame that is not valid. For the test, this is a closed connection.
+- A closed connection before the end of the test is the end of the entry for the tap: the turn fails as for an entry that exited.
+
+The runner exits with the code 3 if it gets `Q`, if the connection closes or if a frame is not valid. It has no other exit of its own in the role `entry`. Each byte from the runner is data from the entry, and the stop proof does not use it.
+
+The cases of the frame headers, the hello, the exit object and the start object are in [`conformance/gate_entry_trust/pod_frames.json`](conformance/gate_entry_trust/pod_frames.json).
+
+**The project copy.** The init container gets a copy of the project folder as a tar stream and writes it to the project folder of the pod. The container `entry` mounts that folder with read access only. A path of the project is in the copy if none of these is true ([`pod_copy.json`](conformance/gate_entry_trust/pod_copy.json)):
+
+- Its first part is the state folder `.nookku` or the old state folder `.verbatim-relay`.
+- One of its parts is `.git`. A Git folder can hold a copy of an answer key.
+- It is an answer key or is in a folder of answer keys: the path of the app spec answer key of an entry of the gate file, or a path of the policy key `answer_keys`.
+
+Each compare of a part ignores case and uses the Unicode form NFC. The copy has regular files, folders and symbolic links. A link stays a link, and the copy does not read its target. The copy does not have a special file, or a regular file that is the same file as an answer key by its device and its file number. The copy has at most 1073741824 bytes (1 GiB) of file data and 100,000 paths. These are chosen values. If the project is above a limit or a read fails, the test fails before the entry starts.
+
+**The files of the entry.** The scratch folder of the pod is `HOME`, `TMPDIR` and `NOOKKU_TEST_DIR` of the entry. Before the stop, the bridge sends `G`, and the runner sends the files of `app-state/` and the model session files as the file stream. No trusted process can read the scratch folder after the end of the container. The file stream has the form and the limits of the file copy of the account runner ([`entry_probe.py`](src/nookku/entry_probe.py)): a line with a JSON object for each file, with exactly the keys `type` (`file`), `name` and `size`, then the bytes of the file, and a last line `{"end": true}`. The bridge checks each line and writes each file itself, into a new folder. It refuses the stream in each of these cases:
+
+- A name is not a path below `app-state/` or a path of a model session file, has a part that is empty, `.` or `..`, has more than 32 parts, or occurs 2 times.
+- A size is not an integer from 0 to 67108864 (64 MiB), the stream has more than 10,000 files, or the sizes give more than 536870912 bytes (512 MiB).
+- A line has another key or another type. Thus a link or a special file cannot be in the stream.
+- The stream ends before the last line, has bytes after the last line, or does not end in 60 seconds.
+
+If the bridge refuses the stream, it copies no entry file, the test fails and no later test starts, as for a failed copy of the account runner. The bridge still stops the pod and needs the stop proof. The cases are in [`conformance/gate_entry_trust/pod_files.json`](conformance/gate_entry_trust/pod_files.json).
+
+**A test of the pod runner.** The bridge does these steps for the entry of a test:
+
+1. It makes the token, asks the pod starter to create the pod, and makes the check of the created pod.
+2. It accepts the connection with the role `project`, sends the project copy and waits for `P`.
+3. It accepts the connection with the role `entry`. It then reads the pod until the status of the container `entry` has a state with only the key `running` and a `containerID`. This is the seen container ID of the stop proof.
+4. It sends the start object. The limit for the steps 1 to 4 is 120 seconds for the 2 connections and 30 seconds for the container ID.
+5. At the end of the test, it sends `i` and waits for the exit of the entry, as for the account runner. It sends `G` and reads the file stream.
+6. It sends `Q` and closes the connection. It reads the pod until the stop proof has no reason, for at most 60 seconds.
+7. After the proof, it writes `"entry_stopped": true` and `entry_pod` to the manifest, and it deletes the pod. `entry_pod.image` is the `imageID` of the container `entry` in the read pod of the proof. If that pod has no `imageID`, the stop is not proven.
+
+Each time limit is a chosen value. If the proof does not come in its limit, the bridge deletes the pod and the stop is not proven. Then the test has the reason of the proof, no later test starts, and the aggregate verdict is never `pass`. A failed step 1 to 4 has the same result, because the bridge cannot prove the stop of a pod that did not run its runner. The bridge does not observe the targets of the proxies for a test of the pod runner, so the test has no `entry-targets.json`.
 
 #### Evidence of an untrusted entry
 
@@ -1442,7 +1547,7 @@ The result of each proof file names each failure with one of these reasons:
 | `stale` | The age is less than 0 or more than `max_age`. |
 | `above_limit` | Only for a proof file with `bound`. The value of the field is more than `most`. The reason also occurs if the file is not UTF-8 JSON, has a key 2 times in one object, has no such field, or the value is not a number, because then the run cannot show that the value is in the bound. |
 
-**Run.** `nookku gate run <file> --subject <digest> [--entry-account NAME] [--root DIR] [--tests-dir PATH] [--json]`:
+**Run.** `nookku gate run <file> --subject <digest> [--entry-account NAME | --entry-pod] [--root DIR] [--tests-dir PATH] [--json]`:
 
 1. It reads the gate file and checks the subject: 1 to 512 characters with no control character. Nookku does not interpret the subject. It reads the egress answer (section 7.11). If one of these is not valid, it runs no test, writes no folder and exits with 2.
 2. It makes the gate folder `.nookku/gates/<gate id>/`. The gate id is `gate-<date>-<time>-<8 hex digits>`. The random part keeps 2 gate ids different when 2 projects share `NOOKKU_HOME`, because the seal copies of all projects are in one folder. The folder is not in the tests folder, so a gate folder never looks like a test. It writes the bytes of the gate file as `gate.json`.

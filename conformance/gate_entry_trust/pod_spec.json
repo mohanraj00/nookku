@@ -1,0 +1,372 @@
+{
+ "about": "The check of a created pod of the pod runner (SPEC.md section 7.15, A run with the pod runner). With no change, the create answer of the entry pod of a toy shop test is the request with the default values of the cluster API.",
+ "request": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d0",
+   "namespace": "toy-shop-entries",
+   "labels": {"app.kubernetes.io/component": "entry"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "securityContext": {"runAsNonRoot": true, "runAsUser": 10001, "seccompProfile": {"type": "RuntimeDefault"}},
+   "volumes": [
+    {"name": "project", "emptyDir": {"sizeLimit": "1Gi"}},
+    {"name": "scratch", "emptyDir": {"sizeLimit": "1Gi"}}
+   ],
+   "initContainers": [
+    {
+     "name": "project",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "RUNNER TEXT", "project"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.7"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "41873"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-1"}
+     ],
+     "resources": {"limits": {"cpu": "1", "memory": "1Gi"}, "requests": {"cpu": "1", "memory": "1Gi"}},
+     "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}, "readOnlyRootFilesystem": true},
+     "volumeMounts": [{"name": "project", "mountPath": "/nookku/project"}]
+    }
+   ],
+   "containers": [
+    {
+     "name": "entry",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "RUNNER TEXT", "entry"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.7"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "41873"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-1"}
+     ],
+     "resources": {"limits": {"cpu": "1", "memory": "1Gi"}, "requests": {"cpu": "1", "memory": "1Gi"}},
+     "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}, "readOnlyRootFilesystem": true},
+     "volumeMounts": [
+      {"name": "project", "mountPath": "/nookku/project", "readOnly": true},
+      {"name": "scratch", "mountPath": "/nookku/scratch"}
+     ]
+    }
+   ]
+  }
+ },
+ "pod": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d0",
+   "namespace": "toy-shop-entries",
+   "uid": "5b0e2f0c-6d1a-4a57-9c3e-2f8a1d4b7e10",
+   "resourceVersion": "48211",
+   "creationTimestamp": "2026-12-11T10:14:58Z",
+   "labels": {"app.kubernetes.io/component": "entry"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "dnsPolicy": "ClusterFirst",
+   "preemptionPolicy": "PreemptLowerPriority",
+   "priority": 0,
+   "schedulerName": "default-scheduler",
+   "serviceAccount": "default",
+   "serviceAccountName": "default",
+   "terminationGracePeriodSeconds": 30,
+   "tolerations": [
+    {"effect": "NoExecute", "key": "node.kubernetes.io/not-ready", "operator": "Exists", "tolerationSeconds": 300},
+    {"effect": "NoExecute", "key": "node.kubernetes.io/unreachable", "operator": "Exists", "tolerationSeconds": 300}
+   ],
+   "securityContext": {"runAsNonRoot": true, "runAsUser": 10001, "seccompProfile": {"type": "RuntimeDefault"}},
+   "volumes": [
+    {"name": "project", "emptyDir": {"sizeLimit": "1Gi"}},
+    {"name": "scratch", "emptyDir": {"sizeLimit": "1Gi"}}
+   ],
+   "initContainers": [
+    {
+     "name": "project",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "RUNNER TEXT", "project"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.7"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "41873"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-1"}
+     ],
+     "imagePullPolicy": "IfNotPresent",
+     "terminationMessagePath": "/dev/termination-log",
+     "terminationMessagePolicy": "File",
+     "resources": {"limits": {"cpu": "1", "memory": "1Gi"}, "requests": {"cpu": "1", "memory": "1Gi"}},
+     "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}, "readOnlyRootFilesystem": true},
+     "volumeMounts": [{"name": "project", "mountPath": "/nookku/project"}]
+    }
+   ],
+   "containers": [
+    {
+     "name": "entry",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "RUNNER TEXT", "entry"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.7"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "41873"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-1"}
+     ],
+     "imagePullPolicy": "IfNotPresent",
+     "terminationMessagePath": "/dev/termination-log",
+     "terminationMessagePolicy": "File",
+     "resources": {"limits": {"cpu": "1", "memory": "1Gi"}, "requests": {"cpu": "1", "memory": "1Gi"}},
+     "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}, "readOnlyRootFilesystem": true},
+     "volumeMounts": [
+      {"name": "project", "mountPath": "/nookku/project", "readOnly": true},
+      {"name": "scratch", "mountPath": "/nookku/scratch"}
+     ]
+    }
+   ]
+  },
+  "status": {"phase": "Pending", "qosClass": "Guaranteed"}
+ },
+ "cases": [
+  {"name": "same", "about": "The create answer has only the default values of the cluster API.", "changes": [], "expect": null},
+  {
+   "name": "no_default_values",
+   "about": "The create answer has the spec of the request with no added key.",
+   "changes": [
+    {"in": "pod", "path": ["spec", "dnsPolicy"], "remove": true},
+    {"in": "pod", "path": ["spec", "tolerations"], "remove": true},
+    {"in": "pod", "path": ["spec", "containers", 0, "imagePullPolicy"], "remove": true}
+   ],
+   "expect": null
+  },
+  {
+   "name": "other_added_values",
+   "about": "A permitted added key can have each value.",
+   "changes": [
+    {"in": "pod", "path": ["spec", "serviceAccountName"], "value": "toy-shop-entry"},
+    {"in": "pod", "path": ["spec", "priority"], "value": 1000},
+    {"in": "pod", "path": ["spec", "containers", 0, "imagePullPolicy"], "value": "Always"}
+   ],
+   "expect": null
+  },
+  {
+   "name": "request_not_a_pod",
+   "about": "Rule 1. The pod starter gave no request.",
+   "changes": [{"in": "request", "path": [], "value": null}],
+   "expect": "the request is not a pod object"
+  },
+  {
+   "name": "request_is_a_list",
+   "about": "Rule 1.",
+   "changes": [{"in": "request", "path": [], "value": []}],
+   "expect": "the request is not a pod object"
+  },
+  {
+   "name": "created_not_a_pod",
+   "about": "Rule 2. The create answer is a Status object.",
+   "changes": [{"in": "pod", "path": [], "value": {"apiVersion": "v1", "kind": "Status", "status": "Failure", "reason": "Forbidden", "code": 403}}],
+   "expect": "the create answer is not a pod object"
+  },
+  {
+   "name": "other_name",
+   "about": "Rule 3.",
+   "changes": [{"in": "pod", "path": ["metadata", "name"], "value": "nookku-entry-00000000"}],
+   "expect": "the pod does not have the name and the namespace of the request"
+  },
+  {
+   "name": "other_namespace",
+   "about": "Rule 3.",
+   "changes": [{"in": "pod", "path": ["metadata", "namespace"], "value": "default"}],
+   "expect": "the pod does not have the name and the namespace of the request"
+  },
+  {
+   "name": "request_with_no_name",
+   "about": "Rule 3. The 2 objects have no name.",
+   "changes": [
+    {"in": "request", "path": ["metadata", "name"], "remove": true},
+    {"in": "pod", "path": ["metadata", "name"], "remove": true}
+   ],
+   "expect": "the pod does not have the name and the namespace of the request"
+  },
+  {
+   "name": "added_label",
+   "about": "Rule 4. A network policy can select the pod by a label.",
+   "changes": [{"in": "pod", "path": ["metadata", "labels", "team"], "value": "toy-shop"}],
+   "expect": "the pod does not have the labels and the annotations of the request"
+  },
+  {
+   "name": "changed_label",
+   "about": "Rule 4.",
+   "changes": [{"in": "pod", "path": ["metadata", "labels", "app.kubernetes.io/component"], "value": "probe"}],
+   "expect": "the pod does not have the labels and the annotations of the request"
+  },
+  {
+   "name": "no_labels",
+   "about": "Rule 4.",
+   "changes": [{"in": "pod", "path": ["metadata", "labels"], "remove": true}],
+   "expect": "the pod does not have the labels and the annotations of the request"
+  },
+  {
+   "name": "added_annotation",
+   "about": "Rule 4.",
+   "changes": [{"in": "pod", "path": ["metadata", "annotations"], "value": {"sidecar.example/inject": "true"}}],
+   "expect": "the pod does not have the labels and the annotations of the request"
+  },
+  {
+   "name": "empty_annotations",
+   "about": "Rule 4. An empty object is the same as an absent key.",
+   "changes": [{"in": "pod", "path": ["metadata", "annotations"], "value": {}}],
+   "expect": null
+  },
+  {
+   "name": "other_image",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "image"], "value": "registry.example/toy-shop:latest"}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].image"
+  },
+  {
+   "name": "other_init_image",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "initContainers", 0, "image"], "value": "registry.example/toy-shop:latest"}],
+   "expect": "the pod spec is not the spec of the request: spec.initContainers[0].image"
+  },
+  {
+   "name": "added_container",
+   "about": "Rule 5. An admission step added a second container.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 1], "value": {"name": "proxy", "image": "registry.example/proxy:1"}}],
+   "expect": "the pod spec is not the spec of the request: spec.containers"
+  },
+  {
+   "name": "added_init_container",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "initContainers", 1], "value": {"name": "setup", "image": "registry.example/setup:1"}}],
+   "expect": "the pod spec is not the spec of the request: spec.initContainers"
+  },
+  {
+   "name": "added_volume",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "volumes", 2], "value": {"name": "token", "projected": {"sources": []}}}],
+   "expect": "the pod spec is not the spec of the request: spec.volumes"
+  },
+  {
+   "name": "added_volume_mount",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "volumeMounts", 2], "value": {"name": "token", "mountPath": "/var/run/secrets"}}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].volumeMounts"
+  },
+  {
+   "name": "project_mount_with_write_access",
+   "about": "Rule 5. A key of the request is not in the create answer.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "volumeMounts", 0, "readOnly"], "remove": true}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].volumeMounts[0].readOnly"
+  },
+  {
+   "name": "privilege_escalation",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "securityContext", "allowPrivilegeEscalation"], "value": true}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].securityContext.allowPrivilegeEscalation"
+  },
+  {
+   "name": "added_capability",
+   "about": "Rule 5. A key that only the create answer has, below a permitted key of the request.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "securityContext", "capabilities", "add"], "value": ["NET_ADMIN"]}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].securityContext.capabilities.add"
+  },
+  {
+   "name": "other_restart_policy",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "restartPolicy"], "value": "Always"}],
+   "expect": "the pod spec is not the spec of the request: spec.restartPolicy"
+  },
+  {
+   "name": "service_account_token",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "automountServiceAccountToken"], "value": true}],
+   "expect": "the pod spec is not the spec of the request: spec.automountServiceAccountToken"
+  },
+  {
+   "name": "host_network",
+   "about": "Rule 5. A key that only the create answer has, and that is not a permitted added key.",
+   "changes": [{"in": "pod", "path": ["spec", "hostNetwork"], "value": true}],
+   "expect": "the pod spec is not the spec of the request: spec.hostNetwork"
+  },
+  {
+   "name": "node_name",
+   "about": "Rule 5. The create answer names a node.",
+   "changes": [{"in": "pod", "path": ["spec", "nodeName"], "value": "kind-worker"}],
+   "expect": "the pod spec is not the spec of the request: spec.nodeName"
+  },
+  {
+   "name": "ephemeral_container",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "ephemeralContainers"], "value": [{"name": "debug", "image": "registry.example/debug:1"}]}],
+   "expect": "the pod spec is not the spec of the request: spec.ephemeralContainers"
+  },
+  {
+   "name": "other_token",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "env", 2, "value"], "value": "toy-shop-token-2"}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].env[2].value"
+  },
+  {
+   "name": "other_deadline",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "activeDeadlineSeconds"], "value": 86400}],
+   "expect": "the pod spec is not the spec of the request: spec.activeDeadlineSeconds"
+  },
+  {
+   "name": "other_memory_limit",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "resources", "limits", "memory"], "value": "64Gi"}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].resources.limits.memory"
+  },
+  {
+   "name": "container_lifecycle",
+   "about": "Rule 5. A container key that is not a permitted added key.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "lifecycle"], "value": {"preStop": {"exec": {"command": ["true"]}}}}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].lifecycle"
+  },
+  {
+   "name": "termination_path_in_a_volume_mount",
+   "about": "Rule 5. A permitted added key of a container is not permitted at another place.",
+   "changes": [{"in": "pod", "path": ["spec", "containers", 0, "volumeMounts", 0, "terminationMessagePath"], "value": "/dev/termination-log"}],
+   "expect": "the pod spec is not the spec of the request: spec.containers[0].volumeMounts[0].terminationMessagePath"
+  },
+  {
+   "name": "number_for_false",
+   "about": "Rule 5. The number 0 is not the value false.",
+   "changes": [{"in": "pod", "path": ["spec", "automountServiceAccountToken"], "value": 0}],
+   "expect": "the pod spec is not the spec of the request: spec.automountServiceAccountToken"
+  },
+  {
+   "name": "object_for_list",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec", "volumes"], "value": {}}],
+   "expect": "the pod spec is not the spec of the request: spec.volumes"
+  },
+  {
+   "name": "no_spec",
+   "about": "Rule 5.",
+   "changes": [{"in": "pod", "path": ["spec"], "remove": true}],
+   "expect": "the pod spec is not the spec of the request: spec"
+  },
+  {
+   "name": "first_difference_in_sorted_order",
+   "about": "Rule 5. The compare reads the keys in sorted order, so the path is the path of activeDeadlineSeconds.",
+   "changes": [
+    {"in": "pod", "path": ["spec", "restartPolicy"], "value": "Always"},
+    {"in": "pod", "path": ["spec", "activeDeadlineSeconds"], "value": 86400}
+   ],
+   "expect": "the pod spec is not the spec of the request: spec.activeDeadlineSeconds"
+  },
+  {
+   "name": "first_rule_gives_the_reason",
+   "about": "Rule 3 fails before rule 5.",
+   "changes": [
+    {"in": "pod", "path": ["metadata", "namespace"], "value": "default"},
+    {"in": "pod", "path": ["spec", "hostNetwork"], "value": true}
+   ],
+   "expect": "the pod does not have the name and the namespace of the request"
+  }
+ ]
+}
