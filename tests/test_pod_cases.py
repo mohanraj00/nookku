@@ -252,10 +252,10 @@ def test_the_reason_of_a_failed_copy_names_no_file_of_the_project(
     files = pod_copy.members(tmp_path, [])
 
     def changed(root: Path, private: Any, keys: Any) -> Any:
-        # The file of the list is another file at the time of the open.
-        (tmp_path / "toy-shop-secret-name.json").unlink()
-        (tmp_path / "toy-shop-secret-name.json").write_text("{}")
-        (tmp_path / "toy-shop-secret-name.json").with_suffix(".old").write_text("")
+        # The file of the list is another file at the time of the open. The 2 files exist at the
+        # same time, because Linux can give the inode number of a deleted file to a new file.
+        (tmp_path / "new").write_text("{}")
+        (tmp_path / "new").replace(tmp_path / "toy-shop-secret-name.json")
         return files
 
     monkeypatch.setattr(pod_copy, "_members", changed)
