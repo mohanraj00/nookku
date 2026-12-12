@@ -1,0 +1,13 @@
+{
+ "test": "20261211-090000-ak06",
+ "model_sessions": [],
+ "answer_key": {
+  "file": "keys/refusals.json",
+  "sha256": "df615709b579b384275ac06c5fee67a98fd519527c0de6c41c752012ff7e38ad",
+  "source": "the refusal rules of the toy shop, 2026-12-01",
+  "version": "2",
+  "field": "outcome",
+  "match": "exact",
+  "tolerance": null
+ }
+}

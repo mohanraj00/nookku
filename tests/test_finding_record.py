@@ -123,7 +123,10 @@ def test_an_adjudicated_mismatch_and_an_issue_row_of_a_person_give_records(
         "match": "number",
         "tolerance": TINY,
         "field": "count",
+        "key_file": "keys/stock.json",
     }
+    # A mismatch has key_file, so it has the version 1.1. An issue row has the version 1.0.
+    assert (key["version"], issue["version"]) == ("1.1", "1.0")
     assert key["observed"] == "12" and key["issue"] is None
     adjudication = key["adjudication"]
     assert {**adjudication, "ts": 0} == {
@@ -293,6 +296,7 @@ def test_the_cases_cover_the_issue_and_the_version_rules() -> None:
     names = {c.stem for c in CASES}
     wanted = {"valid_answer_key_mismatch", "valid_issue_row", "missing_field"}
     wanted |= {"seal_digest_mismatch", "valid_unknown_field", "unknown_major_version"}
+    wanted |= {"valid_key_file", "key_file_not_a_string"}
     assert wanted <= names
 
 
@@ -462,6 +466,7 @@ def test_a_record_of_an_answer_with_fields_holds_the_first_field_that_did_not_ma
         "match": "exact",
         "tolerance": None,
         "field": "reply",
+        "key_file": "keys/stock.json",
     }
     assert record["observed"] == json.dumps(reply)
     assert record["id"] == f"{folder.name}/answer_key_mismatch/2"

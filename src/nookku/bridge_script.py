@@ -23,17 +23,25 @@ def _running(
     play: Path | None,
     account: AccountRunner | None,
     entry_env: dict[str, str] | None,
+    answers: tuple[Path, dict[str, Any]] | None,
 ) -> Iterator[dict[str, Any]]:
     if account is None:
         cur = bridge.start(
-            root, entry_name=entry_name, script_path=script_path, egress=egress, play=play
+            root,
+            entry_name=entry_name,
+            script_path=script_path,
+            egress=egress,
+            play=play,
+            answers=answers,
         )
         try:
             yield cur
         finally:
             cur["manifest"] = bridge.end(root, find_stopped=False) or {}
     else:
-        folder, _ = bridge._prepare_start(root, entry_name, script_path, egress, None, play)
+        folder, _ = bridge._prepare_start(
+            root, entry_name, script_path, egress, None, play, answers
+        )
         with running(
             root,
             folder.name,
@@ -56,10 +64,13 @@ def run_script(
     play: Path | None = None,
     account: AccountRunner | None = None,
     entry_env: dict[str, str] | None = None,
+    answers: tuple[Path, dict[str, Any]] | None = None,
 ) -> tuple[bool, list[str], Path]:
     """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the
-    recorded backends of that base test folder. Return (passed, the report lines, the test
-    folder). With gate, a verdict that is not `pass` also fails the run (SPEC.md section 7.14).
+    recorded backends of that base test folder. With `answers`, the test is a gate test with its
+    own answer key: the copy of the key file and the manifest key (SPEC.md section 7.15). Return
+    (passed, the report lines, the test folder). With gate, a verdict that is not `pass` also
+    fails the run (SPEC.md section 7.14).
 
     Each message of the script goes to the entry byte for byte, as a relay row with the harness
     script. The lines name the test, the count of turns, the audit and the trace. They do not
@@ -70,7 +81,7 @@ def run_script(
         during = script.timing(data)
     except script.ScriptError as e:
         raise bridge.BridgeError(str(e)) from None
-    with _running(root, script_path, entry_name, egress, play, account, entry_env) as cur:
+    with _running(root, script_path, entry_name, egress, play, account, entry_env, answers) as cur:
         folder = Path(cur["dir"])
         relay = folder / "relay.jsonl"
         sent, failed = 0, None

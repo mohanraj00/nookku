@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import time
 from decimal import (
     MAX_EMAX,
@@ -116,6 +117,14 @@ def read(root: Path, files: list[tuple[str, str]]) -> tuple[dict[str, Any] | Non
         key = parse(data, declared["match"], declared["tolerance"])
     except ValueError as e:
         raise ConfigError(f"the answer key {file!r} is not valid: {e}") from None
+    return record_of(file, data, key, declared), data
+
+
+def record_of(
+    file: str, data: bytes, key: dict[str, Any], declared: dict[str, Any]
+) -> dict[str, Any]:
+    """The manifest key `answer_key` of a key file (SPEC.md section 7.17): its path, the SHA-256
+    of its bytes, the source and the version of the parsed key, and the declared rule."""
     return {
         "file": file,
         "sha256": hashlib.sha256(data).hexdigest(),
@@ -124,7 +133,51 @@ def read(root: Path, files: list[tuple[str, str]]) -> tuple[dict[str, Any] | Non
         "field": declared["field"],
         "match": declared["match"],
         "tolerance": declared["tolerance"],
-    }, data
+    }
+
+
+def rule_problem(match: Any, tolerance: Any, field: Any) -> str | None:
+    """The reason that a match, a tolerance (None for no tolerance) and a field (an empty string
+    for no field) are not the rule of a key, or None."""
+    if match not in MATCHES:
+        return "the match must be exact or number"
+    if match == "exact" and tolerance is not None:
+        return "the match exact takes no tolerance"
+    if match == "number" and not (isinstance(tolerance, str) and TOLERANCE.fullmatch(tolerance)):
+        return "the match number needs a tolerance string such as 0.5"
+    if not isinstance(field, str) or (field and not all(field.split("."))):
+        return "the field must be a dot path such as count"
+    return None
+
+
+def given(copy: Path, record: Any) -> bytes:
+    """The bytes of the key copy that a gate run gives the bridge for a test with its own key
+    (SPEC.md section 7.15, "The answer key of a test"). `record` is the manifest key that the run
+    made from the copy. Raise ValueError if the record is not valid, if the copy cannot be read,
+    if its SHA-256 is not the SHA-256 of the record, or if it breaks the rules of the key file."""
+    names = ("file", "sha256", "source", "version")
+    if (
+        not isinstance(record, dict)
+        or set(record) != {*names, "field", "match", "tolerance"}
+        or not all(isinstance(record[name], str) and record[name] for name in names)
+        or rule_problem(record["match"], record["tolerance"], record["field"]) is not None
+    ):
+        raise ValueError("the answer_key of the gate run is not valid")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(copy, flags)
+        with os.fdopen(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise ValueError("the key copy of the gate run is not a file")
+            data = f.read()
+    except OSError as e:
+        raise ValueError(f"cannot read the key copy of the gate run: {e.strerror}") from None
+    if hashlib.sha256(data).hexdigest() != record["sha256"]:
+        raise ValueError("the SHA-256 of the key copy is not the SHA-256 of the gate run")
+    key = parse(data, record["match"], record["tolerance"])
+    if (key["source"], key["version"]) != (record["source"], record["version"]):
+        raise ValueError("the source or the version of the key copy is not the one of the gate run")
+    return data
 
 
 def _no_constant(name: str) -> Any:

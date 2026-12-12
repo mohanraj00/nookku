@@ -435,10 +435,10 @@ def spec_bytes(root: Path, path: str, what: str = "spec file") -> bytes:
     """The bytes of one spec file. The file is opened with no follow of a last symlink and
     must be a regular file of SPEC_LIMIT bytes or less, so a file that changes after the check
     cannot make the read follow a symlink, block or take all of the memory. Raise ConfigError."""
-    return _regular_bytes(spec_file(root, path, what), f"{FILE}: ", f"the {what} {path!r}")
+    return regular_bytes(spec_file(root, path, what), f"{FILE}: ", f"the {what} {path!r}")
 
 
-def _regular_bytes(file: Path, prefix: str, what: str) -> bytes:
+def regular_bytes(file: Path, prefix: str, what: str) -> bytes:
     """The bytes of a regular file of SPEC_LIMIT bytes or less, read with no follow of a last
     symlink. Raise ConfigError with `prefix` and `what`, the name of the file in the error."""
     import stat
@@ -497,7 +497,7 @@ def spec_copy_bytes(folder: Path, n: int, path: str) -> bytes:
         raise ConfigError(f"the copy {name} is not a file")
     if not copy.exists():
         raise ConfigError(f"the test folder has no copy {name}")
-    return _regular_bytes(copy, "", f"the copy {name}")
+    return regular_bytes(copy, "", f"the copy {name}")
 
 
 def spec_hashes(root: Path, spec: list[str]) -> list[dict[str, str]]:
