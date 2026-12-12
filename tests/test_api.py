@@ -38,16 +38,31 @@ def _shop(root: Path) -> Path:
     return path
 
 
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """The folders of the project that the first test builds: see `project`."""
+    return {"folder": tmp_path_factory.mktemp("built")}
+
+
 @pytest.fixture
-def project(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Path:
-    """A project with 1 gate run (and its 1 test) and 1 more scripted test."""
-    root = tmp_path / "shop"
-    path = _shop(root)
-    argv = ["gate", "run", str(path), "--subject", SUBJECT, "--root", str(root), "--json"]
-    assert main(argv) == 0
-    passed, _, _ = bridge.run_script(root, root / "gates" / "scripts" / "refund.jsonl")
-    assert passed
-    capsys.readouterr()
+def project(built: dict[str, Path], seal_home: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    """A project with 1 gate run (and its 1 test) and 1 more scripted test. The build takes some
+    seconds, so only the first test does it. Each test gets a new copy of the project and of its
+    seals, at the path of the build, because the records have this path."""
+    root, kept = built["folder"] / "shop", built["folder"] / "kept"
+    if not kept.exists():
+        path = _shop(root)
+        argv = ["gate", "run", str(path), "--subject", SUBJECT, "--root", str(root), "--json"]
+        assert main(argv) == 0
+        passed, _, _ = bridge.run_script(root, root / "gates" / "scripts" / "refund.jsonl")
+        assert passed
+        capsys.readouterr()
+        shutil.copytree(seal_home, kept / "home", symlinks=True)
+        shutil.copytree(root, kept / "shop", symlinks=True)
+    else:
+        shutil.rmtree(root)
+        shutil.copytree(kept / "shop", root, symlinks=True)
+        shutil.copytree(kept / "home", seal_home, symlinks=True, dirs_exist_ok=True)
     return root
 
 
