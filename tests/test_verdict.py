@@ -54,8 +54,9 @@ def test_each_case_gives_its_verdict(case: Path, tmp_path: Path) -> None:
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     if given["counts"] is not None:
         report = {"counts": given["counts"]}
-        if "answers" in given:
-            report["answers"] = given["answers"]
+        for key in ("answers", "citations"):
+            if key in given:
+                report[key] = given[key]
         (folder / "findings.json").write_text(json.dumps(report))
     if "adjudications" in given:
         (folder / verdict.ADJUDICATIONS).write_text(given["adjudications"], encoding="utf-8")

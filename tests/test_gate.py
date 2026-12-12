@@ -1961,6 +1961,34 @@ def _entry_evidence_records(path: Path, case: dict) -> dict:
             },
             {"type": "user", "timestamp": stamp, "message": {"content": [got]}},
         )
+    if source == "span" or case.get("span"):
+        # A tool span of the app with the locator (SPEC.md section 8.6, "Citation evidence").
+        rows(
+            "otel.jsonl",
+            {
+                "v": 1,
+                "type": "span",
+                "received": now + 1,
+                "service": "toy-shop",
+                "resource": {"service.name": "toy-shop"},
+                "scope": "toy-shop",
+                "trace_id": "0af7651916cd43dd8448eb211c80319c",
+                "span_id": "b7ad6b7169203331",
+                "parent_span_id": None,
+                "name": "execute_tool stock",
+                "start": now,
+                "end": now + 0.5,
+                "attributes": {
+                    "gen_ai.operation.name": "execute_tool",
+                    "gen_ai.tool.name": "stock",
+                    "gen_ai.tool.call.result": "mugs/blue",
+                },
+                "events": [],
+                "status": {"code": 0, "message": None},
+            },
+        )
+    if "citation_evidence" in case:
+        manifest["trace"]["citation_evidence"] = case["citation_evidence"]
     manifest["egress"] = {"answer": answer, "proxies": {}}
     if what == "missing_trace_point":
         names = {"session": "assistant", "backend": "stock GET /stock", "model_api": "openai"}
@@ -2100,6 +2128,55 @@ def test_gate_computes_entry_evidence(
         else:
             assert "entry_supplied" not in result["tests"][0]
     assert verdicts == [case.get("verdict", "pass")] * 2
+
+
+def test_gate_verify_refuses_app_citation_evidence_with_no_entry_supplied(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With citation_evidence `app`, a locator that only a tool span of the app resolves gives
+    no finding in the untrusted mode. The gate result names citation_not_read as entry-supplied,
+    and `--no-entry-supplied` refuses the result (SPEC.md sections 7.15 and 8.6, #819)."""
+    from nookku import trace
+
+    case = next(c for c in EVIDENCE_CASES if c["case"] == "app_span_result")
+    data, inputs, ledger, _ = _case_run(ROOT / "conformance/gate/pass", tmp_path)
+    top = json.loads(data)
+    name = top["tests"][0]["name"]
+    top["tests"] = [{**top["tests"][0], "limits": {"citation_not_read": 0}}]
+    folder = Path(ledger["tests_dir"]) / ledger["tests"][0]["test"]
+    manifest = _entry_evidence_records(folder, case)
+    inputs = {name: {**inputs[name], "script.jsonl": (folder / "script.jsonl").read_bytes()}}
+    manifest.update(entry_trust=ACCOUNT_MODE, entry_stopped=True, entry_supplied=[])
+    ledger["entry_trust"] = ACCOUNT_MODE
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    report = trace.build(folder)
+    assert report["counts"]["citation_not_read"] == 0
+    assert [(r["evidence"], r["source"]) for r in report["citations"]] == [
+        ("app", {"file": "otel.jsonl", "line": 1})
+    ]
+    assert verdict.build(folder)["citation_evidence"] == {"app_only": 1}
+    seal.write(folder)
+    pinned = {**{key: manifest[key] for key in gate.PINNED}, "verdict_limits": []}
+    ledger["tests"] = [gate.ledger_row(name, folder, None, pinned, None)]
+    data = json.dumps(top).encode()
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger))
+    assert result["verdict"] == "pass"
+    assert result["tests"][0]["entry_supplied"] == ["citation_not_read"]
+    out = tmp_path / ".nookku/gates/gate-case"
+    for file, body in inputs[name].items():
+        path = out / "inputs" / name / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+    (out / "gate.json").write_bytes(data)
+    (out / "run.json").write_text(json.dumps(ledger))
+    (out / "result.json").write_text(json.dumps(result))
+    seal.write(out)
+    # The verify computes the verdict again from the sealed files of the test.
+    args = ["gate", "verify", str(out), "--root", str(tmp_path), "--entry-trust", "untrusted"]
+    assert main(args) == 0
+    assert "citation_not_read" in capsys.readouterr().out
+    assert main([*args, "--no-entry-supplied"]) == 2
+    assert "citation_not_read" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

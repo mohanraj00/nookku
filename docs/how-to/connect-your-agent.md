@@ -1,6 +1,6 @@
 # Connect your own agent
 
-Release: nookku 1.2.0.
+Release: nookku 1.2.0. Not in a release yet: the rule for the tool spans of an app on another host comes in the next release.
 
 A test runs your app through an [entry](../reference/glossary.md#entry): a thin wrapper that starts the app and speaks the [agent contract](../reference/glossary.md#agent-contract). The entry and its configuration are in `.nookku/`. Your app's code does not change.
 
@@ -345,6 +345,28 @@ PASS
 | On | Plugin: `/nookku start`. Project hooks: the prompt `nookku start`. | Plugin: `/nookku on`. Project hooks: `nookku mode on`. |
 | Off | Plugin: `/nookku end`. Project hooks: the prompt `nookku end`. | Plugin: `/nookku off`. Project hooks: `nookku mode off`. |
 | Streamed replies | The entry joins the stream into one reply. | Only with the `openai` adapter. |
+
+## If your app runs on another host
+
+Some apps do not run on the computer of the test: an app on a phone, an app in a simulator or an emulator, or a browser page. The entry still runs on the computer of the test. It sends each message to the app and gets the reply. [ADR 0004](../contributing/adr/0004-in-process-agent.md#question-4-how-does-an-app-on-another-host-connect) gives the connection for each host: a local port for a simulator, `adb forward` and `adb reverse` for an Android device, a tunnel for an iPhone, and a WebSocket for a browser page.
+
+Such an app often reads its content in its own process. Then no proxy records a read, and the check `citation_not_read` needs the tool spans of the app, with the config key [`citation_evidence`](../reference/config.md#test-keys) `app`. Not each host can send a span to the receiver of the test, which listens on `127.0.0.1` and answers only `POST`. One rule works for each host: **the entry carries the spans.**
+
+1. The app makes one span for each read: `gen_ai.operation.name` is `execute_tool`, `gen_ai.tool.name` is the name of the tool, and `gen_ai.tool.call.result` is the result ([SPEC.md section 8.6](../../SPEC.md#86-findings), "Citation evidence").
+2. The app ends each span before it sends the reply.
+3. The app gives its spans to the entry together with the reply.
+4. The entry sends the spans to `OTEL_EXPORTER_OTLP_ENDPOINT` with `POST /v1/traces` ([SPEC.md section 7.5](../../SPEC.md#75-otlp-receiver)).
+5. The entry then writes the output line with the reply.
+
+The trace finds the turn of a span from its start time, and another host has another clock. A span with a wrong time gets no turn or a wrong turn, and then it resolves no locator. Thus the entry moves the times of each span to its own clock:
+
+1. The entry records the time when it sends the message to the app.
+2. The app sends the time when it got the message, on its own clock.
+3. The entry adds the difference (time 1 minus time 2) to the start and the end of each span.
+
+A span between the message and the reply on the clock of the app is then in the window of its turn. [A test](../../tests/test_citation_evidence.py) shows the rule on a toy shop record: a span of a clock that is 1 hour behind resolves no locator, and the same span resolves its locator after the move.
+
+Nookku has no helper for such an entry, and no test of this repo runs a phone, a simulator or a browser. Write the entry, and make sure that `nookku check` gets a reply from the real app. The spans are a statement of the app, so the result names them as `app` evidence. `nookku` does not see the build on the device. Thus the subject digest of a [gate run](gate-a-release.md) must name that build.
 
 ## When the app changes
 

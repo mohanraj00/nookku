@@ -2270,7 +2270,7 @@ A source is a record of the test folder. `findings.json` shows each one: a sessi
 | `turn_without_model` | A session with items. |
 | `call_cut` | A session with items and the `harness` `claude-code`, `backend.jsonl`, `mcp.jsonl`, `database.jsonl`. |
 
-Each other check is never in the list. A check of the list can still have findings: with `citation_evidence` `record`, the offline toy shop gives a `citation_not_read` finding for each locator, and the list names the check. The list is about the full test. A check that has a source can still have a turn with nothing to read. The case [`conformance/trace/no_source/`](conformance/trace/no_source/) gives a test with no model record.
+Each other check is never in the list. The table has the checks of [ADR 0004](docs/contributing/adr/0004-in-process-agent.md), question 5, whose result gives no other sign of the missing record. Thus the list is not a full list of the checks with nothing to read: `span_error` and `otel_tool_not_in_session` also read `otel.jsonl`, `mcp_task_unfinished` reads `mcp.jsonl`, and they are not in the table. A check of the list can still have findings: with `citation_evidence` `record`, the offline toy shop gives a `citation_not_read` finding for each locator, and the list names the check. The list is about the full test. A check that has a source can still have a turn with nothing to read. The case [`conformance/trace/no_source/`](conformance/trace/no_source/) gives a test with no model record.
 
 ### 8.7 Performance
 

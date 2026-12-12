@@ -13,6 +13,7 @@ from typing import Any
 
 from nookku import answer_key, app_spec, gate_trust, issues, retrieval, seal
 from nookku.answer_check import KEY_UNUSABLE
+from nookku.check_keys import trace_keys
 from nookku.citations import SCOPE_UNUSABLE
 from nookku.record import RecordError, json_text, loads, read_manifest
 from nookku.trace import CHECKS, one_line
@@ -23,6 +24,10 @@ MANIFEST = "manifest.json"
 ADJUDICATIONS = answer_key.ADJUDICATIONS
 EVALUATION = issues.FILE
 MISMATCH = "answer_key_mismatch"
+# The key of verdict.json for a test with the citation evidence of the app, and the problem of
+# a findings.json with no valid list of that evidence (SPEC.md section 8.6).
+CITATION_EVIDENCE = "citation_evidence"
+NO_CITATIONS = f"{FINDINGS} has no valid citations list."
 VERSION = 1
 SECTION = "verdict"
 COLUMNS = ("finding", "most")
@@ -248,6 +253,13 @@ def compute(
         problems += _key_problems(findings)
     problems += _key_problems(findings, "citation_out_of_scope", SCOPE_UNUSABLE)
     problems += _key_problems(findings, retrieval.CHECK, retrieval.UNUSABLE)
+    app_only = None
+    by_app = trace_keys(manifest)["citation_evidence"] == "app"
+    if by_app:
+        # A pass can come from a statement of the app, so the verdict gives the count.
+        app_only = _app_only(findings)
+        if app_only is None:
+            problems.append(NO_CITATIONS)
     counted = dict(counts)
     tally = None
     if adjudications is not None:
@@ -295,6 +307,9 @@ def compute(
         "classes": classes,
         "problems": problems,
     }
+    if by_app:
+        # Only a test with the citation evidence of the app has the key (SPEC.md section 8.6).
+        report[CITATION_EVIDENCE] = {"app_only": app_only}
     if tally is not None:
         # Only a test with adjudications has the key.
         report["adjudications"] = tally
@@ -302,6 +317,20 @@ def compute(
         # Only a test with a limit of an issue class has the key.
         report["issues"] = rows
     return report
+
+
+def _app_only(findings: bytes | None) -> int | None:
+    """The count of the locators that only a tool span of the app resolved, from the list
+    `citations` of findings.json (SPEC.md section 8.6, "Citation evidence"). None if the list
+    is not valid."""
+    report = _report(findings)
+    rows = report.get("citations") if isinstance(report, dict) else None
+    if not isinstance(rows, list):
+        return None
+    kinds = [r.get("evidence", "") if isinstance(r, dict) else "" for r in rows]
+    if not all(k is None or (isinstance(k, str) and k in ("record", "app")) for k in kinds):
+        return None
+    return kinds.count("app")
 
 
 def _report(findings: bytes | None) -> Any:
@@ -391,9 +420,10 @@ def summary(report: dict[str, Any] | None) -> str:
     if report is None:
         return f"Verdict: fail. The test folder has no valid {FILE}."
     decided = _decided(report.get("adjudications"))
+    by_app = _by_app(report.get(CITATION_EVIDENCE))
     if report["verdict"] == PASS:
         count = len(report.get("limits") or {})
-        return f"Verdict: pass ({count} {'limit' if count == 1 else 'limits'}).{decided}"
+        return f"Verdict: pass ({count} {'limit' if count == 1 else 'limits'}).{by_app}{decided}"
     tally = report.get("adjudications")
     reasons = []
     for c in report["classes"]:
@@ -411,7 +441,18 @@ def summary(report: dict[str, Any] | None) -> str:
             reasons.append(f"{r['class']}: {text} issue rows, the limit is {r['most']}")
     reasons += [str(p) for p in report["problems"]]
     # A part of the app spec can hold any text, so each reason shows on one line.
-    return f"Verdict: fail. {'; '.join(one_line(r).rstrip('.') for r in reasons)}.{decided}"
+    reason = "; ".join(one_line(r).rstrip(".") for r in reasons)
+    return f"Verdict: fail. {reason}.{by_app}{decided}"
+
+
+def _by_app(evidence: Any) -> str:
+    """The sentence of the verdict line for a test with locators that only a tool span of the
+    app resolved (SPEC.md section 7.14). Empty for a count of 0 or no count."""
+    count = evidence.get("app_only") if isinstance(evidence, dict) else None
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+        return ""
+    what = "1 locator has" if count == 1 else f"{count} locators have"
+    return f" Citation evidence: {what} only app evidence."
 
 
 def _decided(tally: Any) -> str:
