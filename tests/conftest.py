@@ -1,6 +1,17 @@
+import socketserver
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+
+@pytest.fixture(autouse=True, scope="session")
+def short_server_stop() -> Iterator[None]:
+    """The `shutdown()` of a server waits until `serve_forever` looks for the stop. The default
+    is each 0.5 seconds, and a test can stop 3 servers. This time has no effect on a request."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(socketserver.BaseServer.serve_forever, "__defaults__", (0.02,))
+        yield
 
 
 @pytest.fixture(autouse=True)

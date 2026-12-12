@@ -20,17 +20,26 @@ BRIDGE, API = ("10.244.1.5", 40001), ("10.96.0.1", 443)
 class Network:
     """`rule` gives the time when a try connects: it gets the address and the start of the try.
     None is a try with no result, as for a dropped packet, and "refused" is an error. `pauses`
-    gives the seconds in which the program does not run, from a time."""
+    gives the seconds in which the program does not run, from a time. `slow` gives the seconds
+    that the start of each try takes. `jump` gives the number of a read of the clock, and the
+    program does not run for 5 seconds before this read."""
 
     def __init__(self, rule: Callable[[Any, float], float | str | None]) -> None:
         self.rule, self.now = rule, 0.0
         self.pauses: dict[float, float] = {}
+        self.slow, self.jump, self.reads = 0.0, 0, 0
         self.starts: list[tuple[Any, float]] = []
         self.open: set[Try] = set()
         self.most = 0
 
+    def monotonic(self) -> float:
+        self.reads += 1
+        if self.reads == self.jump:
+            self.now += 5.0
+        return self.now
+
     def select(self, read: Any, write: list[Try], error: Any, left: float) -> Any:
-        assert left > 0 and set(write) == self.open
+        assert left >= 0 and set(write) == self.open
         ends = [one.end for one in write if one.end is not None]
         self.now = max(self.now, min([*ends, self.now + left]))
         for start in [start for start in self.pauses if start <= self.now]:
@@ -49,6 +58,7 @@ class Try:
         net = self.network
         net.starts.append((address, net.now))
         when = net.rule(address, net.now)
+        net.now += net.slow
         if when == "unreachable":
             return errno.ENETUNREACH
         if when == "refused":
@@ -67,15 +77,18 @@ class Try:
 
 @pytest.fixture
 def run(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
-    def use(what: str, rule: Any, **pauses: float) -> tuple[Any, Network]:
+    def use(
+        what: str, rule: Any, slow: float = 0.0, jump: int = 0, **pauses: float
+    ) -> tuple[Any, Network]:
         net = Network(rule)
+        net.slow, net.jump = slow, jump
         net.pauses = {float(at[1:]): seconds for at, seconds in pauses.items()}
         toy = types.SimpleNamespace(
             socket=lambda *args: Try(net), AF_INET=0, SOCK_STREAM=0, SOL_SOCKET=0, SO_ERROR=0
         )
         monkeypatch.setattr(pod_entry, "socket", toy)
         monkeypatch.setattr(pod_entry, "select", types.SimpleNamespace(select=net.select))
-        monkeypatch.setattr(pod_entry, "time", types.SimpleNamespace(monotonic=lambda: net.now))
+        monkeypatch.setattr(pod_entry, "time", types.SimpleNamespace(monotonic=net.monotonic))
         monkeypatch.setenv(pod_entry.HOST, BRIDGE[0])
         monkeypatch.setenv(pod_entry.PORT, str(BRIDGE[1]))
         monkeypatch.setenv(pod_entry.API_HOST, API[0])
@@ -138,6 +151,39 @@ def test_a_pause_of_the_program_is_not_a_quiet_time(run: Callable[..., Any]) -> 
     active, net = run("settle", _until(0.5), t1=5.0)
     # The pause ends at the time 6, and the quiet time starts there.
     assert active is True and 9.0 <= net.now <= 9.3
+
+
+def test_one_long_step_is_not_a_quiet_time(
+    monkeypatch: pytest.MonkeyPatch, run: Callable[..., Any]
+) -> None:
+    """On a slow computer, 1 step can be longer than the short quiet time of the toy cluster."""
+    monkeypatch.setattr(pod_entry, "SETTLE", 0.05)
+    active, net = run("settle", _until(99.0))
+    assert active is False and 30.0 <= net.now <= 30.3
+
+
+@pytest.mark.parametrize("slow", [0.05, 0.12, 0.4, 0.8])
+def test_a_slow_program_reads_the_result_of_each_try(slow: float, run: Callable[..., Any]) -> None:
+    """The start of a try can take longer than the time between 2 tries."""
+    active, net = run("settle", _until(99.0), slow=slow)
+    assert active is False and 30.0 <= net.now <= 31.0
+    active, net = run("settle", _until(5.0), slow=slow)
+    assert active is True and net.now >= 8.0 - slow
+    # The probe starts 2 tries in each step.
+    assert run("probe", _until(99.0), slow=slow / 2)[0] == 0
+    only_api = run("probe", lambda to, at: at + 0.001 if to == API else None, slow=slow / 2)
+    assert only_api[0] == pod_entry.REACHED
+    assert run("probe", _until(5.0), slow=slow / 2)[0] == pod_entry.BLOCKED
+
+
+def test_a_pause_at_any_read_of_the_clock_is_not_a_quiet_time(run: Callable[..., Any]) -> None:
+    reads = run("settle", _until(99.0))[1].reads
+    for jump in range(1, reads + 1):
+        assert run("settle", _until(99.0), jump=jump)[0] is False, jump
+    reads = run("settle", _until(0.5))[1].reads
+    for jump in range(1, reads + 1):
+        active, net = run("settle", _until(0.5), jump=jump)
+        assert active is True and net.now >= 3.0, jump
 
 
 def test_the_number_of_open_tries_has_a_limit(run: Callable[..., Any]) -> None:

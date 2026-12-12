@@ -550,7 +550,7 @@ This is 1 run of each version with 1 [scripted test](reference/glossary.md#scrip
 
 ### An untrusted gate entry in its own pod
 
-I ran gate runs with `--entry-pod` in a kind cluster on 2026-12-11 (local date), with the code of this repo after 1.2.0 and no model ([data](../proofs/entry-pod/results.json), [method](../scripts/proof_entry_pod.py)). The cluster has kind v0.33.0, Kubernetes v1.37.0, 2 nodes and the network of kind. The gate runs in a Workspace pod with no root, no capability and no token of the cluster API. The deploy file is [examples/pod-starter/pod-starter.yaml](../examples/pod-starter/pod-starter.yaml) with the images and the address of this cluster. Each of the 9 checks passed:
+I ran gate runs with `--entry-pod` in a kind cluster on 2026-12-12, with the code of this repo after 1.2.0 and no model ([data](../proofs/entry-pod/results.json), [method](../scripts/proof_entry_pod.py)). The cluster has kind v0.33.0, Kubernetes v1.37.0, 2 nodes and the network of kind. The gate runs in a Workspace pod with no root, no capability and no token of the cluster API. The deploy file is [examples/pod-starter/pod-starter.yaml](../examples/pod-starter/pod-starter.yaml) with the images and the address of this cluster. Each of the 9 checks passed:
 
 | Check | Result |
 |---|---|
@@ -563,9 +563,15 @@ I ran gate runs with `--entry-pod` in a kind cluster on 2026-12-11 (local date),
 | `7-first-connect` | In each of 3 tests, an entry started 100 tries to connect to each forbidden address in its first 5 seconds. No try connected. The same tries from a pod with no policy connected to each address. |
 | `8-role` | The role of the pod starter can create, read and delete a pod in 1 namespace. Each other call that the proof tried got status 403. |
 
-**The network policy is late for a new pod.** In this run, 9 of 10 new pods with no wait connected to an address that the policy does not permit, the last time at 0.602 seconds after the start of the program (`measurements.policy_delay`). The first run of this proof found this: its probe connected, and each gate run refused ([data](../proofs/entry-pod/late-policy.json)). Thus the init container of an entry pod now waits for the policy ([SPEC.md section 7.15](../SPEC.md#a-run-with-the-pod-runner)). In 10 starts, the time from the create of the pod to the first byte of the entry had a median of 4.877 seconds (`measurements.entry_pods.create_to_first_byte_seconds`).
+**The network policy is late for a new pod.** In this run, 9 of 10 new pods with no wait connected to an address that the policy does not permit, the last time at 0.781 seconds after the start of the program (`measurements.policy_delay`). The first run of this proof found this: its probe connected, and each gate run refused ([data](../proofs/entry-pod/late-policy.json)). Thus the init container of an entry pod now waits for the policy ([SPEC.md section 7.15](../SPEC.md#a-run-with-the-pod-runner)). In 10 starts, the time from the create of the pod to the first byte of the entry had a median of 5.394 seconds (`measurements.entry_pods.create_to_first_byte_seconds`).
 
-This is run 4. Run 1 failed for the reason above. Run 2 and run 3 had faults in the proof script: an image had no copy of a program, and 1 item compared 2 different references of the same image.
+This is run 7, and these are the earlier runs:
+
+- Run 1 failed for the reason above.
+- Run 2 and run 3 had faults in the proof script: an image had no copy of a program, and 1 item compared 2 different references of the same image.
+- Run 4 passed. After it, I corrected a defect of the wait: a slow runner did not read the result of each try.
+- Run 5 failed in `1-control`: the gate started no test. The results file did not keep the reason, so the cause is not proven. The proof did not wait until the Service of the pod starter forwarded a connection, which can give this result. It now waits for this, and it records the error text of each gate run.
+- Run 6 passed, before the change of the wait for the Service.
 
 This is 1 cluster with 1 network plugin, and each pod of an entry ran on a node with no API server. It is no evidence for another network plugin or for a cloud. The connections between the pods have no encryption. The proof does not test a fault of the kernel or of the container runtime.
 

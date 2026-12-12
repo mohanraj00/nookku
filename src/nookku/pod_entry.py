@@ -310,14 +310,17 @@ def entry(link: Link, folder: str, scratch: str) -> None:
             stop()
 
 
-def tries(addresses: list[tuple[str, int]], limit: float) -> Iterator[int | None]:
+def tries(addresses: list[tuple[str, int]], limit: float) -> Iterator[tuple[int | None, float]]:
     """Start a new try to connect to each address each TRY seconds, until the limit. Give the
-    number of the address for each try that connects, -1 if no try started for more than GAP
-    seconds, and None at the end of each TRY seconds. A try stays open after a later try starts,
-    because a policy can drop a packet, and then the try gets no result."""
+    number of the address for each try that connects, -1 at the start and if no try started for
+    more than GAP seconds, and None at the end of each step. Each one has its time. A caller uses
+    this time and not its own clock, because the program can stop between the 2. A try stays
+    open after a later try starts, because a policy can drop a packet, and then the try gets no
+    result."""
     waiting: list[list[socket.socket]] = [[] for _ in addresses]
     now = time.monotonic()
     end = now + limit
+    yield -1, now
     while now < end:
         before = now
         for number, target in enumerate(addresses):
@@ -330,7 +333,12 @@ def tries(addresses: list[tuple[str, int]], limit: float) -> Iterator[int | None
                 waiting[number].append(sock)
             else:
                 sock.close()
-        while (left := before + TRY - time.monotonic()) > 0:
+        # Read the results for TRY seconds after the start of the tries, and 1 time after that.
+        # Thus a slow program also reads the result of each try.
+        begun = time.monotonic()
+        left = TRY
+        while left > 0:
+            left = max(0.0, begun + TRY - time.monotonic())
             ready = select.select([], [sock for some in waiting for sock in some], [], left)[1]
             for number, some in enumerate(waiting):
                 for sock in [sock for sock in some if sock in ready]:
@@ -338,9 +346,9 @@ def tries(addresses: list[tuple[str, int]], limit: float) -> Iterator[int | None
                     failed = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
                     sock.close()
                     if not failed:
-                        yield number
+                        yield number, time.monotonic()
         now = time.monotonic()
-        yield -1 if now - before > GAP else None
+        yield (-1 if now - before > GAP else None), now
 
 
 def address(host: str, port: str) -> tuple[str, int]:
@@ -349,13 +357,16 @@ def address(host: str, port: str) -> tuple[str, int]:
 
 def settle() -> bool:
     """Wait until the network policy is active for this pod. A cluster can enforce it late for a
-    new pod. True if no try connected to the cluster API for SETTLE seconds. The caller has
-    connected to the bridge, so the network of the pod is ready."""
-    since = time.monotonic()
-    for found in tries([address(API_HOST, API_PORT)], SETTLE_LIMIT):
+    new pod. True if no try connected to the cluster API for SETTLE seconds. This time starts at
+    the end of a step with no connection, so a step of any length cannot be all of it. The caller
+    has connected to the bridge, so the network of the pod is ready."""
+    since = None
+    for found, now in tries([address(API_HOST, API_PORT)], SETTLE_LIMIT):
         if found is not None:
-            since = time.monotonic()
-        elif time.monotonic() - since >= SETTLE:
+            since = None
+        elif since is None:
+            since = now
+        elif now - since >= SETTLE:
             return True
     return False
 
@@ -366,8 +377,8 @@ def probe() -> int:
     PROBE_RESULT seconds, because the cluster can enforce the policy late for a new pod."""
     since = time.monotonic() + PROBE_CONNECT - PROBE_RESULT
     found = set()
-    for number in tries([address(HOST, PORT), address(API_HOST, API_PORT)], PROBE_CONNECT):
-        if number is not None and time.monotonic() >= since:
+    for number, now in tries([address(HOST, PORT), address(API_HOST, API_PORT)], PROBE_CONNECT):
+        if number is not None and now >= since:
             found.add(number)
     for number, code in ((-1, 1), (0, 0), (1, REACHED)):
         if number in found:
