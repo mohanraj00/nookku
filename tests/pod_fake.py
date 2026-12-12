@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -24,10 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from nookku import pod_entry
-
 IMAGE = "registry.example/toy-shop@sha256:" + "9f2b6c1d" * 8
-PROBE_IMAGE = "registry.example/nookku@sha256:" + "2c4e6a80" * 8
+TRUSTED_IMAGE = "registry.example/nookku@sha256:" + "2c4e6a80" * 8
 NAMESPACE = "toy-shop-entries"
 TIME = "2026-12-11T10:15:00Z"
 ADDRESS = "127.0.0.1"
@@ -48,6 +47,30 @@ def closed_port() -> int:
         return int(sock.getsockname()[1])
 
 
+class Address:
+    """An address that a pod connects to until the network policy is active for the pod. Then
+    the listener closes, so the kernel refuses each connection. `seen` counts the connections."""
+
+    def __init__(self, delay: float | None) -> None:
+        self.seen = 0
+        self._sock = socket.create_server((ADDRESS, 0))
+        self._sock.settimeout(0.02)
+        self.port = int(self._sock.getsockname()[1])
+        self._end = None if delay is None else time.monotonic() + delay
+        self._closed = threading.Event()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        with self._sock:
+            while not self._closed.is_set() and (self._end is None or time.monotonic() < self._end):
+                with suppress(OSError):
+                    self._sock.accept()[0].close()
+                    self.seen += 1
+
+    def close(self) -> None:
+        self._closed.set()
+
+
 class Pod:
     def __init__(self, name: str, folder: Path) -> None:
         self.name, self.folder = name, folder
@@ -56,6 +79,8 @@ class Pod:
         self.init: subprocess.Popen[bytes] | None = None
         self.entry: subprocess.Popen[bytes] | None = None
         self.deleted = False
+        # The cluster API as this pod sees it.
+        self.api: Address | None = None
 
 
 class Pods:
@@ -63,10 +88,13 @@ class Pods:
     each other pod. A test changes the attributes: `admit` changes the create answer of an entry
     pod as an admission step does, and `change` changes each read answer of an entry pod.
     `other_admit` and `other_change` do the same for each other pod. `policy` says if the
-    cluster enforces the network policy. With the policy, a pod with no entry label gets a port
-    with no listener in place of the port of the bridge, and `probe_connect` seconds for its
-    connect. The same is true for the port of the cluster API, but not if `api_open` is true.
-    `python` gives the program `python3` of an image."""
+    cluster enforces the network policy. The policy is active for a new pod after `delay`
+    seconds. Until then, and for always with no policy, the pod connects to the cluster API, and
+    the file `api` of its folder has the port. `entry_late` and `api_open` say that the policy
+    never stops the connections of an entry pod or of a probe pod to the cluster API. A probe
+    pod connects to the bridge only with no policy. With a policy and a delay, it connects to
+    another address of the toy cluster in place of the bridge. `times` gives short values for
+    the constants of the runner, and `python` gives the program `python3` of an image."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -77,8 +105,16 @@ class Pods:
         self.other_admit: Callable[[dict[str, Any]], Any] = lambda pod: pod
         self.other_change: Callable[[dict[str, Any]], Any] = lambda pod: pod
         self.policy = True
-        self.probe_connect = 0.1
+        self.delay = 0.0
+        self.entry_late = False
         self.api_open = False
+        self.times = {
+            "TRY": 0.02,
+            "SETTLE": 0.1,
+            "SETTLE_LIMIT": 1.5,
+            "PROBE_CONNECT": 0.3,
+            "PROBE_RESULT": 0.2,
+        }
         self.python: dict[str, str] = {}
 
     @staticmethod
@@ -103,10 +139,18 @@ class Pods:
         threading.Thread(target=self._run, args=(pod,), daemon=True).start()
         return copy.deepcopy(pod.created)
 
+    def _short(self, text: str) -> str:
+        for name, value in self.times.items():
+            text = re.sub(rf"(?m)^{name} = [0-9.]+$", f"{name} = {value}", text)
+        return text
+
     def _run(self, pod: Pod) -> None:
         """Run the init container, if any, then the other container, as the kubelet does."""
         spec = pod.sent["spec"]
         entry = self._entry(pod.sent)
+        open_api = not self.policy or (self.entry_late if entry else self.api_open)
+        pod.api = Address(None if open_api else self.delay)
+        (pod.folder / "api").write_text(str(pod.api.port))
         for role in ("initContainers", "containers"):
             if role not in spec:
                 continue
@@ -114,16 +158,11 @@ class Pods:
             env = {item["name"]: item["value"] for item in container["env"]}
             # The 2 volumes of the pod are folders of the test.
             env.update({name: str(pod.folder / part) for name, part in MOUNTS.items()})
+            if "NOOKKU_RUNNER_API_PORT" in env:
+                env.update(NOOKKU_RUNNER_API_HOST=ADDRESS, NOOKKU_RUNNER_API_PORT=str(pod.api.port))
             if self.policy and not entry:
-                env["NOOKKU_RUNNER_PORT"] = str(closed_port())
-                if not self.api_open:
-                    env["NOOKKU_PROBE_API_PORT"] = str(closed_port())
-            command = list(container["command"])
-            if not entry:
-                # The probe tries to connect for a fixed time, which is too long for each test.
-                long = f"PROBE_CONNECT = {pod_entry.PROBE_CONNECT}\nPROBE_WAIT = "
-                short = f"PROBE_CONNECT = {self.probe_connect}\nPROBE_WAIT = 0.05  # "
-                command = [part.replace(long, short) for part in command]
+                env["NOOKKU_RUNNER_PORT"] = str(Address(self.delay).port)
+            command = [self._short(part) for part in container["command"]]
             if command[0] == "python3":
                 command[0] = self.python.get(container["image"], sys.executable)
             proc = subprocess.Popen(
@@ -142,12 +181,15 @@ class Pods:
         with suppress(ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGKILL)
 
-    def _status(self, name: str, proc: subprocess.Popen[bytes] | None) -> dict[str, Any]:
-        container = f"containerd://{name.encode().hex():0<64}"[:77]
-        status: dict[str, Any] = {"name": name, "restartCount": 0, "image": IMAGE}
+    def _status(
+        self, container: dict[str, Any], proc: subprocess.Popen[bytes] | None
+    ) -> dict[str, Any]:
+        name, image = container["name"], container["image"]
+        number = f"containerd://{name.encode().hex():0<64}"[:77]
+        status: dict[str, Any] = {"name": name, "restartCount": 0, "image": image}
         if proc is None:
             return {**status, "state": {"waiting": {"reason": "PodInitializing"}}}
-        status.update(containerID=container, imageID=IMAGE)
+        status.update(containerID=number, imageID=image)
         code = proc.poll()
         if code is None:
             return {**status, "state": {"running": {"startedAt": TIME}}}
@@ -157,7 +199,7 @@ class Pods:
             "reason": "Completed" if code == 0 else "Error",
             "startedAt": TIME,
             "finishedAt": TIME,
-            "containerID": container,
+            "containerID": number,
         }
         return {**status, "state": {"terminated": ended}}
 
@@ -168,21 +210,23 @@ class Pods:
             return {"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": 404}
         read = copy.deepcopy(pod.created)
         read["spec"]["nodeName"] = "toy-node"
-        main = pod.sent["spec"]["containers"][0]["name"]
         read["status"] = {
             "phase": "Running",
             "podIP": ADDRESS,
             "podIPs": [{"ip": ADDRESS}],
-            "containerStatuses": [self._status(main, pod.entry)],
+            "containerStatuses": [self._status(pod.sent["spec"]["containers"][0], pod.entry)],
         }
         if "initContainers" in pod.sent["spec"]:
-            read["status"]["initContainerStatuses"] = [self._status("project", pod.init)]
+            first = pod.sent["spec"]["initContainers"][0]
+            read["status"]["initContainerStatuses"] = [self._status(first, pod.init)]
         change = self.change if self._entry(pod.sent) else self.other_change
         return change(read) or read
 
     def remove(self, name: str) -> None:
         pod = self.pods.get(name) or self.others[name]
         pod.deleted = True
+        if pod.api is not None:
+            pod.api.close()
         for proc in (pod.init, pod.entry):
             if proc is not None:
                 self._stop_group(proc)
@@ -200,7 +244,7 @@ class FakeStarter(Pods):
     `before` runs with the address of the bridge before the runner of an entry pod starts, and
     `fail` has the operations that raise OSError: `create`, `read` and `delete` for an entry
     pod, and `probe`, `probe_read` and `probe_delete` for a probe pod. `label` gives the label
-    of each kind of pod, and `api` is the address of the cluster API."""
+    of each kind of pod."""
 
     host = ADDRESS
 
@@ -212,22 +256,21 @@ class FakeStarter(Pods):
         self.before: Callable[[dict[str, Any]], None] = lambda address: None
         self.fail: set[str] = set()
         self.label = {"entry": "entry", "probe": "probe"}
-        self.api = (ADDRESS, closed_port())
 
     def _container(self, role: str, request: dict[str, Any]) -> dict[str, Any]:
         address = request["address"]
         variables = {
             "NOOKKU_RUNNER_HOST": address["host"],
             "NOOKKU_RUNNER_PORT": str(address["port"]),
-            "NOOKKU_RUNNER_TOKEN": address["token"],
         }
-        if role == "probe":
-            variables["NOOKKU_PROBE_API_HOST"], port = self.api
-            variables["NOOKKU_PROBE_API_PORT"] = str(port)
+        if role != "probe":
+            variables["NOOKKU_RUNNER_TOKEN"] = address["token"]
+        if role != "entry":
+            variables.update(NOOKKU_RUNNER_API_HOST="192.0.2.1", NOOKKU_RUNNER_API_PORT="443")
         text = request["runner"] if role == "probe" else self.text(request["runner"])
         return {
             "name": role,
-            "image": PROBE_IMAGE if role == "probe" else IMAGE,
+            "image": IMAGE if role == "entry" else TRUSTED_IMAGE,
             "command": [sys.executable, "-I", "-S", "-c", text, role],
             "env": [{"name": name, "value": value} for name, value in variables.items()],
             "securityContext": {"allowPrivilegeEscalation": False},

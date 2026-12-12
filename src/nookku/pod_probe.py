@@ -2,7 +2,8 @@
 runner").
 
 Before the first test, a probe pod with no entry label tries to connect to the bridge and to the
-cluster API. A network policy must stop the 2 connections. `problem` is a function of 2 values:
+cluster API. A network policy must stop the 2 connections. The probe pod has the trusted image, so
+its exit code is the evidence. `problem` is a function of 2 values:
 the pod object of the create answer and the pod object of a read. It reads no file and makes no
 connection. It gives None only if the probe container ended with the exit code that says
 "no connection".
@@ -16,7 +17,7 @@ from nookku import pod_stop
 
 # The name of the container of a probe pod.
 PROBE = "probe"
-# The exit code of the runner if it cannot connect to the bridge.
+# The exit code of the runner if no try connects at the end of its time.
 BLOCKED_EXIT = 4
 BLOCKED_REASON = "Error"
 CONNECTED_EXIT = 0

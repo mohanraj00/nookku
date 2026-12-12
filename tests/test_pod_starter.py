@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, IMAGE, NAMESPACE, PROBE_IMAGE, FakeCluster, closed_port
+from pod_fake import ADDRESS, IMAGE, NAMESPACE, TRUSTED_IMAGE, FakeCluster, closed_port
 
 from nookku import pod_client, pod_http, pod_peers, pod_starter, pod_template
 from nookku.cli import main
@@ -27,15 +27,13 @@ RUNNER_TOKEN = "toy-shop-runner-token-0123456789abcdefghijk"
 CONFIG = {
     "namespace": NAMESPACE,
     "image": IMAGE,
-    "probe_image": PROBE_IMAGE,
+    "trusted_image": TRUSTED_IMAGE,
     "cpu": "1",
     "memory": "1Gi",
     "storage": "1Gi",
     "user": 65534,
     "deadline": 3600,
 }
-# The address of the cluster API is only in a probe pod.
-API = ("192.0.2.1", 443)
 PODS = f"/api/v1/namespaces/{NAMESPACE}/pods"
 
 
@@ -106,7 +104,9 @@ def test_a_create_sends_the_pod_of_the_template_and_gives_the_bytes_of_the_clust
     name = answer["request"]["metadata"]["name"]
     assert pod_template.is_name(name) and name.startswith("nookku-entry-")
     # The pod has only values of the template, of the config and of the 3 keys of the request.
-    assert answer["request"] == pod_template.pod(CONFIG, pod_template.ENTRY, name, request, API)
+    assert answer["request"] == pod_template.pod(
+        CONFIG, pod_template.ENTRY, name, request, cluster.server_address[:2]
+    )
     assert cluster.calls == [("POST", PODS)]
     # The pod object of the cluster API comes with no change of a byte.
     assert body == b'{"request": ' + json.dumps(answer["request"]).encode() + (
@@ -136,7 +136,7 @@ def test_a_probe_makes_a_pod_with_no_entry_label(service: Service, cluster: Fake
     assert sent == pod_template.pod(
         CONFIG, pod_template.PROBE, name, request, cluster.server_address[:2]
     )
-    assert sent["spec"]["containers"][0]["image"] == PROBE_IMAGE
+    assert sent["spec"]["containers"][0]["image"] == TRUSTED_IMAGE
     assert sent["metadata"]["labels"][pod_template.COMPONENT] == "probe"
     assert _call(service, "GET", f"/v1/pods/{name}")[0] == 200
 
@@ -615,8 +615,8 @@ def _args(*extra: str, token_file: Path) -> list[str]:
         NAMESPACE,
         "--image",
         IMAGE,
-        "--probe-image",
-        PROBE_IMAGE,
+        "--trusted-image",
+        TRUSTED_IMAGE,
         "--token-file",
         str(token_file),
         "--listen",
@@ -635,7 +635,10 @@ def test_the_command_refuses_a_config_that_is_not_valid(
     for extra, reason in (
         ([], "give --api, or run the pod starter in a pod of the cluster"),
         ([*api, "--image", "registry.example/toy-shop:1"], "the config value image is not valid"),
-        ([*api, "--probe-image", "registry.example/nookku:1"], "the config value probe_image is"),
+        (
+            [*api, "--trusted-image", "registry.example/nookku:1"],
+            "the config value trusted_image is",
+        ),
         ([*api, "--memory", "1024Mi"], "the config value memory is not valid"),
         ([*api, "--user", "0"], "the config value user is not valid"),
         ([*api, "--deadline", "86401"], "the config value deadline is not valid"),
@@ -709,7 +712,9 @@ def test_the_client_makes_the_4_operations(client: HttpStarter, cluster: FakeClu
     made = client.create(request)
     assert set(made) == {"request", "pod"}
     name = made["pod"]["metadata"]["name"]
-    assert made["request"] == pod_template.pod(CONFIG, pod_template.ENTRY, name, request, API)
+    assert made["request"] == pod_template.pod(
+        CONFIG, pod_template.ENTRY, name, request, cluster.server_address[:2]
+    )
     assert client.read(name)["metadata"]["uid"] == made["pod"]["metadata"]["uid"]
     probe = client.probe(request)["pod"]["metadata"]["name"]
     assert probe.startswith("nookku-probe-")

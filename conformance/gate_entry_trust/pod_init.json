@@ -1,0 +1,104 @@
+{
+ "about": "The init container of an entry pod (SPEC.md section 7.15, The wait for the network policy). With no change, the init container runs and the bridge reads the pod again.",
+ "created": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d0",
+   "namespace": "toy-shop-entries",
+   "uid": "5b0e2f0c-6d1a-4a57-9c3e-2f8a1d4b7e10",
+   "labels": {
+    "app.kubernetes.io/component": "entry"
+   }
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "initContainers": [
+    {
+     "name": "project",
+     "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"
+    }
+   ],
+   "containers": [
+    {
+     "name": "entry",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"
+    }
+   ]
+  },
+  "status": {
+   "phase": "Pending"
+  }
+ },
+ "read": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d0",
+   "namespace": "toy-shop-entries",
+   "uid": "5b0e2f0c-6d1a-4a57-9c3e-2f8a1d4b7e10",
+   "labels": {
+    "app.kubernetes.io/component": "entry"
+   }
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "nodeName": "kind-worker",
+   "initContainers": [
+    {
+     "name": "project",
+     "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"
+    }
+   ],
+   "containers": [
+    {
+     "name": "entry",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"
+    }
+   ]
+  },
+  "status": {
+   "phase": "Pending",
+   "initContainerStatuses": [
+    {
+     "name": "project",
+     "restartCount": 0,
+     "ready": false,
+     "state": {
+      "running": {
+       "startedAt": "2026-12-11T10:15:00Z"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "cases": [
+  {"name": "init_runs", "about": "The bridge reads the pod again.", "changes": [], "expect": null},
+  {"name": "no_status", "about": "The kubelet did not see the pod.", "changes": [{"in": "read", "path": ["status"], "value": {"phase": "Pending"}}], "expect": null},
+  {"name": "init_waits", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"waiting": {"reason": "ContainerCreating"}}}], "expect": null},
+  {"name": "exit_0", "about": "The policy is active for the pod.", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 0, "reason": "Completed"}}}], "expect": null},
+  {"name": "exit_6", "about": "The init container connected to the cluster API until the end of its time.", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 6, "reason": "Error"}}}], "expect": "the network policy was not active for the entry pod in the time limit: the init container connected to the cluster API"},
+  {"name": "exit_1", "about": "The project copy failed.", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 1, "reason": "Error"}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "exit_3", "about": "The runner got SIGTERM.", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 3, "reason": "Error"}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "exit_4", "about": "The exit code of a probe that passes is not a result of the init container.", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 4, "reason": "Error"}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "killed", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 137, "reason": "OOMKilled"}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "exit_false", "about": "false is not the integer 0.", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": false, "reason": "Error"}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "exit_6_as_a_string", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": "6", "reason": "Error"}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "no_exit_code", "changes": [{"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {}}}], "expect": "the init container did not end with the exit code 0"},
+  {"name": "other_image", "about": "The init container has the image of the entry.", "changes": [{"in": "read", "path": ["spec", "initContainers", 0, "image"], "value": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}], "expect": "the pod does not have the init container and the image of the create answer"},
+  {"name": "other_image_after_exit_0", "changes": [{"in": "read", "path": ["spec", "initContainers", 0, "image"], "value": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}, {"in": "read", "path": ["status", "initContainerStatuses", 0, "state"], "value": {"terminated": {"exitCode": 0, "reason": "Completed"}}}], "expect": "the pod does not have the init container and the image of the create answer"},
+  {"name": "no_image", "changes": [{"in": "created", "path": ["spec", "initContainers", 0, "image"], "remove": true}, {"in": "read", "path": ["spec", "initContainers", 0, "image"], "remove": true}], "expect": "the pod does not have the init container and the image of the create answer"},
+  {"name": "other_name", "changes": [{"in": "read", "path": ["spec", "initContainers", 0, "name"], "value": "setup"}], "expect": "the pod does not have the init container and the image of the create answer"},
+  {"name": "second_init_container", "changes": [{"in": "read", "path": ["spec", "initContainers", 1], "value": {"name": "proxy", "image": "registry.example/proxy:1"}}], "expect": "the pod does not have the init container and the image of the create answer"},
+  {"name": "no_init_container", "changes": [{"in": "read", "path": ["spec", "initContainers"], "remove": true}], "expect": "the pod does not have the init container and the image of the create answer"},
+  {"name": "not_a_pod", "changes": [{"in": "read", "path": ["kind"], "value": "Status"}], "expect": "the read answer is not a pod object"},
+  {"name": "create_answer_is_not_a_pod", "changes": [{"in": "created", "path": ["kind"], "value": "Status"}], "expect": "the create answer is not a pod object"}
+ ]
+}

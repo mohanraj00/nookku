@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from nookku import pod_peers, pod_probe, pod_spec, pod_stop, pod_template
+from nookku import pod_entry, pod_init, pod_peers, pod_probe, pod_spec, pod_stop, pod_template
 
 FOLDER = Path(__file__).resolve().parent.parent / "conformance" / "gate_entry_trust"
 
@@ -22,6 +22,7 @@ def _given(name: str) -> Any:
 TEMPLATE = _given("pod_template.json")
 PEERS = _given("pod_peers.json")
 PROBE = _given("pod_probe.json")
+INIT = _given("pod_init.json")
 CONFIG = TEMPLATE["config"]
 API = (TEMPLATE["api"]["host"], TEMPLATE["api"]["port"])
 
@@ -104,7 +105,7 @@ def test_the_template_has_the_rules_of_the_design() -> None:
     assert entry["containers"][0]["volumeMounts"][0]["readOnly"] is True
     assert all("sizeLimit" in volume["emptyDir"] for volume in entry["volumes"])
     probe = TEMPLATE["probe"]["spec"]
-    assert probe["containers"][0]["image"] == CONFIG["probe_image"] != CONFIG["image"]
+    assert probe["containers"][0]["image"] == CONFIG["trusted_image"] != CONFIG["image"]
     assert probe["activeDeadlineSeconds"] == pod_template.PROBE_DEADLINE
     assert [c["name"] for c in probe["containers"]] == [pod_probe.PROBE]
     assert "volumes" not in probe and "initContainers" not in probe
@@ -205,3 +206,34 @@ def test_the_cases_of_the_probe_cover_each_reason() -> None:
     }
     assert {case["expect"] for case in PROBE["cases"]} == reasons | {None}
     assert sum(case["expect"] is None for case in PROBE["cases"]) == 1
+
+
+@pytest.mark.parametrize("case", INIT["cases"], ids=_ids(INIT["cases"]))
+def test_an_init_container_permits_the_start_of_the_entry_or_gives_its_reason(
+    case: dict[str, Any],
+) -> None:
+    values = {
+        name: _changed(INIT[name], [c for c in case["changes"] if c["in"] == name])
+        for name in ("created", "read")
+    }
+    assert pod_init.problem(values["created"], values["read"]) == case["expect"]
+
+
+def test_each_reason_of_the_init_container_has_a_case() -> None:
+    reasons = {
+        pod_stop.NOT_CREATED,
+        pod_stop.NOT_READ,
+        pod_stop.INIT_FAILED,
+        pod_init.OTHER_IMAGE,
+        pod_init.NOT_ACTIVE,
+    }
+    assert {case["expect"] for case in INIT["cases"]} == reasons | {None}
+
+
+def test_the_init_container_has_the_trusted_image_and_the_address_of_the_cluster_api() -> None:
+    spec = TEMPLATE["entry"]["spec"]
+    [first], [entry] = spec["initContainers"], spec["containers"]
+    assert first["image"] == CONFIG["trusted_image"] and entry["image"] == CONFIG["image"]
+    names = [{item["name"] for item in one["env"]} for one in (first, entry)]
+    api = {pod_entry.API_HOST, pod_entry.API_PORT}
+    assert api <= names[0] and not api & names[1]

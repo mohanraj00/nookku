@@ -36,7 +36,7 @@ BAD_RUNNER = "the runner text is not valid"
 BAD_ADDRESS = "the address is not an IPv4 address, a port and a token"
 BAD_LIMITS = "the limits are not a deadline from 1 to the most deadline of the config"
 
-CONFIG = ("namespace", "image", "probe_image", "cpu", "memory", "storage", "user", "deadline")
+CONFIG = ("namespace", "image", "trusted_image", "cpu", "memory", "storage", "user", "deadline")
 _NAME = re.compile(r"nookku-(?:entry|probe)-[0-9a-f]{16}")
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}")
 _NAMESPACE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -74,7 +74,7 @@ def config_problem(config: dict[str, Any]) -> str | None:
     rules: dict[str, Callable[[Any], bool]] = {
         "namespace": lambda v: isinstance(v, str) and _NAMESPACE.fullmatch(v) is not None,
         "image": lambda v: isinstance(v, str) and _IMAGE.fullmatch(v) is not None,
-        "probe_image": lambda v: isinstance(v, str) and _IMAGE.fullmatch(v) is not None,
+        "trusted_image": lambda v: isinstance(v, str) and _IMAGE.fullmatch(v) is not None,
         "cpu": lambda v: isinstance(v, str) and _cpu(v),
         "memory": lambda v: isinstance(v, str) and _size(v),
         "storage": lambda v: isinstance(v, str) and _size(v),
@@ -133,16 +133,21 @@ def is_name(name: Any) -> bool:
 
 
 def _container(
-    config: dict[str, Any], request: dict[str, Any], role: str, mounts: list[dict[str, Any]]
+    config: dict[str, Any],
+    request: dict[str, Any],
+    role: str,
+    mounts: list[dict[str, Any]],
+    api: tuple[str, int] | None = None,
 ) -> dict[str, Any]:
+    """A container of a pod. With `api`, the container tries to connect to the cluster API, so it
+    has the trusted image: the image of the entry can have tested code."""
     address = request["address"]
-    variables = {
-        pod_entry.HOST: address["host"],
-        pod_entry.PORT: str(address["port"]),
-        pod_entry.TOKEN: address["token"],
-    }
-    if mounts:
+    variables = {pod_entry.HOST: address["host"], pod_entry.PORT: str(address["port"])}
+    if role != PROBE:
+        variables[pod_entry.TOKEN] = address["token"]
         variables.update(dict((pod_entry.PROJECT, pod_entry.SCRATCH)))
+    if api is not None:
+        variables.update({pod_entry.API_HOST: api[0], pod_entry.API_PORT: str(api[1])})
     amounts = {
         "cpu": config["cpu"],
         "memory": config["memory"],
@@ -150,9 +155,7 @@ def _container(
     }
     container: dict[str, Any] = {
         "name": role,
-        # The image of the entry can have tested code, and the exit code of `python3` is the
-        # result of the probe. Thus the probe has its own image.
-        "image": config["probe_image" if role == PROBE else "image"],
+        "image": config["image" if api is None else "trusted_image"],
         # The command is the first process of the container, so the runner is process 1.
         "command": ["python3", "-I", "-S", "-c", request["runner"], role],
         "env": [{"name": name, "value": value} for name, value in variables.items()],
@@ -176,7 +179,7 @@ def pod(
     api: tuple[str, int],
 ) -> dict[str, Any]:
     """The pod object of a create (`kind` is ENTRY) or of a probe (PROBE). `api` is the address of
-    the cluster API: the probe also tries to connect to it. The object has only
+    the cluster API: the init container and the probe try to connect to it. The object has only
     keys that the cluster API gives back with the same value: no key has the value false, 0 or
     an empty value that the cluster API omits."""
     user, deadline = config["user"], request["limits"]["deadline"]
@@ -201,15 +204,12 @@ def pod(
             {"name": volume, "emptyDir": {"sizeLimit": config["storage"]}}
             for volume in ("project", "scratch")
         ]
-        spec["initContainers"] = [_container(config, request, "project", [project])]
+        spec["initContainers"] = [_container(config, request, "project", [project], api)]
         spec["containers"] = [
             _container(config, request, ENTRY, [{**project, "readOnly": True}, scratch])
         ]
     else:
-        probe = _container(config, request, PROBE, [])
-        for variable, value in ((pod_entry.API_HOST, api[0]), (pod_entry.API_PORT, str(api[1]))):
-            probe["env"].append({"name": variable, "value": value})
-        spec["containers"] = [probe]
+        spec["containers"] = [_container(config, request, PROBE, [], api)]
     return {
         "apiVersion": "v1",
         "kind": "Pod",

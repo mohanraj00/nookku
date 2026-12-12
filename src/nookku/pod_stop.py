@@ -72,6 +72,13 @@ def _one_name(value: Any) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
+def _same_init(created: dict[str, Any], read: dict[str, Any]) -> bool:
+    """True if each of the 2 pods has 1 init container, with the same name and the same image."""
+    wanted = _one(_object(created, "spec").get("initContainers"))
+    found = _one(_object(read, "spec").get("initContainers"))
+    return all(_text(wanted.get(k)) and found.get(k) == wanted[k] for k in ("name", "image"))
+
+
 def _terminated(status: dict[str, Any]) -> dict[str, Any] | None:
     """The `terminated` object of a container status whose state has only that key."""
     state = status.get("state")
@@ -93,13 +100,9 @@ def problem(created: Any, container_id: Any, read: Any) -> str | None:
     spec, status = _object(read, "spec"), _object(read, "status")
     if spec.get("restartPolicy") != "Never":
         return RESTART_POLICY
-    init = _one_name(_object(created, "spec").get("initContainers"))
-    if (
-        _one_name(spec.get("containers")) != ENTRY
-        or init is None
-        or _one_name(spec.get("initContainers")) != init
-    ):
+    if _one_name(spec.get("containers")) != ENTRY or not _same_init(created, read):
         return CONTAINERS
+    init = _one_name(spec.get("initContainers"))
     # 0 is equal to False in Python, so the compare is by identity.
     if any(spec.get(key) is not None and spec.get(key) is not False for key in _SHARED_KEYS):
         return SHARED
