@@ -1363,33 +1363,70 @@ The cases in [`conformance/gate_entry_trust/pod_stop.json`](conformance/gate_ent
 
 #### A run with the pod runner
 
-`nookku gate run FILE --subject S --entry-pod` selects the pod runner. A run takes `--entry-account` or `--entry-pod`, not the two. A gate file with `"entry_trust": "untrusted"` accepts each of the 2 options. This version of Nookku has the runner program, the protocol and the bridge side of the pod runner. It has no pod starter service and no client for one, so the command starts no test and exits with 2. The text below is the contract for that service and for the runner.
+`nookku gate run FILE --subject S --entry-pod` selects the pod runner. A run takes `--entry-account` or `--entry-pod`, not the two. A gate file with `"entry_trust": "untrusted"` accepts each of the 2 options. This version of Nookku has the runner program, the protocol, the bridge side of the pod runner, the pod starter service and its client. The option is not in a release, and no proof in a cluster exists. A rule below with the words "not measured" needs a measurement on a cluster. Each such rule fails closed: if the cluster does not do what the rule expects, the test fails or the run refuses.
 
 Before it makes a gate folder, the run refuses in each of these cases. It exits with 2 and starts no test:
 
-- The run has no pod starter. The variable `NOOKKU_POD_STARTER` gives the address of the pod starter.
+- The run has no pod starter, or the bridge cannot use it ("The client of the pod starter").
+- The bridge has no IPv4 address for the entry pods ("The addresses").
 - The egress answer of the project has a stdio MCP server with a variable (section 7.12). The wrapper of such a server uses an abstract Unix socket and the user ID of its peer, and the two do not cross a pod boundary.
 - A variable of `entry_env` is not set, as for the account runner.
-- A proxy of the test must record a part of the egress answer: a backend, a model API, an HTTP MCP server with a variable, or a Postgres database with a variable and the record `proxy`.
-- A part of the egress answer has the record `driver`. A driver trace needs the OTLP receiver.
-- An entry of the gate file uses the OTLP receiver: its config key `otel` is not `false`.
 - The project copy is above a limit, or a read for it fails ("The project copy").
-
-The 3 refusals for a proxy, for a driver trace and for the OTLP receiver are a limit of this version. The proxies and the receiver listen on the loopback address of the Workspace container, and an entry in another pod cannot connect to that address. The refusals end when the bridge can listen on the address of its pod.
+- The probe of the network policy does not show that the cluster stops a pod with no entry label ("The probe").
 
 The run has no path check, because the entry has no file system of the Workspace container. The Workspace container needs no right on the cluster API.
 
-**The pod starter.** The pod starter is the only part with rights on the cluster API. The bridge uses 3 operations:
+**The pod starter.** The pod starter is the only part with rights on the cluster API. The bridge uses 4 operations:
 
 | Operation | The bridge gives | The pod starter gives |
 |---|---|---|
 | create | The request, an object with 3 keys. `runner`: the text of the runner program. `address`: an object with `host`, `port` and `token`, the address where the runner connects and the token of the test. `limits`: an object with `deadline`, the most seconds of the pod. The bridge gives [3600 seconds](src/nookku/runner_pod.py), a chosen value. | An object with 2 keys. `request`: the pod object that the pod starter sent to the cluster API. `pod`: the pod object of the create answer, with no change. |
-| read | The name of the pod. | The pod object of a read answer, with no change. |
+| probe | A request with the same 3 keys. | The 2 keys of create, for a probe pod ("The probe"). |
+| read | The name of a pod of create or of probe. | The pod object of a read answer, with no change. |
 | delete | The name of the pod. | Nothing. |
 
-The pod starter makes the pod object from its own template. A request gives no image, no command and no volume. The template has 1 init container and 1 container with the name `entry`, as the stop proof needs. Process 1 of each of the 2 containers is the runner program: with the role `project` in the init container, and with the role `entry` in the container `entry`. If an operation fails, the test fails as for a stop that is not proven.
+The pod starter makes the pod object from its own template ("The template of the pod starter"). A request gives no image, no command, no volume and no namespace. The template has 1 init container and 1 container with the name `entry`, as the stop proof needs. Process 1 of each of the 2 containers is the runner program: with the role `project` in the init container, and with the role `entry` in the container `entry`. If an operation fails, the test fails as for a stop that is not proven.
 
-The template starts the runner in each of the 2 containers with the command `python3 -I -S -c TEXT ROLE`. `TEXT` is the `runner` of the request, and `ROLE` is `project` or `entry`. The template gives these variables to the 2 containers:
+**The service of the pod starter.** `nookku pod-starter` runs the pod starter. It is an HTTP server. Its config gives the namespace of the entry pods, the image, the limits, and the file with the token of the Workspace. The service refuses to start if a config value is not valid ([`pod_template.json`](conformance/gate_entry_trust/pod_template.json), `configs`).
+
+| Operation | Request | Answer |
+|---|---|---|
+| create | `POST /v1/pods`, with the request as a JSON object. | Status 200, with the 2 keys as a JSON object. |
+| probe | `POST /v1/probes`, with the request as a JSON object. | Status 200, with the 2 keys as a JSON object. |
+| read | `GET /v1/pods/NAME` | Status 200. The body has the bytes of the read answer of the cluster API, with no change. |
+| delete | `DELETE /v1/pods/NAME` | Status 200, with the body `{}`. |
+
+These rules apply to each request:
+
+- The request has the header `Authorization: Bearer TOKEN`, with the token of the Workspace. The service compares the token in constant time, before it reads the body. A request with no token or a wrong token gets status 401 and no other data. The token has 32 characters or more, else the service does not start.
+- A request body has `Content-Length` and at most 262144 bytes (256 KiB). The service has at most 16 open connections. A connection has 30 seconds for each read and each write. Each call of the cluster API has a limit of 30 seconds, and the service reads at most 4194304 bytes (4 MiB) of its answer. Each limit is a chosen value.
+- The request of create and of probe is a JSON object with exactly the keys `runner`, `address` and `limits`. `runner` is a string that is not empty, with no NUL character and at most 131071 bytes in UTF-8, because Linux permits 131,072 bytes for one argument of a command. `address` has exactly the keys `host`, `port` and `token`: an IPv4 address in its usual text form, an integer from 1 to 65535, and a string of 32 to 128 characters from `A` to `Z`, `a` to `z`, `0` to `9`, `-` and `_`. `limits` has exactly the key `deadline`, an integer from 1 to the most deadline of the config. A request that breaks a rule gets status 400 with the reason. Thus a request cannot name a namespace, an image or a command.
+- The service makes each pod name itself: `nookku-entry-` or `nookku-probe-`, then 16 hexadecimal digits from 8 random bytes. Read and delete accept only a name that this process of the service made with create or probe, and that it did not delete. Each other name gets status 404, and the service does not call the cluster API. After a new start, the service knows no earlier pod. Then the bridge cannot read the pod, and the stop is not proven.
+- The service uses 3 calls of the cluster API, each only in the namespace of its config: create, read and delete of a pod. It sends the token of its service account, which it reads from the file for each call. The connection uses HTTPS with the CA file of the cluster. HTTP is permitted only to a loopback address, for a test. If the cluster API does not answer in the limit or gives another status than success, the service gives status 502 with the status of the cluster API and no body of it. A delete of a pod that the cluster API does not have is a success.
+
+The cases of the requests and of the pod names are in [`pod_template.json`](conformance/gate_entry_trust/pod_template.json), `requests` and `names`.
+
+**The template of the pod starter.** The pod of create has these values. `pod_template.json` gives the exact object for the config of a toy shop, `entry`.
+
+| Part | Value |
+|---|---|
+| `metadata` | The name, the namespace of the config, and the labels `app.kubernetes.io/name: nookku` and `app.kubernetes.io/component: entry`. |
+| `spec` | `restartPolicy: Never`, `automountServiceAccountToken: false`, `enableServiceLinks: false`, `activeDeadlineSeconds` with the `deadline` of the request, and `terminationGracePeriodSeconds` with 5. |
+| `spec.securityContext` | `runAsNonRoot: true`. `runAsUser`, `runAsGroup` and `fsGroup` have the user ID of the config. `seccompProfile` has the type `RuntimeDefault`. |
+| `spec.volumes` | 2 `emptyDir` volumes, `project` and `scratch`. Each has the storage limit of the config as its `sizeLimit`. |
+| Each container | The image of the config. The command `python3 -I -S -c TEXT ROLE`. The 5 variables of the runner. `resources` with the CPU, the memory and the storage (`ephemeral-storage`) of the config, the same in `limits` and in `requests`. `securityContext` with `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` and `readOnlyRootFilesystem: true`. |
+| `spec.initContainers` | 1 container, `project`. It mounts `project` at `/nookku/project`. |
+| `spec.containers` | 1 container, `entry`. It mounts `project` at `/nookku/project` with `readOnly: true`, and `scratch` at `/nookku/scratch`. |
+
+The config has these rules. The image has a `sha256` digest of 64 hexadecimal digits after `@`, so the cluster cannot run another image with the same tag. The namespace is a DNS label. The user ID is an integer from 1 to 2147483647, so the user is not root. The default is 65534, the user `nobody` of most images. The most deadline is an integer from 1 to 86400. A quantity must have the form that the cluster API gives back, because the check of a created pod compares the text: the CPU is a number of cores from 1 to 9999, or a number of millicores with `m` that is not a multiple of 1000. The memory and the storage are a number with `Mi` or `Gi` that is not a multiple of 1024.
+
+The template has only keys that the cluster API gives back with the same value. It has no key with the value `false`, 0 or an empty value that the cluster API omits, for example `hostNetwork: false`. I made this rule and the template from the type definitions of the cluster API. It is not measured. If the cluster API omits or changes a key of the template, the check of a created pod refuses the pod.
+
+**The client of the pod starter.** The bridge reads 2 variables. `NOOKKU_POD_STARTER` is the URL of the service, in the form `http://HOST:PORT`. `NOOKKU_POD_STARTER_TOKEN_FILE` is the path of a file with the token of the Workspace. The run refuses before the first test if a variable is not set, the URL has another form, the bridge cannot read the file, or the token has fewer than 32 characters. Each operation has a limit of 60 seconds, and the bridge reads at most 8388608 bytes (8 MiB) of an answer. An answer that is late, too large, not JSON or not status 200 is a failed operation.
+
+The connection between the bridge and the pod starter has no encryption. The token of the Workspace, the runner text and the token of each test go in clear text. The connection of the runner also has no encryption, and it carries the project copy and the variables of the entry. Thus the claim of the pod runner depends on the network of the platform: only the Workspace pod can connect to the pod starter, and no other party can read or change the packets between the pods. `examples/pod-starter/pod-starter.yaml` has a network policy for the first condition. The platform must supply the second.
+
+The template starts the runner in each of the 2 containers with the command `python3 -I -S -c TEXT ROLE`. `TEXT` is the `runner` of the request, and `ROLE` is `project` or `entry`. The command is the first process of the container, so the runner is process 1. The cluster finds `python3` with the `PATH` of the image. The `PATH` of an image and the commands that it has are not measured. The template gives these variables to the 2 containers:
 
 | Variable | Value |
 |---|---|
@@ -1401,7 +1438,7 @@ The template starts the runner in each of the 2 containers with the command `pyt
 
 The runner makes one connection for each role, and the limit for the connect is [30 seconds](src/nookku/pod_entry.py). The image needs `python3` with the standard library. The file copy of the runner uses the module `ctypes`, and I did not measure which images have it. An image with no `ctypes` gives no file of the entry, and the test fails.
 
-**The check of a created pod.** An admission step of the cluster can change a pod before the cluster API stores it, for example to add a container. Thus the bridge compares `pod` with `request` before it accepts a connection of the runner. The check is a function of the 2 objects, and it reads nothing else. The rules are in order, and the check gives the reason of the first rule that fails:
+**The check of a created pod.** An admission step of the cluster can change a pod before the cluster API stores it, for example to add a container. Thus the bridge compares `pod` with `request` before it accepts a connection of the runner. It also needs the label `app.kubernetes.io/component` of `request` with the value `entry` for a pod of create, and with the value `probe` for a pod of probe, because the network policy uses this label. The check is a function of the 2 objects, and it reads nothing else. The rules are in order, and the check gives the reason of the first rule that fails:
 
 | Rule | The check needs | Reason |
 |---|---|---|
@@ -1430,11 +1467,11 @@ Each other added key passes with any value: `dnsPolicy`, `preemptionPolicy`, `pr
 
 If the check gives a reason, the bridge deletes the pod and the test fails as for a stop that is not proven. If the create answer has no pod name, the bridge deletes the pod with the name of `request`. The cases are in [`conformance/gate_entry_trust/pod_spec.json`](conformance/gate_entry_trust/pod_spec.json).
 
-**The connection of the runner.** The runner program is one text of Python, with the standard library only ([`pod_entry.py`](src/nookku/pod_entry.py)). The bridge listens on the `host` of the pod starter. The runner connects with TCP, one connection for each role. Each side sends frames. A frame is 1 byte for the kind, 4 bytes for the length of the payload as an unsigned number in network byte order, and the payload.
+**The connection of the runner.** The runner program is one text of Python, with the standard library only ([`pod_entry.py`](src/nookku/pod_entry.py)). The bridge listens on its pod address ("The addresses"). The runner connects with TCP, one connection for each role. Each side sends frames. A frame is 1 byte for the kind, 4 bytes for the length of the payload as an unsigned number in network byte order, and the payload.
 
 | From | Kind | Payload | Most bytes |
 |---|---|---|---|
-| runner | `H` | The hello: a JSON object with exactly the keys `v` (the number 1), `role` (`project` or `entry`) and `token`. | [1024](src/nookku/pod_frames.py) |
+| runner | `H` | The hello: a JSON object with exactly the keys `v` (the number 1), `role` (`project`, `entry` or `probe`) and `token`. | [1024](src/nookku/pod_frames.py) |
 | runner | `P` | Empty. The project copy is in the project folder. | 0 |
 | runner | `O`, `E` | Bytes of the standard output and of the standard error of the entry. | [1048576 (1 MiB)](src/nookku/pod_frames.py) |
 | runner | `o`, `e` | Empty. The end of the standard output and of the standard error. | 0 |
@@ -1455,7 +1492,7 @@ The start object has these rules. `argv` is a list of 1 string or more. `cwd` is
 
 The bridge makes a new token for each entry pod, from [32 random bytes](src/nookku/runner_pod.py). These rules apply to a connection:
 
-- The first frame is the hello, and it comes in [10 seconds](src/nookku/runner_pod.py). The bridge compares the token in constant time. If the hello is late or not valid, has another role than the bridge waits for, or has a wrong token, the bridge closes the connection and sends nothing. It then waits for the next connection.
+- The first frame is the hello, and it comes in [10 seconds](src/nookku/runner_pod.py). During a probe, the bridge accepts only the role `probe`. The bridge compares the token in constant time. If the hello is late or not valid, has another role than the bridge waits for, or has a wrong token, the bridge closes the connection and sends nothing. It then waits for the next connection.
 - The bridge accepts each role one time for a pod: first `project`, then `entry`. The entry can read the token of its runner. A later connection with the token gets no role.
 - The bridge closes the connection for a frame with an unknown kind, a frame above its limit, an `H` or a `P` frame after the hello, an `F` or `f` frame before the bridge sent `G` or after the end of the file stream, an `O` or `E` frame after the end of its stream, a second end of a stream, an `X` frame that is not valid, or a second `X` frame. For the test, this is a closed connection.
 - A closed connection before the end of the test is the end of the entry for the tap: the turn fails as for an entry that exited.
@@ -1465,6 +1502,29 @@ The bridge makes a new token for each entry pod, from [32 random bytes](src/nook
 The runner exits with the code 3 if it gets `Q`, if the connection closes or if a frame is not valid. It has no other exit of its own in the role `entry`. The runner holds at most [16777216 bytes (16 MiB)](src/nookku/pod_entry.py) of input for an entry that does not read its standard input. Above that limit, it exits with the code 3. Each byte from the runner is data from the entry, and the stop proof does not use it.
 
 The cases of the frame headers, the hello, the exit object, the start object and the order of the frames are in [`conformance/gate_entry_trust/pod_frames.json`](conformance/gate_entry_trust/pod_frames.json).
+
+**The addresses.** The pod address of the bridge is the value of the variable `NOOKKU_POD_ADDRESS`. If the variable is not set, it is the local address of a TCP connection from the bridge to the pod starter. The address must be an IPv4 address in its usual text form, else the run refuses before the first test. This version does not support an IPv6 address. For a test of the pod runner, these parts listen on the pod address and not on the loopback address: the listener for the runner, the backend proxies, the model API proxies, the HTTP MCP proxies, the Postgres proxies and the OTLP receiver. The tap stays on the loopback address, because only the relay connects to it. The variables of the entry have the pod address.
+
+Each of these parts accepts a connection only from the entry pod of the test:
+
+- The listener for the runner needs the token of the test in the hello.
+- A proxy and the OTLP receiver compare the peer address of each connection with the addresses of the entry pod. The addresses are `status.podIP` and each `ip` of `status.podIPs`, from the read of step 3 of a test. The bridge gets them from the cluster API through the pod starter, not from the runner. If the peer address is not one of them, the part closes the connection and reads no byte of it. Before step 3 and from the start of the stop, the list is empty, and the part closes each connection. If the read of step 3 gives no address, the start fails. The cases are in [`conformance/gate_entry_trust/pod_peers.json`](conformance/gate_entry_trust/pod_peers.json).
+- The OTLP receiver also needs a token of the test, [32 random bytes](src/nookku/runner_pod.py), in the header `X-Nookku-Token`. The entry gets it in the variable `OTEL_EXPORTER_OTLP_HEADERS`, which replaces a value of `entry_env`. The receiver compares the token in constant time. A request with no token or a wrong token gets status 401 and writes no row.
+- A live proxy has no token. The path and the headers of an HTTP request are data of the app, and the proxy sends and records them with no change. The start message of a Postgres connection is data for the database. Thus the peer address is the only check of a live proxy. A player keeps its token (section 7.10).
+
+The peer address check needs a cluster network that does not change the source address of a connection between 2 pods. This is not measured. If the network changes the address, each proxy and the receiver close each connection of the entry, and the calls of the entry fail. An entry pod must not have the right to send a packet with another source address: the template drops each capability, and `NET_RAW` is one of them.
+
+**The probe.** A network policy permits a pod with the label `app.kubernetes.io/component: entry` to connect only to the Workspace pod, and it permits no connection of each other pod of the namespace (`examples/pod-starter/pod-starter.yaml`). Some clusters do not enforce a network policy. Thus the run makes a probe before the first test:
+
+1. The bridge makes a token and asks the pod starter for a probe pod. The probe pod has the security values of the template, 1 container with the name `probe`, no init container, no volume and the label `app.kubernetes.io/component: probe`. Its `activeDeadlineSeconds` is [120](src/nookku/runner_pod.py).
+2. The bridge makes the check of a created pod. The pod must not have the entry label.
+3. Process 1 of the container is the runner with the role `probe`. It connects to the listener of the bridge, with a limit of [5 seconds](src/nookku/pod_entry.py). If it connects, it sends the hello and exits with the code 0. If it cannot connect, it exits with the code 4.
+4. The bridge accepts connections and reads the pod, for at most [120 seconds](src/nookku/runner_pod.py). The probe passes only if the container `probe` is terminated with the reason `Error` and the exit code 4, and no connection gave a hello with the token of the probe.
+5. The bridge deletes the probe pod.
+
+The run refuses in each other case: a hello with the token of the probe, another exit code, a restart, another pod, a pod that does not end in the limit, or a failed operation of the pod starter. The reason for a hello or for the exit code 0 says that the cluster does not enforce the network policy. The result of the pod is a function of the create answer and of a read answer, with the cases in [`conformance/gate_entry_trust/pod_probe.json`](conformance/gate_entry_trust/pod_probe.json).
+
+The probe has these limits. It shows that the cluster stops a connection from a pod with no entry label to the bridge. It does not show each rule of the policy, for example that an entry pod cannot connect to another address. A cluster can also apply a policy to a new pod with a delay. This is not measured.
 
 **The project copy.** The init container gets a copy of the project folder as a tar stream and writes it to the project folder of the pod. The container `entry` mounts that folder with read access only. A path of the project is in the copy if none of these is true ([`pod_copy.json`](conformance/gate_entry_trust/pod_copy.json)):
 
@@ -1489,13 +1549,13 @@ If the bridge refuses the stream, it copies no entry file, the test fails and no
 
 1. It makes the token, asks the pod starter to create the pod, and makes the check of the created pod.
 2. It accepts the connection with the role `project`, sends the project copy and waits for `P`.
-3. It accepts the connection with the role `entry`. It then reads the pod until the status of the container `entry` has a state with only the key `running` and a `containerID`. This is the seen container ID of the stop proof.
+3. It accepts the connection with the role `entry`. It then reads the pod until the status of the container `entry` has a state with only the key `running` and a `containerID`. This is the seen container ID of the stop proof. The same read gives the addresses of the entry pod for the proxies and the receiver ("The addresses").
 4. It sends the start object. The limit for the steps 1 to 4 is [120 seconds for the 2 connections and 30 seconds for the container ID](src/nookku/runner_pod.py).
 5. At the end of the test, it sends `i` and waits for the exit of the entry, as for the account runner. It sends `G`. The runner is process 1 of the container. It sends SIGKILL to each other process of the container and waits for the end of each one, for at most [10 seconds](src/nookku/pod_entry.py). Thus no process can change a file during the copy. A runner that is not process 1 stops only the entry process, so the template of the pod starter must make the runner process 1 of the container. If a process does not end in that time, the runner exits with the code 3 and sends no file. The bridge then reads the file stream. The bytes of the stream stay data from the entry.
-6. It sends `Q` and closes the connection. It reads the pod until the stop proof has no reason, for at most [60 seconds](src/nookku/runner_pod.py).
+6. It makes the list of the addresses of the entry pod empty. It sends `Q` and closes the connection. It reads the pod until the stop proof has no reason, for at most [60 seconds](src/nookku/runner_pod.py).
 7. After the proof, it writes `"entry_stopped": true` and `entry_pod` to the manifest, and it deletes the pod. `entry_pod.image` is the `imageID` of the container `entry` in the read pod of the proof. If that pod has no `imageID`, the stop is not proven. If the delete fails after the proof, the stop stays proven, because the container cannot start again. The bridge then writes the failed delete to `bridge.log` of the test, and the pod object stays in the cluster.
 
-Each time limit is a chosen value. If the proof does not come in its limit, the bridge deletes the pod and the stop is not proven. Then the test has the reason of the proof, no later test starts, and the aggregate verdict is never `pass`. A failed step 1 to 4 has the same result, because the bridge cannot prove the stop of a pod that did not run its runner. The bridge does not observe the targets of the proxies for a test of the pod runner, so the test has no `entry-targets.json`. The entry has no process ID in the Workspace container, so the manifest keys `entry_pid` and `entry_pid_start` have the value `null`.
+Each time limit is a chosen value. If the proof does not come in its limit, the bridge deletes the pod and the stop is not proven. Then the test has the reason of the proof, no later test starts, and the aggregate verdict is never `pass`. A failed step 1 to 4 has the same result, because the bridge cannot prove the stop of a pod that did not run its runner. The bridge does not observe the targets of the proxies for a test of the pod runner, so the test has no `entry-targets.json`, and each row of a proxy target is entry-supplied ("Evidence of an untrusted entry"). The target check of the account runner compares the user ID of a local listener with the user ID of the entry, and an entry pod has no user ID in the Workspace container. A proxy of such a test resolves the name of its target for each connection. The entry has no process ID in the Workspace container, so the manifest keys `entry_pid` and `entry_pid_start` have the value `null`.
 
 #### Evidence of an untrusted entry
 
@@ -1702,7 +1762,7 @@ Both forms also exit with 2 if an `entry_supplied` list is missing, invalid or d
 
 The claim of the account runner depends on the accounts of the operating system. It does not include a process of the gate account or of root, for example tested code that another step runs with the gate account. It does not include a fault of the kernel or of sudo. [docs/how-to/gate-untrusted-code.md](docs/how-to/gate-untrusted-code.md) gives the setup and the limits.
 
-The claim of the pod runner depends on the platform: the API server, the kubelet, the container runtime, the kernel of the node, and the network policy that permits the entry pod to connect only to the Workspace pod. It does not include a fault of one of these parts, or a person or a process with rights on the cluster API. It does not include a process of the Workspace container other than the gate, for example tested code that another step runs there. The stop proof has the limits of its measurement ("The pod runner").
+The claim of the pod runner depends on the platform: the API server, the kubelet, the container runtime, the kernel of the node, and the network policy that permits the entry pod to connect only to the Workspace pod. It also depends on the pod starter and on the network between the pods, which has no encryption ("The client of the pod starter"). It does not include a fault of one of these parts, or a person or a process with rights on the cluster API. It does not include a process of the Workspace container other than the gate, for example tested code that another step runs there. The stop proof has the limits of its measurement ("The pod runner").
 
 With each runner, an entry can block a run, and then the verdict is not `pass`.
 

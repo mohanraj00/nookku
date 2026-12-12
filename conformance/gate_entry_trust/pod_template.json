@@ -1,0 +1,242 @@
+{
+ "about": "The pod starter of the pod runner (SPEC.md section 7.15, A run with the pod runner): the pod objects of its template for the config of a toy shop, and the cases of its config, its requests and its pod names.",
+ "config": {
+  "namespace": "toy-shop-entries",
+  "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+  "cpu": "1",
+  "memory": "1Gi",
+  "storage": "2Gi",
+  "user": 65534,
+  "deadline": 3600
+ },
+ "request": {
+  "runner": "print('toy shop runner')",
+  "address": {"host": "10.244.1.5", "port": 40001, "token": "toy-shop-token-0123456789abcdefghijklmnopqr"},
+  "limits": {"deadline": 900}
+ },
+ "entry_name": "nookku-entry-7c2f41d09a3b5e6f",
+ "entry": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-entry-7c2f41d09a3b5e6f",
+   "namespace": "toy-shop-entries",
+   "labels": {"app.kubernetes.io/name": "nookku", "app.kubernetes.io/component": "entry"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "terminationGracePeriodSeconds": 5,
+   "securityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 65534,
+    "runAsGroup": 65534,
+    "fsGroup": 65534,
+    "seccompProfile": {"type": "RuntimeDefault"}
+   },
+   "volumes": [
+    {"name": "project", "emptyDir": {"sizeLimit": "2Gi"}},
+    {"name": "scratch", "emptyDir": {"sizeLimit": "2Gi"}}
+   ],
+   "initContainers": [
+    {
+     "name": "project",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "print('toy shop runner')", "project"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.5"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "40001"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-0123456789abcdefghijklmnopqr"},
+      {"name": "NOOKKU_RUNNER_PROJECT", "value": "/nookku/project"},
+      {"name": "NOOKKU_RUNNER_SCRATCH", "value": "/nookku/scratch"}
+     ],
+     "resources": {
+      "limits": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"},
+      "requests": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"}
+     },
+     "securityContext": {
+      "allowPrivilegeEscalation": false,
+      "capabilities": {"drop": ["ALL"]},
+      "readOnlyRootFilesystem": true
+     },
+     "volumeMounts": [{"name": "project", "mountPath": "/nookku/project"}]
+    }
+   ],
+   "containers": [
+    {
+     "name": "entry",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "print('toy shop runner')", "entry"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.5"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "40001"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-0123456789abcdefghijklmnopqr"},
+      {"name": "NOOKKU_RUNNER_PROJECT", "value": "/nookku/project"},
+      {"name": "NOOKKU_RUNNER_SCRATCH", "value": "/nookku/scratch"}
+     ],
+     "resources": {
+      "limits": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"},
+      "requests": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"}
+     },
+     "securityContext": {
+      "allowPrivilegeEscalation": false,
+      "capabilities": {"drop": ["ALL"]},
+      "readOnlyRootFilesystem": true
+     },
+     "volumeMounts": [
+      {"name": "project", "mountPath": "/nookku/project", "readOnly": true},
+      {"name": "scratch", "mountPath": "/nookku/scratch"}
+     ]
+    }
+   ]
+  }
+ },
+ "probe_name": "nookku-probe-0a1b2c3d4e5f6a7b",
+ "probe": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-probe-0a1b2c3d4e5f6a7b",
+   "namespace": "toy-shop-entries",
+   "labels": {"app.kubernetes.io/name": "nookku", "app.kubernetes.io/component": "probe"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "automountServiceAccountToken": false,
+   "enableServiceLinks": false,
+   "activeDeadlineSeconds": 900,
+   "terminationGracePeriodSeconds": 5,
+   "securityContext": {
+    "runAsNonRoot": true,
+    "runAsUser": 65534,
+    "runAsGroup": 65534,
+    "fsGroup": 65534,
+    "seccompProfile": {"type": "RuntimeDefault"}
+   },
+   "containers": [
+    {
+     "name": "probe",
+     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "command": ["python3", "-I", "-S", "-c", "print('toy shop runner')", "probe"],
+     "env": [
+      {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.5"},
+      {"name": "NOOKKU_RUNNER_PORT", "value": "40001"},
+      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-0123456789abcdefghijklmnopqr"}
+     ],
+     "resources": {
+      "limits": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"},
+      "requests": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"}
+     },
+     "securityContext": {
+      "allowPrivilegeEscalation": false,
+      "capabilities": {"drop": ["ALL"]},
+      "readOnlyRootFilesystem": true
+     }
+    }
+   ]
+  }
+ },
+ "configs": [
+  {"name": "toy_shop", "change": {}, "expect": null},
+  {"name": "image_with_tag_and_digest", "change": {"image": "registry.example:5000/toy-shop/agent:1.4@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}, "expect": null},
+  {"name": "image_with_tag_only", "about": "A tag can name another image at a later time.", "change": {"image": "registry.example/toy-shop:1.4"}, "expect": "the config value image is not valid"},
+  {"name": "image_with_no_tag", "change": {"image": "registry.example/toy-shop"}, "expect": "the config value image is not valid"},
+  {"name": "image_with_short_digest", "change": {"image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c"}, "expect": "the config value image is not valid"},
+  {"name": "image_with_capital_digest", "change": {"image": "registry.example/toy-shop@sha256:9F2B6C1D4E7A8B0C3D5E6F708192A3B4C5D6E7F8091A2B3C4D5E6F7A8B9C0D1E"}, "expect": "the config value image is not valid"},
+  {"name": "image_with_other_digest_kind", "change": {"image": "registry.example/toy-shop@sha512:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}, "expect": "the config value image is not valid"},
+  {"name": "image_with_space", "change": {"image": "registry.example/toy shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}, "expect": "the config value image is not valid"},
+  {"name": "image_with_line_break", "change": {"image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e\n"}, "expect": "the config value image is not valid"},
+  {"name": "image_is_a_number", "change": {"image": 1}, "expect": "the config value image is not valid"},
+  {"name": "namespace_with_capital", "change": {"namespace": "Toy-Shop"}, "expect": "the config value namespace is not valid"},
+  {"name": "namespace_with_slash", "change": {"namespace": "toy-shop/pods"}, "expect": "the config value namespace is not valid"},
+  {"name": "namespace_empty", "change": {"namespace": ""}, "expect": "the config value namespace is not valid"},
+  {"name": "namespace_starts_with_hyphen", "change": {"namespace": "-toy-shop"}, "expect": "the config value namespace is not valid"},
+  {"name": "namespace_with_64_characters", "change": {"namespace": "toy-shop-entries-toy-shop-entries-toy-shop-entries-toy-shop-entr"}, "expect": "the config value namespace is not valid"},
+  {"name": "cpu_in_millicores", "change": {"cpu": "500m"}, "expect": null},
+  {"name": "cpu_1500_millicores", "change": {"cpu": "1500m"}, "expect": null},
+  {"name": "cpu_2_cores", "change": {"cpu": "2"}, "expect": null},
+  {"name": "cpu_1000_millicores", "about": "The cluster API gives back 1.", "change": {"cpu": "1000m"}, "expect": "the config value cpu is not valid"},
+  {"name": "cpu_with_point", "about": "The cluster API gives back 1500m.", "change": {"cpu": "1.5"}, "expect": "the config value cpu is not valid"},
+  {"name": "cpu_zero", "change": {"cpu": "0"}, "expect": "the config value cpu is not valid"},
+  {"name": "cpu_with_leading_zero", "change": {"cpu": "01"}, "expect": "the config value cpu is not valid"},
+  {"name": "cpu_is_a_number", "change": {"cpu": 1}, "expect": "the config value cpu is not valid"},
+  {"name": "memory_in_mi", "change": {"memory": "512Mi"}, "expect": null},
+  {"name": "memory_1536_mi", "change": {"memory": "1536Mi"}, "expect": null},
+  {"name": "memory_1024_mi", "about": "The cluster API gives back 1Gi.", "change": {"memory": "1024Mi"}, "expect": "the config value memory is not valid"},
+  {"name": "memory_decimal_unit", "change": {"memory": "1G"}, "expect": "the config value memory is not valid"},
+  {"name": "memory_with_no_unit", "change": {"memory": "1073741824"}, "expect": "the config value memory is not valid"},
+  {"name": "memory_zero", "change": {"memory": "0Gi"}, "expect": "the config value memory is not valid"},
+  {"name": "storage_in_mi", "change": {"storage": "500Mi"}, "expect": null},
+  {"name": "storage_2048_mi", "change": {"storage": "2048Mi"}, "expect": "the config value storage is not valid"},
+  {"name": "storage_1024_gi", "about": "The cluster API gives back 1Ti.", "change": {"storage": "1024Gi"}, "expect": "the config value storage is not valid"},
+  {"name": "user_1000", "change": {"user": 1000}, "expect": null},
+  {"name": "user_root", "change": {"user": 0}, "expect": "the config value user is not valid"},
+  {"name": "user_is_text", "change": {"user": "1000"}, "expect": "the config value user is not valid"},
+  {"name": "user_is_true", "change": {"user": true}, "expect": "the config value user is not valid"},
+  {"name": "user_above_the_limit", "change": {"user": 2147483648}, "expect": "the config value user is not valid"},
+  {"name": "deadline_1_day", "change": {"deadline": 86400}, "expect": null},
+  {"name": "deadline_zero", "change": {"deadline": 0}, "expect": "the config value deadline is not valid"},
+  {"name": "deadline_above_1_day", "change": {"deadline": 86401}, "expect": "the config value deadline is not valid"},
+  {"name": "deadline_is_text", "change": {"deadline": "3600"}, "expect": "the config value deadline is not valid"}
+ ],
+ "requests": [
+  {"name": "toy_shop", "change": [], "expect": null},
+  {"name": "deadline_1", "change": [{"path": ["limits", "deadline"], "value": 1}], "expect": null},
+  {"name": "deadline_of_the_config", "change": [{"path": ["limits", "deadline"], "value": 3600}], "expect": null},
+  {"name": "token_of_32_characters", "change": [{"path": ["address", "token"], "value": "toy-shop-token-0123456789abcdefg"}], "expect": null},
+  {"name": "runner_of_131071_bytes", "change": [{"path": ["runner"], "repeat": 131071}], "expect": null},
+  {"name": "not_an_object", "change": [{"path": [], "value": ["runner", "address", "limits"]}], "expect": "the request is not an object with the keys runner, address and limits"},
+  {"name": "no_limits", "change": [{"path": ["limits"], "remove": true}], "expect": "the request is not an object with the keys runner, address and limits"},
+  {"name": "names_a_namespace", "about": "A request cannot name another namespace.", "change": [{"path": ["namespace"], "value": "kube-system"}], "expect": "the request is not an object with the keys runner, address and limits"},
+  {"name": "names_an_image", "change": [{"path": ["image"], "value": "registry.example/other-shop:1"}], "expect": "the request is not an object with the keys runner, address and limits"},
+  {"name": "names_a_command", "change": [{"path": ["command"], "value": ["sh", "-c", "id"]}], "expect": "the request is not an object with the keys runner, address and limits"},
+  {"name": "runner_empty", "change": [{"path": ["runner"], "value": ""}], "expect": "the runner text is not valid"},
+  {"name": "runner_is_a_list", "change": [{"path": ["runner"], "value": ["print(1)"]}], "expect": "the runner text is not valid"},
+  {"name": "runner_with_nul", "change": [{"path": ["runner"], "value": "print(1)\u0000"}], "expect": "the runner text is not valid"},
+  {"name": "runner_of_131072_bytes", "change": [{"path": ["runner"], "repeat": 131072}], "expect": "the runner text is not valid"},
+  {"name": "address_is_text", "change": [{"path": ["address"], "value": "10.244.1.5:40001"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "address_with_another_key", "change": [{"path": ["address", "path"], "value": "/"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "address_with_no_token", "change": [{"path": ["address", "token"], "remove": true}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "host_is_a_name", "change": [{"path": ["address", "host"], "value": "bridge.toy-shop.svc"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "host_is_ipv6", "change": [{"path": ["address", "host"], "value": "fd00:10:244::5"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "host_with_leading_zero", "change": [{"path": ["address", "host"], "value": "10.244.01.5"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "host_with_space", "change": [{"path": ["address", "host"], "value": "10.244.1.5 "}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "host_with_port", "change": [{"path": ["address", "host"], "value": "10.244.1.5:40001"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "host_is_a_number", "change": [{"path": ["address", "host"], "value": 183763205}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "port_zero", "change": [{"path": ["address", "port"], "value": 0}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "port_65536", "change": [{"path": ["address", "port"], "value": 65536}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "port_is_text", "change": [{"path": ["address", "port"], "value": "40001"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "port_is_true", "change": [{"path": ["address", "port"], "value": true}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "port_with_point", "change": [{"path": ["address", "port"], "value": 40001.5}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "token_of_31_characters", "change": [{"path": ["address", "token"], "value": "toy-shop-token-0123456789abcdef"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "token_with_space", "change": [{"path": ["address", "token"], "value": "toy-shop-token 0123456789abcdefghijklmnopqr"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "token_with_line_break", "change": [{"path": ["address", "token"], "value": "toy-shop-token-0123456789abcdefghijklmnopqr\n"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "token_with_dollar", "change": [{"path": ["address", "token"], "value": "toy-shop-token-$(id)-0123456789abcdefghijkl"}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "token_is_a_number", "change": [{"path": ["address", "token"], "value": 12345678901234567890123456789012}], "expect": "the address is not an IPv4 address, a port and a token"},
+  {"name": "limits_is_a_number", "change": [{"path": ["limits"], "value": 900}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"},
+  {"name": "limits_with_memory", "about": "A request cannot change a resource limit.", "change": [{"path": ["limits", "memory"], "value": "64Gi"}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"},
+  {"name": "deadline_zero", "change": [{"path": ["limits", "deadline"], "value": 0}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"},
+  {"name": "deadline_above_the_config", "change": [{"path": ["limits", "deadline"], "value": 3601}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"},
+  {"name": "deadline_is_text", "change": [{"path": ["limits", "deadline"], "value": "900"}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"},
+  {"name": "deadline_is_true", "change": [{"path": ["limits", "deadline"], "value": true}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"},
+  {"name": "deadline_with_point", "change": [{"path": ["limits", "deadline"], "value": 900.5}], "expect": "the limits are not a deadline from 1 to the most deadline of the config"}
+ ],
+ "names": [
+  {"name": "nookku-entry-7c2f41d09a3b5e6f", "expect": true},
+  {"name": "nookku-probe-0a1b2c3d4e5f6a7b", "expect": true},
+  {"name": "nookku-entry-7c2f41d0", "about": "8 digits.", "expect": false},
+  {"name": "nookku-entry-7c2f41d09a3b5e6f0", "about": "17 digits.", "expect": false},
+  {"name": "nookku-entry-7C2F41D09A3B5E6F", "expect": false},
+  {"name": "nookku-entry-7c2f41d09a3b5e6g", "expect": false},
+  {"name": "nookku-other-7c2f41d09a3b5e6f", "expect": false},
+  {"name": "toy-shop-agent", "expect": false},
+  {"name": "", "expect": false},
+  {"name": "nookku-entry-7c2f41d09a3b5e6f\n", "expect": false},
+  {"name": "nookku-entry-7c2f41d09a3b5e6f/log", "expect": false},
+  {"name": "nookku-entry-7c2f41d09a3b5e6f?watch=1", "expect": false},
+  {"name": "../../kube-system/pods/kube-apiserver", "expect": false},
+  {"name": "..%2F..%2Fkube-system%2Fpods%2Fkube-apiserver", "expect": false}
+ ]
+}

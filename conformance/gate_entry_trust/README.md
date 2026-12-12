@@ -51,3 +51,26 @@ The cases of the project copy (SPEC.md section 7.15, "A run with the pod runner"
 ## `pod_files.json`
 
 The cases of the file stream of the entry (SPEC.md section 7.15, "A run with the pod runner"). Each case gives `frames`. A frame is one line with the JSON object `header`, then `data` zero bytes. `data` is the `size` of the header if the case does not give it. With `"end": true`, the stream then has the last line `{"end": true}`. `after` is the count of bytes after the last line. `expect` is the list of the copied names in their order, or `null` if the bridge refuses the stream and copies no file. The cases do not include the limit of 10,000 files and the limit of 536870912 bytes for all files, because such a case needs a large stream.
+
+## `pod_template.json`
+
+The cases of the pod starter (SPEC.md section 7.15, "A run with the pod runner"). `config` is the config of the pod starter of a toy shop, and `request` is a request of the bridge. `entry` is the exact pod object that the pod starter sends to the cluster API for a create with the name `entry_name`. `probe` is the exact pod object for a probe with the name `probe_name`.
+
+| List | A case gives | Expected value |
+|---|---|---|
+| `configs` | `change`, an object with the keys of `config` that have another value. | The reason that the pod starter does not start, or `null`. |
+| `requests` | `change`, a list of changes to `request`. A change has `path` and `value`, or `remove`, as in `pod_stop.json`. A change with `repeat` gives a text of that number of the character `#`. | The reason that the pod starter refuses the request with status 400, or `null`. The most deadline is the `deadline` of `config`. |
+| `names` | `name`, the name of a pod in a read or a delete. | `true` if the name has the form of a name that the pod starter makes. The pod starter also needs that it made the name. |
+
+## `pod_peers.json`
+
+The cases of the peer address check (SPEC.md section 7.15, "A run with the pod runner").
+
+| List | A case gives | Expected value |
+|---|---|---|
+| `pods` | `status`, the status of the pod object of a read. | The sorted list of the addresses of the pod. |
+| `peers` | `addresses`, a list of addresses, and `peer`, the peer address of a connection. | `true` if the proxy or the receiver accepts the connection. |
+
+## `pod_probe.json`
+
+The cases of the result of the probe pod (SPEC.md section 7.15, "A run with the pod runner"). `created` is the pod object of the create answer, and `read` is the pod object of a read. With no change, the result has no reason. Each case has `changes`, as in `pod_stop.json`, with `in` (`created` or `read`), and `expect`: the reason after the changes, or `null`. With the reason `the probe pod did not end`, the bridge reads the pod again until its time limit.
