@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "refusals",
+   "script": "scripts/refusals.jsonl",
+   "limits": {
+    "answer_key_mismatch": 0,
+    "answer_key_missing": 0
+   },
+   "answers": {
+    "file": "keys/refusals.json",
+    "match": "exact",
+    "tolerance": "0"
+   }
+  }
+ ]
+}

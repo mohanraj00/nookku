@@ -1,6 +1,6 @@
 # App spec
 
-Release: nookku 1.2.0. New in 0.7.0: the `Bind` column of the `Approvals` table.
+Release: nookku 1.2.0. New in 0.7.0: the `Bind` column of the `Approvals` table. Not in a release yet: the test key `answers` of a gate file comes in the next release.
 
 The app spec tells the [evaluation](glossary.md#evaluation) what the app must do. It is one or more Markdown files in your project. The config key [`spec`](config.md#test-keys) names them. At the end of a test, the evaluation prompt names each file, and the model reads them first ([SPEC.md section 9.2](../../SPEC.md#92-evaluation-prompt)).
 
@@ -161,6 +161,19 @@ An answer can also have `scope`, the source locators that a reply to its questio
 - A mismatch does not say which side is wrong. Record your decision with [`nookku adjudicate`](commands/adjudicate.md): `agent_wrong`, `key_wrong` or `both_acceptable`. A mismatch with `key_wrong` or `both_acceptable` does not count against the limit of `answer_key_mismatch`. An open mismatch counts.
 - A turn with no match gives the finding `answer_key_mismatch`. A question that no turn asked gives `answer_key_missing`. A `Verdict` row can limit each class.
 - The spec files have 1 `Answer key` row at most. If the bridge cannot read the row or the key file, the test does not start.
+- A project with more than one key keeps 1 row, or no row. A test of a gate file names its own key file and its rule with the key `answers`. That test uses only that key, and a test with no `answers` uses the key of this table ([gate-a-release.md](../how-to/gate-a-release.md#give-a-test-its-own-answer-key), [SPEC.md section 7.15](../../SPEC.md#715-gate-run)). This gate file of the toy shop has a key of stock counts and a key of refusals, with one app spec:
+
+  ```json
+  {"v": 1, "tests": [
+   {"name": "stock", "script": "scripts/stock.jsonl",
+    "limits": {"answer_key_mismatch": 0, "answer_key_missing": 0},
+    "answers": {"file": "keys/stock.json", "field": "count", "match": "number", "tolerance": "0.5"}},
+   {"name": "refusals", "script": "scripts/refusals.jsonl",
+    "limits": {"answer_key_mismatch": 0, "answer_key_missing": 0},
+    "answers": {"file": "keys/refusals.json", "field": "outcome", "match": "exact"}}]}
+  ```
+
+  The policy key `answer_keys` must protect each such key file, or the run refuses the gate file.
 - The bridge records the SHA-256 of the key file in the manifest. After the [entry](glossary.md#entry) stops, it copies the key file into the test folder as `answer_key.json`, so the entry cannot read the copy and the [seal](glossary.md#seal) covers the key. If you change the key after the start, the result of that test does not change.
 - The key file is in the project folder. If the entry can read it, the entry can give each keyed answer. Run the entry with no read access to the key file, for example as another user or in a sandbox.
 - The [harness model](glossary.md#harness-model) that builds the app can also read the key file. To deny its tool calls that name the key, add the path to the policy key [`answer_keys`](config.md#nookkupolicyjson): `nookku policy set answer_keys keys/stock.json`. If the policy key does not protect the key file, the start text of the test says so.

@@ -192,6 +192,8 @@ def trusted_paths(
         if config.answer_key is not None:
             keys.append(root / config.answer_key["file"])
         protected.extend(root / spec["path"] for spec in config.spec)
+    # The key of a test with `answers` is a private path, as each path of answer_keys.
+    keys.extend(base / test["answers"]["file"] for test in tests if test.get("answers"))
     if keys:
         private.extend([*keys, *_git_objects(git)])
     for test in tests:

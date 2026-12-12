@@ -158,10 +158,11 @@ These additions came in 1.2.0. Each one is a change of the first list, so `v` st
 | `entry_supplied` | An optional field of each object of `tests`, a sorted list of strings. | The names of the limited checks that trusted items alone do not show pass ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Evidence of an untrusted entry"). |
 | `entry_trust` | A new value of `check`, in the checks of a test. | The manifest of the test records the mode and a proven stop of the entry. |
 
-This addition comes in 1.3.0. It is a change of the first list, so `v` stays 1:
+These additions are not in a release yet. They come in the next release. Each one is a change of the first list, so `v` stays 1:
 
 | Addition | Where | Meaning |
 |---|---|---|
+| `answers` | A new value of `check`, in `reasons` and in the checks of a test. | Only for a test with the key `answers` of the gate file. The test used the answer key that the run read before the first test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The answer key of a test", [#806](https://github.com/mohanraj00/nookku/issues/806)). |
 | The runner `pod` | A second value of `entry_trust`: `{"mode": "untrusted", "runner": "pod"}`. | The entry of each test ran in its own pod, and the gate proved the stop of its container from the pod object of the cluster API ([SPEC.md section 7.15](../../SPEC.md#the-pod-runner), [#788](https://github.com/mohanraj00/nookku/issues/788)). Nookku 1.2.0 and older refuse this value in `nookku gate verify` and exit with 2. |
 
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.

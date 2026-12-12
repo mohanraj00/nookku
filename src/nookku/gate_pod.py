@@ -57,6 +57,7 @@ def _reach(answer: dict[str, Any]) -> str | None:
 def _prepare(
     runner: PodRunner,
     root: Path,
+    gate_file: Path,
     tests_dir: Path,
     tests: list[dict[str, Any]],
     egress: dict[str, Any],
@@ -95,6 +96,10 @@ def _prepare(
         if config.answer_key is not None:
             file = config.answer_key["file"]
             keys += [file, *_inside(root, root / file)]
+    # The key of a test with `answers` is relative to the folder of the gate file.
+    for test in tests:
+        if test.get("answers"):
+            keys += _inside(root, gate_file.parent / test["answers"]["file"])
     keys = list(dict.fromkeys(keys))
     try:
         runner.project(root, list(dict.fromkeys(private + keys)), keys)
@@ -114,7 +119,7 @@ def prepare(
     """Check the trust boundary of the runner before the run makes any gate folder. Return the
     variables of `entry_env`."""
     if isinstance(runner, PodRunner):
-        return _prepare(runner, root, tests_dir, tests, egress)
+        return _prepare(runner, root, gate_file, tests_dir, tests, egress)
     return gate_account.prepare(runner, root, gate_file, tests_dir, tests)
 
 

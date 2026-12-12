@@ -87,7 +87,7 @@ A regression case from a record:
 
 ## 5. Pin the version
 
-The format has a version, `<major>.<minor>`. A new minor version only adds fields, so a reader of `1.0` reads `1.7`. A new major version can change a field, so the reader above refuses it. Pin a release of Nookku in the other tool, and run the cases of [`conformance/finding/`](../../conformance/finding/) against your reader: each case gives a record and the expected result.
+The format has a version, `<major>.<minor>`. A new minor version only adds fields, so a reader of `1.0` reads `1.7`. Version `1.1` adds `expected.key_file`, the path of the key file of the test. It is not in a release yet, and Nookku 1.2.0 writes `1.0`. A new major version can change a field, so the reader above refuses it. Pin a release of Nookku in the other tool, and run the cases of [`conformance/finding/`](../../conformance/finding/) against your reader: each case gives a record and the expected result.
 
 ## Limits
 
