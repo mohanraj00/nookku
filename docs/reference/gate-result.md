@@ -27,7 +27,7 @@ The result also has these fields. The contract fixes their names and their types
 | Field | Type | In the result |
 |---|---|---|
 | `gate_sha256` | string | Always. The SHA-256 of the gate file. |
-| `entry_trust` | object | Only if the [entry](glossary.md#entry) used the untrusted mode. The value is `{"mode": "untrusted", "runner": "account"}`. A missing field makes no claim about the trust of the entry. |
+| `entry_trust` | object | Only if the [entry](glossary.md#entry) used the untrusted mode. The value is `{"mode": "untrusted", "runner": "account"}` or `{"mode": "untrusted", "runner": "pod"}`. A missing field makes no claim about the trust of the entry. |
 | `tests` | list of objects | Always. One object for each declared test. |
 | `proofs` | list of objects | Only if the gate file has the key `proofs`. |
 | `inconclusive` | list of objects | Only if a test is inconclusive. |
@@ -63,7 +63,7 @@ Run a gate in the default mode only on code that you trust, for example in a new
 
 ### The untrusted entry mode
 
-For a result with `entry_trust`, the gate verifies the mode and the stop proof in the sealed manifests. Each test row has `entry_supplied`, the sorted names of its limited checks that trusted items alone do not show pass. Verify requires each list to be present and correct. The text output names each test with a nonempty list and its checks. Use `gate verify --entry-trust untrusted --no-entry-supplied` to require the mode and refuse a nonempty list. A release also refuses a nonempty list. A proof file that the entry account can change fails with `missing`.
+For a result with `entry_trust`, the gate verifies the mode, the runner and the stop proof in the sealed manifests. `runner` is `account` for an entry under a second account, and `pod` for an entry in its own pod. The 2 runners depend on different parts of the platform ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The trust claim of each mode"). A consumer that requires one runner compares `entry_trust.runner` with that runner. Each test row has `entry_supplied`, the sorted names of its limited checks that trusted items alone do not show pass. Verify requires each list to be present and correct. The text output names each test with a nonempty list and its checks. Use `gate verify --entry-trust untrusted --no-entry-supplied` to require the mode and refuse a nonempty list. A release also refuses a nonempty list. A proof file that the entry account can change fails with `missing`.
 
 The stdio MCP rows show what the wrapper passed on. The server runs as the entry account and its answers are entry-supplied. The entry can start the server directly, so a missing row does not show that no call occurred. [SPEC.md section 7.15](../../SPEC.md#evidence-of-an-untrusted-entry)
 
@@ -158,11 +158,12 @@ These additions came in 1.2.0. Each one is a change of the first list, so `v` st
 | `entry_supplied` | An optional field of each object of `tests`, a sorted list of strings. | The names of the limited checks that trusted items alone do not show pass ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Evidence of an untrusted entry"). |
 | `entry_trust` | A new value of `check`, in the checks of a test. | The manifest of the test records the mode and a proven stop of the entry. |
 
-This addition is not in a release yet. It comes in the next release, and it is a change of the first list, so `v` stays 1:
+These additions are not in a release yet. They come in the next release. Each one is a change of the first list, so `v` stays 1:
 
 | Addition | Where | Meaning |
 |---|---|---|
 | `answers` | A new value of `check`, in `reasons` and in the checks of a test. | Only for a test with the key `answers` of the gate file. The test used the answer key that the run read before the first test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The answer key of a test", [#806](https://github.com/mohanraj00/nookku/issues/806)). |
+| The runner `pod` | A second value of `entry_trust`: `{"mode": "untrusted", "runner": "pod"}`. | The entry of each test ran in its own pod, and the gate proved the stop of its container from the pod object of the cluster API ([SPEC.md section 7.15](../../SPEC.md#the-pod-runner), [#788](https://github.com/mohanraj00/nookku/issues/788)). Nookku 1.2.0 and older refuse this value in `nookku gate verify` and exit with 2. |
 
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.
 

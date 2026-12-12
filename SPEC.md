@@ -1344,6 +1344,57 @@ Each write check includes every parent folder and every link target with its par
 
 The gate ledger and result have the same `entry_trust` object as an untrusted test. The computation gets this object from the ledger. A missing field makes no claim about the trust of the entry. The version stays `1`.
 
+#### The pod runner
+
+The untrusted entry mode has 2 runners. The account runner is the text above. The pod runner is for a Workspace pod with no root ([ADR 0003, amendment of 2026-12-11](docs/contributing/adr/0003-untrusted-gate-mode.md#amendment-of-2026-12-11), [#788](https://github.com/mohanraj00/nookku/issues/788)). The entry of each test runs in its own pod, the entry pod. The gate, the bridge, the tap and the proxies stay in the Workspace container. This section gives the record of a test of the pod runner, the proof of its stop and the rule of the check `entry_trust`. This version of Nookku computes the proof and verifies a result of the pod runner. It has no command that starts an entry pod.
+
+**The record.** The manifest of a test of the pod runner has these keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `entry_trust` | object | Exactly `{"mode": "untrusted", "runner": "pod"}`. |
+| `entry_stopped` | `true` or `false` | `true` only after the stop proof below. |
+| `entry_supplied` | list of strings | As for the account runner: the paths of the files that the entry supplied. |
+| `entry_pod` | object | The entry pod of the test. `uid`: the `metadata.uid` of the pod in the create answer. `image`: the `imageID` of the container `entry` in the status of the pod, which names the image with its digest. `container_id`: the `containerID` of the container `entry`, as the bridge saw it while the container ran. Each value is a string that is not empty. The object can have other keys. |
+
+The ledger and the result of a gate run with the pod runner have the same `entry_trust` object. A gate run uses 1 runner for each of its tests. The check `entry_trust` of a test passes only if all of these are true:
+
+- The `entry_trust` of the manifest is exactly the `entry_trust` of the ledger.
+- `entry_stopped` of the manifest is `true`.
+- For the pod runner, `entry_pod` of the manifest has the form of the table.
+
+Thus a ledger of the pod runner does not accept a test of the account runner, and a ledger of the account runner does not accept a test of the pod runner. The base test of an untrusted replay check also must have the `entry_trust` of the ledger, or the check `missing_base` fails. The rule of "Evidence of an untrusted entry" applies to a result of the pod runner with no change. A test with no `entry-targets.json` has no target proof, so each row of a proxy target is entry-supplied.
+
+Nookku 1.2.0 and older refuse the value of the pod runner in `nookku gate verify` and exit with 2. Thus the version of the ledger and of the result stays `1`.
+
+**The stop proof.** Process 1 of the container `entry` is a runner that starts the entry. The runner has the user ID of the entry, so it is in the untrusted domain. On a stop, it exits with the code 3, and the kernel then stops each process of the PID namespace of the container. The bridge does not trust the runner for this. It reads the pod from the cluster API, and it writes `"entry_stopped": true` only if the proof below has no reason. The proof is a function of 3 values, and it reads nothing else:
+
+- the created pod: the pod object of the create answer;
+- the seen container ID: the `containerID` of the container `entry` in a read of the pod while the container ran;
+- the read pod: the pod object of a read after the stop.
+
+The rules are in order. The proof gives the reason of the first rule that fails, or no reason if each rule passes. A key that must be absent can also be `null`.
+
+| Rule | The proof needs | Reason |
+|---|---|---|
+| 1 | The created pod is a JSON object with the `kind` `Pod`. | `the create answer is not a pod object` |
+| 2 | The read pod is a JSON object with the `kind` `Pod`. | `the read answer is not a pod object` |
+| 3 | `metadata.uid`, `metadata.name` and `metadata.namespace` of the created pod are strings that are not empty, and the read pod has the same 3 values. | `the pod does not have the UID, the name and the namespace of the create answer` |
+| 4 | `spec.restartPolicy` of the read pod is `Never`. | `the pod does not have the restart policy Never` |
+| 5 | `spec.containers` of the read pod is a list of 1 container, with the name `entry`. `spec.initContainers` of the created pod and of the read pod are each a list of 1 container, with the same name. | `the pod does not have 1 container with the name entry and the 1 init container of the create answer` |
+| 6 | `spec.shareProcessNamespace`, `spec.hostPID`, `spec.hostIPC` and `spec.hostNetwork` of the read pod are each absent or `false`. | `the pod shares a process namespace or a host namespace` |
+| 7 | `spec.ephemeralContainers` and `status.ephemeralContainerStatuses` of the read pod are each absent or an empty list. | `the pod has an ephemeral container` |
+| 8 | `status.containerStatuses` of the read pod is a list of 1 status, with the name `entry`. | `the pod status does not have 1 container with the name entry` |
+| 9 | `restartCount` of that status is the integer 0. | `the entry container has a restart count that is not 0` |
+| 10 | The seen container ID is a string that is not empty, and `containerID` of that status is the same string. | `the entry container does not have the container ID that the bridge saw` |
+| 11 | `state` of that status is an object with only the key `terminated`. `startedAt` and `finishedAt` of `terminated` are strings that are not empty. | `the entry container is not terminated with a start time and an end time` |
+| 12 | `reason` of `terminated` is `Error`, and `exitCode` is the integer 3. | `the entry container did not end with the reason Error and the exit code 3` |
+| 13 | `status.initContainerStatuses` of the read pod is a list of 1 status, with the name of the init container. Its `restartCount` is the integer 0. Its `state` is an object with only the key `terminated`, and `exitCode` of `terminated` is the integer 0. | `the init container did not end with the exit code 0` |
+
+Rule 12 accepts only the exit code 3, because another record is not a proof. After a SIGKILL of the containerd shim, a container had the reason `Error` and the exit code 255 while its process still existed, in [5 of 5 pods](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). In the measurement of these rules, [1,027 pods](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880) gave [544 proofs](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880), and [0 were false](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). The measurement is valid only for its faults, with [Kubernetes 1.37.0 in kind, containerd 2.3.4 and runc](https://github.com/mohanraj00/nookku/pull/821#issuecomment-7511312880). If the proof gives a reason, the stop is not proven, and the test fails as a test of the account runner with no proven stop.
+
+The cases in [`conformance/gate_entry_trust/pod_stop.json`](conformance/gate_entry_trust/pod_stop.json) give a created pod, a seen container ID and a read pod that prove a stop, and 1 change or more for each rule with the expected reason. The cases in [`conformance/gate_entry_trust/verify.json`](conformance/gate_entry_trust/verify.json) give a result of the pod runner that verifies, a ledger of one runner with a test of the other runner, a test of the pod runner with no proven stop and with no `entry_pod`, and a result that names another runner than its ledger.
+
 #### Evidence of an untrusted entry
 
 Each test row of an untrusted result has `entry_supplied`, a sorted list of check names. A name occurs only if a limit covers the check and trusted items alone do not show that it passes. A limit can come from the app spec, as pinned by the ledger, from the gate file, or from a total that covers the test. The limits added by a recorded test also apply. The verdict uses all items, as in the normal mode.
@@ -1534,7 +1585,7 @@ A total above its limit is a problem and not an object of `reasons`, because ver
 3. For each test of `run.json`, the process reads each pinned file one time for the check `evidence` or for the evidence lists. For a test with `replay`, it also reads each pinned file of the base test one time, for the check `missing_base`. For a recorded test, these are also the manifest and the proxy records of the base.
 4. The result that the process computes again from these bytes is the same as `result.json`. Thus the process computes each total limit again from the pinned files of the tests. A result of Nookku 0.5.9 or older has no key `persona` in a test. If `result.json` is the computed result with no key `persona` in each test, the process uses `result.json`. The persona is a record only, so this changes no verdict.
 
-With `--entry-trust untrusted`, a result with no `entry_trust` field or another mode cannot be used. Without this option, a result with no field keeps its old exit code and output. Removing the field from an untrusted result breaks verification because the sealed ledger still has it. If the field is present in `run.json` or `result.json`, it must be exactly `{"mode": "untrusted", "runner": "account"}`. Both forms of verify exit with 2 for any other value and name the file with the fault. Both also exit with 2 for a missing or invalid `verdict_limits` list in a test row of an untrusted ledger. See the cases in [`conformance/gate_entry_trust/`](conformance/gate_entry_trust/).
+With `--entry-trust untrusted`, a result with no `entry_trust` field or another mode cannot be used. Without this option, a result with no field keeps its old exit code and output. Removing the field from an untrusted result breaks verification because the sealed ledger still has it. If the field is present in `run.json` or `result.json`, it must be exactly `{"mode": "untrusted", "runner": "account"}` or exactly `{"mode": "untrusted", "runner": "pod"}` ("The pod runner"). Both forms of verify exit with 2 for any other value and name the file with the fault. `--entry-trust untrusted` accepts each of the 2 runners. A consumer that requires one runner compares `entry_trust.runner` of the verified result with that runner, for example in the output of `nookku gate verify --json`. Both also exit with 2 for a missing or invalid `verdict_limits` list in a test row of an untrusted ledger. See the cases in [`conformance/gate_entry_trust/`](conformance/gate_entry_trust/).
 
 Both forms also exit with 2 if an `entry_supplied` list is missing, invalid or differs from the computed list. For each correct nonempty list, the text output names the test and the checks. With `--no-entry-supplied` a nonempty list causes exit 2. This option requires `--entry-trust untrusted`. Without it, verify gives a usage error with exit 2.
 
@@ -1548,8 +1599,13 @@ Both forms also exit with 2 if an `entry_supplied` list is missing, invalid or d
 |---|---|---|
 | Default | The sealed records of the declared tests meet the checks of the gate file. A change after the seal makes `nookku gate verify` fail, if the process that made the change cannot write the copy of the seal. | That the tested code did not change a record, a later test or the gate folder before the seal. |
 | Untrusted entry (`--entry-account`) | The claim of the default mode, and also: the entry did not write the tap records, the proxy records, the gate folder or the copies of the seals, before or after the seal. It did not write the checkout or the inputs of a later test. The bridge proved the stop of each process of the entry before it copied the files and sealed the test. | That the data from the entry is true ("Evidence of an untrusted entry"). That each call of the entry is in a record: a call around the proxies is not. That the gate file, the scripts and the app spec are the correct ones. |
+| Untrusted entry, pod runner (`"runner": "pod"`) | The claim of the default mode, and also: the entry did not write the tap records, the proxy records, the gate folder or the copies of the seals, before or after the seal. It did not write the checkout or the inputs of a later test. The bridge proved the stop of the container of the entry from the pod object of the cluster API ("The pod runner") before it sealed the test. | The items of the row above. That the files of the entry are from the time after the stop: the runner sends them before the stop. That a person or a process with rights on the cluster API did not change or replace the entry pod. |
 
-The claim of the untrusted mode depends on the accounts of the operating system. It does not include a process of the gate account or of root, for example tested code that another step runs with the gate account. It does not include a fault of the kernel or of sudo. An entry can block a run, and then the verdict is not `pass`. [docs/how-to/gate-untrusted-code.md](docs/how-to/gate-untrusted-code.md) gives the setup and the limits.
+The claim of the account runner depends on the accounts of the operating system. It does not include a process of the gate account or of root, for example tested code that another step runs with the gate account. It does not include a fault of the kernel or of sudo. [docs/how-to/gate-untrusted-code.md](docs/how-to/gate-untrusted-code.md) gives the setup and the limits.
+
+The claim of the pod runner depends on the platform: the API server, the kubelet, the container runtime, the kernel of the node, and the network policy that permits the entry pod to connect only to the Workspace pod. It does not include a fault of one of these parts, or a person or a process with rights on the cluster API. It does not include a process of the Workspace container other than the gate, for example tested code that another step runs there. The stop proof has the limits of its measurement ("The pod runner").
+
+With each runner, an entry can block a run, and then the verdict is not `pass`.
 
 **Known limit of the default mode: the gate trusts the tested code.** The run pins the argv of each entry, the policy, the spec and the config files of `.nookku/`. It does not pin the bytes of the program that an entry starts, or of its imports. A tested entry runs with the permissions of the account. Thus an earlier test of a gate run can change the code of a later test, and the later test can then pass. The deny of the relay does not stop the tested entry. Run a gate only on code that you trust, for example in a new CI checkout of the subject, and put the digest of that code in `--subject`.
 
@@ -2042,7 +2098,7 @@ Thus a change of a named `result.json` after the record makes the record unusabl
 
 **The relay.** `nookku gate release` writes a record that a release job trusts, so the relay denies it from the model, with each policy (section 5, "Drive commands"). `nookku gate release verify` passes, because it only reads. It passes only with no flag between `release` and `verify`, because a flag value can be the word `verify`. The guard denies a model write to `releases/` (section 5).
 
-The cases in [`conformance/release/`](conformance/release/) give the release file, the facts of each named gate result and the expected `record.json`: 2 gate results that pass, 2 that pass of which one has `entry_trust`, one that fails, one that is inconclusive, one that fails and one that is inconclusive, a required gate file with no gate result, and a gate result for each reason of refusal. The tests of [`tests/test_gate_release.py`](tests/test_gate_release.py) run the commands on sealed gate folders. The cases `shell_runs_a_gate_release`, `shell_verifies_a_gate_release` and `other_tool_writes_a_release_record` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
+The cases in [`conformance/release/`](conformance/release/) give the release file, the facts of each named gate result and the expected `record.json`: 2 gate results that pass, 2 that pass of which one has `entry_trust`, the same with the `entry_trust` of the pod runner (section 7.15), one that fails, one that is inconclusive, one that fails and one that is inconclusive, a required gate file with no gate result, and a gate result for each reason of refusal. The tests of [`tests/test_gate_release.py`](tests/test_gate_release.py) run the commands on sealed gate folders. The cases `shell_runs_a_gate_release`, `shell_verifies_a_gate_release` and `other_tool_writes_a_release_record` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
 
 ## 8. Trace
 

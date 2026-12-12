@@ -394,7 +394,10 @@ def test_the_code_the_schema_and_the_spec_keep_the_pinned_fields() -> None:
         assert not _valid(record | wrong, SCHEMA)
     trust = PIN["optional_gate_keys"]["entry_trust"]["values"][0]
     assert _valid(record | {"gates": [g | {"entry_trust": trust} for g in record["gates"]]}, SCHEMA)
-    for value in (None, {}, trust | {"mode": "trusted"}, trust | {"runner": "pod"}):
+    for value in PIN["optional_gate_keys"]["entry_trust"]["values"]:
+        rows = [g | {"entry_trust": value} for g in record["gates"]]
+        assert _valid(record | {"gates": rows}, SCHEMA), value
+    for value in (None, {}, trust | {"mode": "trusted"}, trust | {"runner": "unknown"}):
         rows = [g | {"entry_trust": value} for g in record["gates"]]
         assert not _valid(record | {"gates": rows}, SCHEMA), value
 
