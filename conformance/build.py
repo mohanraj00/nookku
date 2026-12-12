@@ -1201,6 +1201,55 @@ def counts(**n: int) -> dict:
     return {c: n.get(c, 0) for c in checks}
 
 
+def no_source(case: dict, findings: dict) -> list[str]:
+    """The checks of a case with no source to read (SPEC.md section 8.6, "Checks with no
+    source"), from the manifest of the case and the records that its expected findings name.
+    The cases citation_evidence_app, citation_evidence_default and no_source give their list by
+    hand."""
+    manifest = case["manifest"]
+    keys = manifest.get("trace")
+    keys = keys if isinstance(keys, dict) else {}
+    field = keys.get("citation_field")
+    cites = isinstance(field, str) and field != "" and all(field.split("."))
+    match = keys.get("model_reply_match")
+    match = match if match in ("exact", "normalized", "off") else "normalized"
+    sessions = [s for s in findings["sessions"] if s["items"] >= 1]
+    session = bool(sessions)
+    model_api = findings.get("model_api") is not None or "gateway" in findings
+    backend, mcp = findings.get("backend") is not None, findings.get("mcp") is not None
+    database, otel = findings.get("database") is not None, findings.get("otel") is not None
+    egress = manifest.get("egress")
+    proxies = isinstance(egress, dict) and isinstance(egress.get("proxies"), dict)
+    span = otel and keys.get("citation_evidence") == "app"
+    has = {
+        "reply_not_from_model": match == "off" or session or model_api,
+        "citation_not_read": not cites
+        or session
+        or model_api
+        or backend
+        or mcp
+        or database
+        or span,
+        "tool_error": session or model_api or mcp,
+        "command_failed": session,
+        "backend_error": backend,
+        "model_api_error": model_api,
+        "questions_lost": model_api,
+        "database_error": database or otel,
+        "proxy_call_without_span": "openinference" in findings,
+        "unseen_call": otel and proxies,
+        "model_error": any(
+            s["harness"] == "codex" and s["version"] is not None for s in findings["sessions"]
+        ),
+        "turn_without_model": session,
+        "call_cut": any(s["harness"] == "claude-code" for s in sessions)
+        or backend
+        or mcp
+        or database,
+    }
+    return [check for check, found in has.items() if not found]
+
+
 CC_SESSION = {
     "harness": "claude-code",
     "session": CC,
@@ -2991,6 +3040,267 @@ def oitem(
     row.update(harness=harness, session=session, source={"file": "otel.jsonl", "line": line})
     return {**row, **fields}
 
+
+# Citation evidence (SPEC.md section 8.6, #819), with citation_field `sources`. The toy shop
+# reads its help articles in its own process and sends a tool span for each read. Turn 1 has a
+# tool result of the session file and a tool span with the locator. Turn 2 has only a tool span
+# with a string result. Turn 3 has a tool span whose result is an object, not a string. Turn 4
+# cites 2 articles: a span with `error.type` has the first one, and a span with the status code
+# 2 has the second one. Turn 5 cites the article of turn 1 again and reads nothing: a span of
+# another operation has the locator, and a tool span has no result. With citation_evidence
+# `app`, the spans of turn 2 and turn 3 resolve their locators, and findings.json has the key
+# `citations`. With no such key in the config, each locator after turn 1 gives a finding.
+ARTICLES = {
+    "damaged": "Send a photo in 14 days. We send a new item for free.",
+    "cities": "We ship to Chennai and Pune.",
+    "time": "Delivery takes 3 to 5 days.",
+    "late": "A return after 30 days needs a reason.",
+    "wrap": "Gift wrap is free in December.",
+}
+EVIDENCE_TURNS = [
+    ("What if my mug is damaged?", ["articles/returns#damaged"]),
+    ("Do you ship to Pune?", ["articles/shipping#cities"]),
+    ("How long is the delivery?", ["articles/shipping#time"]),
+    ("Can I return a gift late?", ["articles/returns#late", "articles/gifts#wrap"]),
+    ("And a damaged teapot?", ["articles/returns#damaged"]),
+]
+
+
+def article(locator: str) -> dict:
+    return {"id": locator, "text": ARTICLES[locator.split("#")[1]]}
+
+
+def tool_span(
+    t: float, result: Any, code: int = 0, message: str | None = None, **more: str
+) -> dict:
+    attrs = {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "find_article", **more}
+    if result is not None:
+        attrs["gen_ai.tool.call.result"] = result
+    return app_span(t, "execute_tool find_article", attrs, code, message)
+
+
+EVIDENCE_SPANS = [
+    tool_span(12.5, json.dumps(article("articles/returns#damaged"))),
+    tool_span(32.5, json.dumps(article("articles/shipping#cities"))),
+    # The result is an object, so the check reads its JSON text.
+    tool_span(52.5, article("articles/shipping#time")),
+    # A failed span does not resolve a locator: an error.type, and the status code 2.
+    tool_span(72.5, json.dumps(article("articles/returns#late")), **{"error.type": "timeout"}),
+    tool_span(73.5, json.dumps(article("articles/gifts#wrap")), 2, "article store closed"),
+    # A span of another operation is not a tool span.
+    app_span(
+        92.5,
+        "chat toy",
+        {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.tool.call.result": json.dumps(article("articles/returns#damaged")),
+        },
+    ),
+    # A tool span with no result has no result text.
+    tool_span(93, None),
+]
+EVIDENCE_SPAN_ERROR = {
+    "check": "span_error",
+    "turn": 4,
+    "detail": "toy-shop: execute_tool find_article: article store closed",
+    "harness": "otel",
+    "session": TRACE_ID,
+    "source": {"file": "otel.jsonl", "line": 5},
+}
+# The checks of these cases with no source (SPEC.md section 8.6, "Checks with no source"): the
+# test has a session with items and otel.jsonl, and no other record.
+EVIDENCE_NO_SOURCE = [
+    "backend_error",
+    "model_api_error",
+    "questions_lost",
+    "proxy_call_without_span",
+    "unseen_call",
+    "model_error",
+]
+
+
+def not_read(turn: int, locator: str, app: bool) -> dict:
+    what = "no tool result and no tool span" if app else "no tool result"
+    detail = f"{json.dumps(locator)}: {what} of this turn contains it"
+    return {"check": "citation_not_read", "turn": turn, "detail": detail}
+
+
+def evidence_case(test: str, keys: dict, found: list[dict], citations: list[dict] | None) -> dict:
+    tap, lines, rows = [], [], []
+    for n, (question, cited) in enumerate(EVIDENCE_TURNS, 1):
+        t = 20.0 * n - 9
+        text = json.dumps({"reply": ARTICLES[cited[0].split("#")[1]], "sources": cited})
+        tap.append(window(20 * n - 10, 20 * n, reply=text))
+        lines.append(cc_line("user", t, question))
+        rows.append(item(n, "claude-code", t, "message", len(lines), role="user", output=question))
+        if n == 1:
+            page = json.dumps(article(cited[0]))
+            args = {"topic": "returns"}
+            lines.append(cc_line("assistant", t + 1, [use("a1", "mcp__kb__find_article", args)]))
+            lines.append(cc_line("user", t + 2, [cc_result("a1", page)]))
+            rows.append(
+                item(
+                    n,
+                    "claude-code",
+                    t + 1,
+                    "tool_call",
+                    len(lines) - 1,
+                    server="kb",
+                    name="find_article",
+                    input=args,
+                    output=page,
+                    result_line=len(lines),
+                )
+            )
+        lines.append(cc_line("assistant", t + 5, [cc_text(text)]))
+        rows.append(
+            item(n, "claude-code", t + 5, "message", len(lines), role="assistant", output=text)
+        )
+    for line, span in enumerate(EVIDENCE_SPANS, 1):
+        ts = span["start"] - T0
+        error = span["status"]["message"] if span["status"]["code"] == 2 else None
+        rows.append(
+            oitem(
+                int(ts // 20) + 1,
+                "otel",
+                TRACE_ID,
+                ts,
+                "span",
+                line,
+                name=span["name"],
+                input=span["attributes"],
+                error=error,
+                service="toy-shop",
+            )
+        )
+    rows.sort(key=lambda row: row["ts"])
+    findings: dict[str, Any] = {
+        "v": "0.2",
+        "test": test,
+        "turns": 5,
+        "items": len(rows),
+        "sessions": [
+            {
+                "harness": "claude-code",
+                "session": CC,
+                "file": CC_FILE,
+                "inferred": False,
+                "version": "2.1.286",
+                "items": len(rows) - len(EVIDENCE_SPANS),
+                "ignored": {},
+            }
+        ],
+        "otel": {"file": "otel.jsonl", "rows": 7, "items": 7, "ignored": {}},
+        "backend": None,
+        "model_api": None,
+        "mcp": None,
+        "database": None,
+        "no_source": EVIDENCE_NO_SOURCE,
+        "counts": counts(**Counter(f["check"] for f in found)),
+        "findings": found,
+    }
+    if citations is not None:
+        findings["citations"] = citations
+    return {
+        "tap": tap,
+        "manifest": {"test": test, "model_sessions": [CC_SESSION], "trace": keys},
+        "sessions": {CC_FILE: lines},
+        "otel": EVIDENCE_SPANS,
+        "trace": rows,
+        "findings": findings,
+    }
+
+
+def cited(turn: int, locator: str, evidence: str | None, source: dict | None = None) -> dict:
+    name = None if evidence is None else "find_article"
+    return {
+        "turn": turn,
+        "locator": locator,
+        "evidence": evidence,
+        "source": source,
+        "name": name,
+    }
+
+
+EVIDENCE_APP_CASE = evidence_case(
+    "20261211-080000-ce01",
+    {"citation_field": "sources", "citation_evidence": "app"},
+    [
+        not_read(4, "articles/returns#late", True),
+        not_read(4, "articles/gifts#wrap", True),
+        not_read(5, "articles/returns#damaged", True),
+        EVIDENCE_SPAN_ERROR,
+    ],
+    [
+        # A tool result and a span have the locator: the evidence is the record.
+        cited(
+            1, "articles/returns#damaged", "record", {"file": CC_FILE, "line": 2, "result_line": 3}
+        ),
+        cited(2, "articles/shipping#cities", "app", {"file": "otel.jsonl", "line": 2}),
+        cited(3, "articles/shipping#time", "app", {"file": "otel.jsonl", "line": 3}),
+        cited(4, "articles/returns#late", None),
+        cited(4, "articles/gifts#wrap", None),
+        cited(5, "articles/returns#damaged", None),
+    ],
+)
+# The default value: the same records give the result of Nookku 1.2.0, with no key `citations`.
+EVIDENCE_DEFAULT_CASE = evidence_case(
+    "20261211-080000-ce02",
+    {"citation_field": "sources"},
+    [
+        not_read(2, "articles/shipping#cities", False),
+        not_read(3, "articles/shipping#time", False),
+        not_read(4, "articles/returns#late", False),
+        not_read(4, "articles/gifts#wrap", False),
+        not_read(5, "articles/returns#damaged", False),
+        EVIDENCE_SPAN_ERROR,
+    ],
+    None,
+)
+# Checks with no source (SPEC.md section 8.6): a test of an agent in one process, with no model
+# record, no proxy record and no span. The reply cites an article, so the check
+# citation_not_read gives its finding, and the list also names it: it had nothing to read. Each
+# other check of the list gives the count 0, and that count does not show a pass.
+NO_SOURCE_REPLY = json.dumps({"reply": ARTICLES["cities"], "sources": ["articles/shipping#cities"]})
+NO_SOURCE_CASE = {
+    "tap": [window(10, 20, reply=NO_SOURCE_REPLY)],
+    "manifest": {
+        "test": "20261211-080000-ns01",
+        "model_sessions": [],
+        "trace": {"citation_field": "sources"},
+    },
+    "sessions": {},
+    "trace": [],
+    "findings": {
+        "v": "0.2",
+        "test": "20261211-080000-ns01",
+        "turns": 1,
+        "items": 0,
+        "sessions": [],
+        "otel": None,
+        "backend": None,
+        "model_api": None,
+        "mcp": None,
+        "database": None,
+        "no_source": [
+            "reply_not_from_model",
+            "citation_not_read",
+            "tool_error",
+            "command_failed",
+            "backend_error",
+            "model_api_error",
+            "questions_lost",
+            "database_error",
+            "proxy_call_without_span",
+            "unseen_call",
+            "model_error",
+            "turn_without_model",
+            "call_cut",
+        ],
+        "counts": counts(citation_not_read=1),
+        "findings": [not_read(1, "articles/shipping#cities", False)],
+    },
+}
 
 LOOKUP_EVENT = tool_event(12.6, "lookup_order", {"order": "4471"})
 REFUND_EVENT = tool_event(32, "refund", {"order": "5120", "amount_eur": 80})
@@ -9266,6 +9576,9 @@ TRACE_CASES = {
     "reply_not_from_model_field": REPLY_FIELD_CASE,
     "citation_not_read": CITATION_CASE,
     "citation_not_read_off": CITATION_OFF_CASE,
+    "citation_evidence_app": EVIDENCE_APP_CASE,
+    "citation_evidence_default": EVIDENCE_DEFAULT_CASE,
+    "no_source": NO_SOURCE_CASE,
     "citation_scope": CITATION_SCOPE_CASE,
     "citation_scope_question": CITATION_SCOPE_QUESTION_CASE,
     "citation_scope_unusable": CITATION_SCOPE_UNUSABLE_CASE,
@@ -12152,7 +12465,10 @@ def main() -> None:
         write(d / "expect_trace.jsonl", case["trace"])
         # A case with no trace points in its manifest has "trace_points": null.
         findings = dict(case["findings"])
-        rest = {k: findings.pop(k) for k in ("trace_points", "counts", "findings") if k in findings}
+        # A case that does not give the checks with no source gets the list of its records.
+        findings.setdefault("no_source", no_source(case, findings))
+        names = ("trace_points", "no_source", "counts", "findings")
+        rest = {k: findings.pop(k) for k in names if k in findings}
         # A case with no egress.jsonl has "egress": null.
         findings = {**findings, "egress": findings.pop("egress", None)}
         findings = {**findings, "trace_points": rest.pop("trace_points", None), **rest}

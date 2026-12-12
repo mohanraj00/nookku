@@ -1,0 +1,16 @@
+{
+ "faults": [
+  {
+   "check": "citation_not_read",
+   "turn": 4
+  },
+  {
+   "check": "citation_not_read",
+   "turn": 5
+  },
+  {
+   "check": "span_error",
+   "turn": 4
+  }
+ ]
+}

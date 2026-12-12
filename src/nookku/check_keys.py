@@ -28,6 +28,9 @@ TRACE_KEYS: dict[str, Any] = {
     "citation_required": {},
     # True: a reply that is not a JSON object gives a citation_missing finding.
     "citation_required_json": False,
+    # The evidence that resolves a locator in the citation_not_read check: `record` or `app`
+    # (SPEC.md section 8.6, "Citation evidence").
+    "citation_evidence": "record",
     # The hosts that the checks of the egress spans skip (SPEC.md section 8.8).
     "egress_ignore": [],
 }
@@ -35,11 +38,14 @@ TRACE_KEYS: dict[str, Any] = {
 
 def recorded_keys(data: dict[str, Any]) -> dict[str, Any]:
     """The value of each config key of the checks for `trace` in the manifest (SPEC.md section
-    7.2), from a checked config. The manifest has citation_required_json only if it is true, so
-    the manifest of a test that does not use the key is the same as in 1.1.0."""
+    7.2), from a checked config. The manifest has citation_required_json only if it is true, and
+    citation_evidence only if it is `app`, so the manifest of a test that does not use these
+    keys is the same as in 1.1.0."""
     out = {k: data.get(k, default) for k, default in TRACE_KEYS.items()}
     if not out["citation_required_json"]:
         del out["citation_required_json"]
+    if out["citation_evidence"] != "app":
+        del out["citation_evidence"]
     return out
 
 
@@ -71,6 +77,9 @@ def trace_keys(manifest: dict[str, Any]) -> dict[str, Any]:
         out["citation_required"] = keys["citation_required"]
     # A value that is not a boolean is true, the value with the most findings.
     out["citation_required_json"] = keys.get("citation_required_json", False) is not False
+    # Each value that is not `app` is `record`, the value with the most findings.
+    if keys.get("citation_evidence") == "app":
+        out["citation_evidence"] = "app"
     ignore = keys.get("egress_ignore")
     if is_host_list(ignore):
         out["egress_ignore"] = ignore

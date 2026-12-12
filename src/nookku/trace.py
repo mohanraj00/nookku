@@ -41,6 +41,7 @@ from .check_keys import trace_keys as trace_keys
 # The public names of the citation checks, which moved to citations.py.
 from .citations import RESULT_KINDS as RESULT_KINDS
 from .citations import SCOPE_UNUSABLE as SCOPE_UNUSABLE
+from .citations import citation_evidence
 from .citations import citations_missing as citations_missing
 from .citations import citations_not_read as citations_not_read
 from .citations import citations_out_of_scope as citations_out_of_scope
@@ -1084,7 +1085,10 @@ def check(
             out.append(_finding("agent_error", i, f"the agent gave {what}"))
     out += repeated(exchanges, keys["repeated_reply"])
     out += not_from_model(exchanges, items, keys["model_reply_field"], keys["model_reply_match"])
-    out += citations_not_read(exchanges, items, keys["citation_field"], keys["citation_prefix"])
+    app = keys["citation_evidence"] == "app"
+    out += citations_not_read(
+        exchanges, items, keys["citation_field"], keys["citation_prefix"], app
+    )
     out += citations_out_of_scope(exchanges, keys, key)
     out += citations_missing(
         exchanges,
@@ -1345,6 +1349,10 @@ def build(folder: Path) -> dict[str, Any]:
         "counts": {c: counts[c] for c in CHECKS},
         "findings": findings,
     }
+    if keys["citation_evidence"] == "app":
+        # Only a test with the evidence of the app has the key (SPEC.md section 8.6).
+        field, prefix = keys["citation_field"], keys["citation_prefix"]
+        report["citations"] = citation_evidence(exchanges, items, field, prefix)
     if key is not None:
         # Only a test with an answer key has the key (SPEC.md section 7.17).
         report["answers"] = answer_results(exchanges, key)
@@ -1375,6 +1383,9 @@ def build(folder: Path) -> dict[str, Any]:
     if ingress_info is not None:
         # Only a test with ingress spans has the key (SPEC.md section 8.12).
         report["ingress"] = ingress_info
+    from nookku import no_source
+
+    report[no_source.KEY] = no_source.of_report(report, manifest, keys)
     text = json_text(report, indent=1) + "\n"
     (folder / "findings.json").write_text(text, encoding="utf-8")
     # The caller prints the report, so it gets the escaped text of findings.json.

@@ -180,7 +180,7 @@ nookku gate verify <gate id> --entry-trust untrusted --no-entry-supplied
 
 - `--entry-trust untrusted` refuses a result of the default mode. Without this option, the command also accepts such a result.
 - A result names its runner in `entry_trust.runner`. This guide gives the runner `account`. `--entry-trust untrusted` also accepts a result with the runner `pod` ([SPEC.md section 7.15](../../SPEC.md#the-pod-runner)). To require one runner, compare `entry_trust.runner` in the output of `nookku gate verify --json`.
-- `--no-entry-supplied` refuses a result with a limited check that depends on data from the entry. The output names each test and its checks. The 3 limits of the example read only the [tap](../reference/glossary.md#tap) and the answer key, so they are never in the list.
+- `--no-entry-supplied` refuses a result with a limited check that depends on data from the entry. The output names each test and its checks. The 3 limits of the example read only the [tap](../reference/glossary.md#tap) and the answer key, so they are never in the list. With the config key [`citation_evidence`](../reference/config.md#test-keys) `app`, a tool span of the app resolves a locator of `citation_not_read`. A span comes from the entry, so the list then names `citation_not_read` for each test that has a locator with no trusted result, and this flag refuses the result.
 - If you must limit a check such as `tool_error`, its name is always in the list. Then omit `--no-entry-supplied`, and read the list as "the entry gave this data". `nookku gate release` refuses a gate result with such a list.
 
 The exit code is 0 only for a result that can be used and has the verdict `pass` ([the exit codes](../reference/commands/gate.md)).
