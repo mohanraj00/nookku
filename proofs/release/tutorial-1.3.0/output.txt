@@ -1,4 +1,4 @@
-Run of docs/getting-started.md on 2026-12-11, nookku 1.3.0.
+Run of docs/getting-started.md on 2026-12-12, nookku 1.3.0.
 Claude Code did not run.
 
 $ nookku --version
@@ -28,14 +28,14 @@ Show these parts to the tester. If they are correct, the tester types the prompt
 [exit 0]
 
 $ nookku check
-Test 20261211-235702-2499: .../toy-shop/.nookku/tests/20261211-235702-2499
+Test 20261212-053712-f210: .../toy-shop/.nookku/tests/20261212-053712-f210
 Reply: Which item is this about: the mug or the teapot?
 Audit: exit 0
 PASS
 [exit 0]
 
 > prompt: nookku start
-nookku: test 20261211-235704-e300 started. Relay mode is on: each message goes to the entry. To end the test and start the evaluation, type the prompt nookku end. To end the test with no evaluation, run nookku end in a shell.
+nookku: test 20261212-053714-1f6e started. Relay mode is on: each message goes to the entry. To end the test and start the evaluation, type the prompt nookku end. To end the test with no evaluation, run nookku end in a shell.
 Egress of the agent:
 - no egress part: the agent calls no service
 The chat page opened in your browser. It stops when you type the prompt nookku end, at the next start, or after 15 minutes with no use and no test.
@@ -58,7 +58,7 @@ We ship to Chennai and Pune. Delivery takes 3 to 5 days.
 [exit 0]
 
 $ nookku view --no-follow
-════ test 20261211-235704-e300 ════
+════ test 20261212-053714-1f6e ════
 ──── tester, turn 1 ────
 hi, the mug i ordered came with a crack in the handle
 ──── agent ────
@@ -79,19 +79,19 @@ We ship to Chennai and Pune. Delivery takes 3 to 5 days.
 
 > prompt: nookku end
 nookku: relay mode is off.
-Test 20261211-235704-e300 ended: 3 turns, 0 model sessions.
-Folder: .../toy-shop/.nookku/tests/20261211-235704-e300
+Test 20261212-053714-1f6e ended: 3 turns, 0 model sessions.
+Folder: .../toy-shop/.nookku/tests/20261212-053714-1f6e
 Trace: 0 model items in 3 turns, no findings.
-Audit: nookku audit --tap .../toy-shop/.nookku/tests/20261211-235704-e300/tap.jsonl --relay .../toy-shop/.nookku/tests/20261211-235704-e300/relay.jsonl
+Audit: nookku audit --tap .../toy-shop/.nookku/tests/20261212-053714-1f6e/tap.jsonl --relay .../toy-shop/.nookku/tests/20261212-053714-1f6e/relay.jsonl
 [the evaluation prompt follows]
 [exit 0]
 
 $ ls .nookku/tests/
-20261211-235702-2499
-20261211-235704-e300
+20261212-053712-f210
+20261212-053714-1f6e
 [exit 0]
 
-$ nookku audit --tap .nookku/tests/20261211-235704-e300/tap.jsonl --relay .nookku/tests/20261211-235704-e300/relay.jsonl
+$ nookku audit --tap .nookku/tests/20261212-053714-1f6e/tap.jsonl --relay .nookku/tests/20261212-053714-1f6e/relay.jsonl
 3 turns, 3 exchanges, 0 blocked model calls, 0 model sessions, 0 breaks
 Result: clean (exit 0)
 [exit 0]
@@ -106,18 +106,18 @@ Result: breaks found (exit 1)
 [exit 1]
 
 $ nookku verify
-Test 20261211-235704-e300. Seal: intact. No record changed after the end of the test.
+Test 20261212-053714-1f6e. Seal: intact. No record changed after the end of the test.
 [exit 0]
 
 $ nookku trace
 Trace: 0 model items in 3 turns, no findings.
-File: .../toy-shop/.nookku/tests/20261211-235704-e300/trace.jsonl
+File: .../toy-shop/.nookku/tests/20261212-053714-1f6e/trace.jsonl
 [exit 0]
 
-$ cat .nookku/tests/20261211-235704-e300/findings.json
+$ cat .nookku/tests/20261212-053714-1f6e/findings.json
 {
  "v": "0.2",
- "test": "20261211-235704-e300",
+ "test": "20261212-053714-1f6e",
  "turns": 3,
  "items": 0,
  "sessions": [],

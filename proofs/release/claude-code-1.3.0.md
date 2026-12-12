@@ -1,10 +1,10 @@
 # Release proofs of 1.3.0
 
-I ran 13 proofs with no model and the seeded faults of the 1.3.0 release candidate on macOS, in the worktree of the branch `claude/prep-1.3.0`. The base is adddbecc, the last commit of part 4 of [#788](https://github.com/mohanraj00/nookku/issues/788). At the time of the runs, `main` did not have this commit. The runs used the branch at e91714d3, which sets the version to 1.3.0 ([#841](https://github.com/mohanraj00/nookku/issues/841)). The spec version stays 1.0.
+I ran 13 proofs with no model and the seeded faults of the 1.3.0 release candidate on macOS, in the worktree of the branch `claude/prep-1.3.0`. The runs used the branch at ef795a02 ([#841](https://github.com/mohanraj00/nookku/issues/841)). This commit has the version 1.3.0 of e91714d3, and 6fa132e4, the last commit of [#842](https://github.com/mohanraj00/nookku/pull/842). The spec version stays 1.0.
 
-The runs were from 07:55 to 07:57 UTC on 2026-12-12. The results files give the local date, 2026-12-11.
+The runs were from 13:36 to 13:37 UTC on 2026-12-12. The same 13 proofs and the seeded faults also passed at e91714d3, from 07:55 to 07:57 UTC on that day. #842 then changed the pod runner, so I ran them again, and the new records replace the first ones.
 
-No proof with a model, with Docker or with kind ran at e91714d3. [The carried records](#the-carried-records) name them. [The gate comparison](#the-gate-comparison-with-120) gives the results of 1.2.0 and 1.3.0 with the files of each other.
+No proof with a model, with Docker or with kind ran at ef795a02. [The carried records](#the-carried-records) name them. [The gate comparison](#the-gate-comparison-with-120) gives the results of 1.2.0 and 1.3.0 with the files of each other.
 
 ## Runs with no model
 
@@ -38,7 +38,7 @@ In each results file, only the date, the version, the test ids, the port of a to
 
 ## The gate comparison with 1.2.0
 
-On 2026-12-11 (local date), I ran the same toy shop gates with nookku 1.2.0 and with the 1.3.0 release candidate, on macOS with Python 3.13.12 and with no model. Each version was in its own virtual environment outside the checkout. The code of the candidate was the same as `src/nookku/` at e91714d3. 1.2.0 came from a `git archive` of the tag `v1.2.0`. For each gate file, the 2 versions ran `nookku gate run` in the same project, and then each version ran `nookku gate verify` on each gate folder.
+On 2026-12-11 (local date), I ran the same toy shop gates with nookku 1.2.0 and with the 1.3.0 release candidate, on macOS with Python 3.13.12 and with no model. Each version was in its own virtual environment outside the checkout. The code of the candidate was the same as `src/nookku/` at e91714d3. [The check on the merged code](#the-check-on-the-merged-code) repeats 2 of the gates at ef795a02. 1.2.0 came from a `git archive` of the tag `v1.2.0`. For each gate file, the 2 versions ran `nookku gate run` in the same project, and then each version ran `nookku gate verify` on each gate folder.
 
 | Gate | `gate run` of 1.2.0 | `gate run` of 1.3.0 | `gate verify` of 1.3.0 on the folder of 1.2.0 | `gate verify` of 1.2.0 on the folder of 1.3.0 |
 |---|---|---|---|---|
@@ -81,11 +81,17 @@ The other files gave these results:
 - **A differential result.** `nookku differential verify` exited with 0, in the 2 directions.
 - **The pod runner.** I made 1 gate folder with the toy pod starter of [tests/pod_fake.py](../../tests/pod_fake.py), with no cluster. `nookku gate verify` of 1.3.0 exited with 0. 1.2.0 exited with 2 and the text `result.json does not have a valid entry_trust.` 1.2.0 refuses the option `--entry-pod` with exit 2.
 
-This is 1 run of each gate on 1 computer. It did not test a gate of the second account (`--entry-account`), because that mode needs Linux.
+### The check on the merged code
+
+From e91714d3 to ef795a02, the code in `src/nookku/` changed only in `pod_entry.py`, the program in the entry pod. On 2026-12-12, I ran the first 2 gates of the table again with 1.2.0 and with the code of ef795a02. Each exit code and each refusal text was the same as in the first comparison, in the 2 directions. I did not run the other gates again.
+
+### The limits of the comparison
+
+This is 1 run of each gate on 1 computer, and 2 runs of the first 2 gates. It did not test a gate of the second account (`--entry-account`), because that mode needs Linux.
 
 ## The carried records
 
-These proofs did not run at e91714d3, and each keeps its last record:
+These proofs did not run at ef795a02, and each keeps its last record:
 
 | Proof | Why it did not run | Last record |
 |---|---|---|
@@ -95,12 +101,12 @@ These proofs did not run at e91714d3, and each keeps its last record:
 | Client trace of a queue, and LiteLLM gateway logs | They use Docker. | [1.1.0](claude-code-1.1.0.md#runs-with-the-network) |
 | Claude Code of each Agent SDK release | It reads the Agent SDK releases, not nookku. | [1.1.0](claude-code-1.1.0.md#runs-with-the-network) |
 | HTTP tap at a cluster Service URL | It uses kind. `tap.py` did not change. | [1.1.0](claude-code-1.1.0.md#runs-with-kind) |
-| Gate entry in its own pod | It uses kind. It ran on 2026-12-11 (local date) and passed, with the code of a3fb7c63. See the text below the table. | [results](../entry-pod/results.json) |
+| Gate entry in its own pod | It uses kind. Run 7 passed on 2026-12-12 at 132863d5, which is before the version commit. See the text below the table. | [results](../entry-pod/results.json) |
 | Koodam TestKey on kind, and the Koodam release samples | The CI jobs `kind-testkey` and `release-samples` of the PR run them. | [ci.yml](../../.github/workflows/ci.yml) |
 | `proof_cluster.py` | It uses kind and a login. | [results.md](../../docs/results.md#claude-code-in-a-koodam-workspace) |
 
-From v1.2.0 to adddbecc, the relay files `hook.py`, `kit.py`, `claude_gate.py` and `codex_gate.py` in `src/nookku/`, the HTTP tap `tap.py` and the folder `plugins/` have no change. In e91714d3, only the version and the hook hashes of the plugin change. In `stdio.py`, a type and the runner label of the entry log changed, not the bytes of a message or a reply. The bridge changed. The tutorial proof sends 3 messages through the hook, the bridge and the stdio tap with no model, and its audit found no break ([output](tutorial-1.3.0/output.txt)).
+From v1.2.0 to 6fa132e4, the relay files `hook.py`, `kit.py`, `claude_gate.py` and `codex_gate.py` in `src/nookku/`, the HTTP tap `tap.py` and the folder `plugins/` have no change. In the release branch, only the version and the hook hashes of the plugin change. In `stdio.py`, a type and the runner label of the entry log changed, not the bytes of a message or a reply. The bridge changed. The tutorial proof sends 3 messages through the hook, the bridge and the stdio tap with no model, and its audit found no break ([output](tutorial-1.3.0/output.txt)).
 
 The last Codex records are from codex-cli 0.169.0. The computer of these runs now has codex-cli 0.177.3, and no proof ran the Codex relay with that version.
 
-After a3fb7c63, only comments changed in the code of the pod runner (`pod_spec.py`) and in the deploy file. The citation evidence of [#819](https://github.com/mohanraj00/nookku/issues/819) also came after that commit, and it changed the trace and the verdict.
+From 132863d5 to ef795a02, the folders `scripts/`, `examples/` and `tests/` have no change. In `src/nookku/`, only the version and a doc link of `setup.md` changed. Thus the kind proof ran on the pod runner of this release. [results.md](../../docs/results.md#an-untrusted-gate-entry-in-its-own-pod) gives its 6 earlier runs, with the failed runs.
