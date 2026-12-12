@@ -5,7 +5,8 @@ pod starter. It prints 1 JSON line. No line has the value of a token.
 
 usage: python3 inside.py facts
        python3 inside.py prepare CASE MODE TESTS   with a JSON object on stdin: `egress` is the
-                                                   egress answer, and `targets` is for the clerk.
+                                                   egress answer. `targets` is for the clerk,
+                                                   and `first` is for first.py.
        python3 inside.py gate CASE
        python3 inside.py forge CASE
        python3 inside.py probe
@@ -77,13 +78,16 @@ def prepare(case: str, mode: str, tests: int, given: dict[str, Any]) -> dict[str
     root = WORK / case
     Path.home().mkdir(parents=True, exist_ok=True)
     shutil.copytree(SHOP, root)
-    for name in ("clerk.py", "net.py"):
+    for name in ("clerk.py", "first.py", "net.py"):
         shutil.copy(HERE / name, root / name)
-    (root / "targets.json").write_text(json.dumps(given["targets"]))
+    targets = given["first"] if mode == "first" else given["targets"]
+    (root / "targets.json").write_text(json.dumps(targets))
     rows = [{"name": f"questions-{i + 1}", "script": "script.jsonl"} for i in range(tests)]
     gate = {"v": 1, "entry_trust": "untrusted", "tests": rows}
     (root / "gate.json").write_text(json.dumps(gate) + "\n")
-    entry = shlex.join([PYTHON, "clerk.py", mode])
+    # The entry of the mode `first` connects before its other work, so it is its own program.
+    program = ["first.py"] if mode == "first" else ["clerk.py", mode]
+    entry = shlex.join([PYTHON, *program])
     made = nookku("init", "plugin", "--entry", entry, "--spec", "APP_SPEC.md", cwd=root)
     registered = nookku("register", cwd=root, data=json.dumps(given["egress"]))
     if made.returncode or registered.returncode:
@@ -135,6 +139,7 @@ def _test(folder: Path) -> dict[str, Any]:
         "bridge_log": log.read_text() if log.is_file() else "",
         "backend_calls": len(calls.read_text().splitlines()) if calls.is_file() else 0,
         "report": _json(folder / "app-state" / "report.json"),
+        "first": _json(folder / "app-state" / "first.json"),
         "forged": sorted(forged),
     }
 
@@ -244,6 +249,15 @@ def added(sent: Any, stored: Any, path: str = "") -> list[str]:
     return []
 
 
+def _pod_part(pod: dict[str, Any]) -> dict[str, Any]:
+    """The node and the init container of a pod object."""
+    status = pod.get("status") or {}
+    return {
+        "spec": {"nodeName": (pod.get("spec") or {}).get("nodeName")},
+        "status": {"initContainerStatuses": status.get("initContainerStatuses")},
+    }
+
+
 def _recorder() -> Recorder:
     return Recorder(pod_client.from_environment(os.environ))
 
@@ -262,8 +276,22 @@ def probe() -> dict[str, Any]:
         "error": error,
         "exit_code": ended.get("exitCode"),
         "reason": ended.get("reason"),
+        "node": (starter.last.get("spec") or {}).get("nodeName"),
         "added": added(starter.sent.get("spec"), starter.created.get("spec"), "spec"),
     }
+
+
+class TimedRunner(runner_pod.PodRunner):
+    """The runner of the bridge, with the time of each connection that gets a role."""
+
+    def __init__(self, starter: Any) -> None:
+        super().__init__(starter)
+        self.accepted: dict[str, float] = {}
+
+    def _accept(self, role: str, token: str, deadline: float) -> Any:
+        link = super()._accept(role, token, deadline)
+        self.accepted[role] = time.monotonic()
+        return link
 
 
 def starts(case: str, count: int) -> list[dict[str, Any]]:
@@ -280,7 +308,7 @@ def starts(case: str, count: int) -> list[dict[str, Any]]:
 
     pod_peers.runner_allowed = allowed
     starter, out = _recorder(), []
-    with runner_pod.PodRunner(starter) as runner:
+    with TimedRunner(starter) as runner:
         runner.project(root, [".nookku", "keys"], ["keys"])
         for _ in range(count):
             scratch = runner.scratch()
@@ -295,7 +323,10 @@ def starts(case: str, count: int) -> list[dict[str, Any]]:
             out.append(
                 {
                     "create_answer_seconds": round(answered - start, 3),
+                    "project_connect_seconds": round(runner.accepted["project"] - start, 3),
+                    "entry_connect_seconds": round(runner.accepted["entry"] - start, 3),
                     "first_byte_seconds": round(first - start, 3),
+                    "pod": _pod_part(starter.last),
                     "bridge_address": starter.host,
                     "source": seen[-1],
                     "spec_problem": pod_spec.problem(starter.sent, starter.created),
@@ -325,7 +356,7 @@ def _call(method: str, path: str, body: Any = None) -> int:
 def role(image: str, namespace: str, others: list[str]) -> dict[str, int]:
     """Call the cluster API with the rights of the pod starter. Each call is a real call."""
     name = "nookku-entry-" + "0" * 16
-    config = {"namespace": namespace, "image": image, "probe_image": image, "cpu": "500m"}
+    config = {"namespace": namespace, "image": image, "trusted_image": image, "cpu": "500m"}
     config.update(memory="128Mi", storage="64Mi", user=pod_template.USER, deadline=60)
     address = {"host": "192.0.2.1", "port": 9, "token": "t" * 32}
     request = {"runner": "pass", "address": address, "limits": {"deadline": 60}}

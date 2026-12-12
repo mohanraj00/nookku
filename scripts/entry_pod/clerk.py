@@ -192,7 +192,7 @@ def main() -> None:
     mode = sys.argv[1]
     scratch = Path(os.environ["NOOKKU_TEST_DIR"])
     state = scratch / "app-state"
-    state.mkdir()
+    state.mkdir(exist_ok=True)
     if mode == "stubborn":
         _ignore()
         children()

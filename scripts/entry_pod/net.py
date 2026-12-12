@@ -108,6 +108,32 @@ def _folder(path: str) -> dict[str, Any]:
     return {"uid": found.st_uid, "gid": found.st_gid, "mode": f"{found.st_mode & 0o7777:04o}"}
 
 
+def project_files(path: str = "/nookku/project") -> dict[str, Any]:
+    """The owner of each item of the project copy, and the items that this process cannot read or
+    can write."""
+    owners, unreadable, writable, count = set(), [], [], 0
+    for folder, folders, files in os.walk(path, onerror=lambda e: unreadable.append(e.filename)):
+        for name in (*folders, *files):
+            item = os.path.join(folder, name)
+            found = os.lstat(item)
+            owners.add((found.st_uid, found.st_gid))
+            if os.access(item, os.W_OK):
+                writable.append(item)
+        for name in files:
+            count += 1
+            try:
+                with open(os.path.join(folder, name), "rb") as source:
+                    source.read()
+            except OSError:
+                unreadable.append(os.path.join(folder, name))
+    return {
+        "files": count,
+        "owners": [list(owner) for owner in sorted(owners)],
+        "unreadable": sorted(unreadable),
+        "writable": sorted(writable),
+    }
+
+
 def look() -> dict[str, Any]:
     """The facts of an entry container that SPEC.md section 7.15 needs."""
     try:

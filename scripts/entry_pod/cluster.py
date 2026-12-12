@@ -247,7 +247,7 @@ class Images:
     def build(self, folder: Path) -> None:
         proof = folder / "proof"
         shutil.copytree(SHOP, proof / "shop", ignore=shutil.ignore_patterns("README.md"))
-        for name in ("net.py", "clerk.py", "inside.py"):
+        for name in ("net.py", "clerk.py", "first.py", "inside.py"):
             shutil.copy(HERE / name, proof / name)
         run([tool("uv"), "build", "--wheel", "-q", "--out-dir", str(folder), str(ROOT)])
         for path in (folder, *folder.rglob("*")):

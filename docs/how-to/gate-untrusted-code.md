@@ -268,7 +268,7 @@ The option `--entry-pod` is the pod form of the mode. It is not in a release yet
 You need a cluster that enforces network policies, and a person who can make namespaces, a role and network policies in it. You also need 2 images, each with its sha256 digest:
 
 - **The image of the entry pods.** It has the programs that your app needs, and `python3` with the standard library and the module `ctypes`. It does not need Nookku. The gate sends the project folder to each entry pod.
-- **The image of the pod starter.** It has Nookku. The probe pod uses the same image. Use an image that you trust and that has no tested code, because its `python3` gives the result of the probe.
+- **The image of the pod starter.** It has Nookku. The example file also uses it as the trusted image (`--trusted-image`), for the probe pod and for the init container of each entry pod. Use an image that you trust and that has no tested code, because its `python3` gives the result of the probe and waits for the network policy.
 
 Do these steps:
 
@@ -277,7 +277,7 @@ Do these steps:
 
    | Place | Value |
    |---|---|
-   | `registry.example/nookku@sha256:...`, 2 times | The image of the pod starter. |
+   | `registry.example/nookku@sha256:...`, 2 times | The image of the pod starter. The second place is the trusted image. |
    | `registry.example/toy-shop-entry@sha256:...` | The image of the entry pods. |
    | `toy-shop-workspace`, in 2 network policies | The namespace of the Workspace pod and its label `app.kubernetes.io/name`. |
    | `192.0.2.1/32` and the port `6443` below it | The address and the port of the cluster API. `kubectl get endpointslices -n default` shows them. |
@@ -316,7 +316,9 @@ nookku gate verify <gate id> --entry-trust untrusted --no-entry-supplied
 
 The gate needs no second account, no sudo rule and no file rights for the entry, because the entry has no file system of the Workspace. The copy of the project for the entry pod has no `.nookku/`, no `.git`, no tests folder and no named answer key.
 
-Before the first test, the gate makes a probe pod with no entry label. The probe tries to connect to the bridge and to the cluster API for [30 seconds](../../src/nookku/pod_entry.py). If one connection is successful, the gate refuses the run.
+Before the first test, the gate makes a probe pod with no entry label. The probe tries to connect to the bridge and to the cluster API for [30 seconds](../../src/nookku/pod_entry.py). If a connection is successful in the last [10 seconds](../../src/nookku/pod_entry.py), the gate refuses the run.
+
+A cluster can enforce a network policy late for a new pod. Thus the init container of each entry pod waits until the pod cannot connect to the cluster API for [3 seconds](../../src/nookku/pod_entry.py). The entry starts only after this wait, so each test takes at least 3 seconds more.
 
 ### What the result shows
 
@@ -340,6 +342,8 @@ A refusal before the first test starts with `nookku: no test started:` and exits
 | `a pod with no entry label connected to the cluster API` | A policy limits the connections to the Workspace, but no policy limits the entry namespace. Apply the policies of the file. |
 | `the pod runner cannot run the stdio MCP server <name>` | Use the second account for this project, or an HTTP MCP server. |
 | `the entry pod is not the pod of the request: <reason>` | An admission step of the cluster changes the pod. The reason names the first difference. Remove that step for the entry namespace. |
+| `the network policy was not active for the entry pod in the time limit` | The pod connected to the cluster API until the end of the wait of [30 seconds](../../src/nookku/pod_entry.py), so the entry did not start. Make sure that the policy `default-deny` stays in the entry namespace during the run. If the cluster API runs on the node of the entry pods, a policy does not reliably stop this connection: run the entry pods on another node. |
+| `the init container did not end with the exit code 0` | The runner could not connect to the bridge in [30 seconds](../../src/nookku/pod_entry.py), or it could not write the project copy. Examine the policy `entry-to-workspace` and the storage limit of the pod starter. |
 | `the runner did not connect with the role project` (or `entry`) | Examine the events of the entry namespace. Two possible causes: the node cannot pull the image, or the image has no `python3`. |
 | `the stop of the entry pod is not proven: <reason>` | The gate cannot show that each process of the entry stopped. The verdict is not `pass`. Examine the node, then run the gate again. |
 | `a connection did not come from an address of the entry pod` | Another pod connected to a proxy of the Workspace during the test. Add a policy that permits connections to the Workspace only from the pods that need them and from the entry namespace. |
@@ -348,10 +352,11 @@ A refusal before the first test starts with `nookku: no test started:` and exits
 
 - **The entry can connect to each port of the Workspace pod.** The ports of the proxies change for each test, so the policy permits each port. Do not run another service in the Workspace pod that trusts its network, for example an SSH server with a password.
 - **The connections between the pods have no encryption.** They carry the token of the Workspace, the project copy, the variables of the entry and the calls of the app. The network of the platform must prevent that another party reads or changes them.
-- **A cluster can apply a policy late.** Until then, a new entry pod can connect to other addresses. Nookku does not detect this.
+- **The wait for the network policy checks 1 address, the cluster API.** Nookku does not detect a policy that is late only for another address. A cluster API that gives no answer also looks like an active policy.
+- **Nookku does not detect a policy that a person removes or changes during a run.** An entry that runs can then connect to other addresses.
 - **A policy does not reliably stop a connection of a pod to its own node.** Examples are the kubelet, a service in the host network, a DNS cache of the node and the metadata address of a cloud. Nookku does not detect this.
 - **No stdio MCP server.** The gate refuses a project with such a server in its egress answer.
-- **The gate trusts the image of the probe.** If that image has tested code, the code can give a false result of the probe.
+- **The gate trusts the image of `--trusted-image`.** If that image has tested code, the code can give a false result of the probe and can end the wait for the network policy early.
 - **The platform is trusted.** The claim depends on the cluster API, the kubelet, the container runtime, the kernel of the node, the pod starter and each person with rights on the entry namespace.
 
 ## If the gate refuses

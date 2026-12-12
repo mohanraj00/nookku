@@ -3,7 +3,7 @@
 The proof makes a kind cluster with 2 nodes. It applies examples/pod-starter/pod-starter.yaml
 with only its marked places replaced. The gate and the bridge run in a Workspace pod with no
 root. The entry is a toy shop clerk in its own pod (scripts/entry_pod/clerk.py). EXPECTED below
-has the expected value of each item. I wrote the values before the first run.
+has the expected value of each item. I wrote each value before the first run that measures it.
 
 The proof checks (SPEC.md section 7.15, "A run with the pod runner"):
 
@@ -13,11 +13,17 @@ The proof checks (SPEC.md section 7.15, "A run with the pod runner"):
 - 4-shim: the containerd shim of the entry is killed on the node during a test.
 - 5-probe: the probe with the policies, with no policy, and with only a policy of the Workspace.
 - 6-address: the source address of the runner, and a connection of a pod that is not the entry.
+- 7-first-connect: an entry that tries to connect at its start, to addresses that the policy
+  must stop and to the bridge with a wrong token (scripts/entry_pod/first.py). The same tries
+  from a pod with no policy must connect, else the check fails. The check also reads the node,
+  the init container and the project files of the entry pods.
 - 8-role: the rights of the pod starter on the cluster API.
 
 The measurements have no pass or fail rule: the keys that the cluster API adds, the owner and
 the mode of the volumes, the policy delay of a new pod, the connections to the node, the address
-that a policy compares, and the time to the first byte of the entry.
+that a policy compares, the time of the init container, and the time to the first byte of the
+entry. The result also has the policy delay of run 1 (proofs/entry-pod/late-policy.json), which
+is the reason for the wait of the init container.
 
 It writes proofs/entry-pod/results.json, also if a check fails. It needs Docker, kind, kubectl
 and uv. It pulls no image: the node image and the base image must be on this computer. At the
@@ -43,15 +49,18 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from entry_pod import cluster as host
+from entry_pod import first
 from entry_pod.cluster import Added, Cluster, Images, ProofError, Usage, restricted_pod, run, wait
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "proofs" / "entry-pod" / "results.json"
+# The policy delay that run 1 measured, before the init container waited for the policy.
+LATE = ROOT / "proofs" / "entry-pod" / "late-policy.json"
 # The names of the deploy file.
 ENTRIES, STARTER, WORKSPACE = "nookku-entries", "nookku-pod-starter", "toy-shop-workspace"
 VISITOR, MEASURE = "toy-shop-visitor", "toy-shop-measure"
@@ -59,9 +68,17 @@ ENTRY_LABELS = {"app.kubernetes.io/name": "nookku", "app.kubernetes.io/component
 ACCOUNT = f"system:serviceaccount:{STARTER}:nookku-pod-starter"
 TOKEN_PATH = "/var/run/nookku/token"
 STOCK_PORT = 8080
+KUBELET = 10250
 SAMPLES = 10
 # The seconds in which a pod of the policy delay measurement tries to connect.
 DELAY_SECONDS = 8
+# The tests of the gate run with first.py. The most seconds from the start of a process to its
+# first try, and between 2 tries: the policy of run 1 was late for less time. Chosen values.
+FIRST_TESTS = 3
+FIRST_TRY = 1.0
+# The addresses that the policy must stop for an entry. A policy does not reliably stop a
+# connection to the own node (SPEC.md section 7.15), so first.py only records that address.
+FORBIDDEN = ("api endpoint", "kubelet of the other node", "visitor")
 EGRESS: dict[str, Any] = {"model_apis": [], "mcp_servers": [], "databases": [], "other": []}
 REFUSED = re.compile(r"the peer address check of (.+) refused (\d+) connections")
 # Process 1 of a pod that only waits. The kernel removes each child that ends.
@@ -118,7 +135,7 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "processes_seen": True,
     },
     "5-probe": {
-        "with_policies": {"exit_code": 4, "reason": "Error", "passes": True},
+        "with_policies": {"exit_code": 4, "reason": "Error", "passes": True, "on_the_worker": True},
         "no_policy": {"exit_code": 0, "gate_exit": 2, "gate_folder": False, "names_bridge": True},
         "only_workspace_ingress": {
             "exit_code": 5,
@@ -137,6 +154,25 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "foreign_connections_counted": True,
         "error_names_the_connection": True,
         "entry_stopped": True,
+    },
+    "7-first-connect": {
+        **PASSED,
+        **STOPPED,
+        "tests": FIRST_TESTS,
+        "forbidden_connected": [],
+        "control_connected": list(FORBIDDEN),
+        "tries_complete": True,
+        # The policy permits each port of the Workspace. The bridge sends nothing to a wrong
+        # token, and it gives each role only 1 time for a pod.
+        "bridge_connected": True,
+        "bridge_bytes": 0,
+        "init_exit_codes": [0] * FIRST_TESTS,
+        "entry_pods_on_the_worker": True,
+        "api_server_on_the_worker": False,
+        "project_files_found": True,
+        "project_file_owners": [[65534, 65534]],
+        "project_files_unreadable": [],
+        "project_files_writable": [],
     },
     "8-role": {
         "create pod": 201,
@@ -206,6 +242,34 @@ def not_passed(out: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def pod_facts(pod: dict[str, Any]) -> dict[str, Any]:
+    """The node of an entry pod, and the exit code and the seconds of its init container. The
+    cluster API gives the times of a container in steps of 1 second."""
+    rows = (pod.get("status") or {}).get("initContainerStatuses") or [{}]
+    ended = (rows[0].get("state") or {}).get("terminated") or {}
+    times = [ended.get(key) for key in ("startedAt", "finishedAt")]
+    seconds = None
+    if all(times):
+        start, end = (datetime.fromisoformat(str(at).replace("Z", "+00:00")) for at in times)
+        seconds = (end - start).total_seconds()
+    return {
+        "node": (pod.get("spec") or {}).get("nodeName"),
+        "init_exit_code": ended.get("exitCode"),
+        "init_seconds": seconds,
+    }
+
+
+def tries_complete(found: dict[str, Any]) -> bool:
+    """True if the tries to each address started in time and had no long gap. With a late first
+    try, a result with no connection shows nothing."""
+    for target in found.values():
+        times = sorted(float(at) for text in target["tries"].values() for at in text.split())
+        steps = zip([0.0, *times], [*times, first.SECONDS], strict=True)
+        if not times or any(after - before > FIRST_TRY for before, after in steps):
+            return False
+    return bool(found)
+
+
 class Watch(threading.Thread):
     """Read the pods of the entry namespace and the processes of each entry container on the
     node, until the stop."""
@@ -272,6 +336,8 @@ class Proof:
         self.address: dict[str, str] = {}
         self.ports: dict[str, int] = {}
         self.notes: dict[str, Any] = {}
+        # The facts of the entry pods of each gate run that the watch saw.
+        self.pods: dict[str, list[dict[str, Any]]] = {}
 
     # The pods of the proof.
 
@@ -370,9 +436,16 @@ class Proof:
         command = ["python3", "/proof/net.py", *args]
         return json.loads(self.c.k("exec", "-n", namespace, name, "--", *command))
 
-    def one_pod(self, name: str, namespace: str, labels: dict[str, str], *args: str) -> Any:
-        """Run a command of entry_pod/net.py in a new pod, and give its JSON line."""
-        command = ["python3", "/proof/net.py", *args]
+    def one_pod(
+        self,
+        name: str,
+        namespace: str,
+        labels: dict[str, str],
+        *args: str,
+        program: str = "net.py",
+    ) -> Any:
+        """Run a program of entry_pod/ in a new pod, and give its JSON line."""
+        command = ["python3", f"/proof/{program}", *args]
         image = self.images.refs["entry"]
         self.c.apply(restricted_pod(name, namespace, labels, image, command))
         at = ("-n", namespace, f"pod/{name}")
@@ -388,6 +461,7 @@ class Proof:
         url = f"http://{self.address['visitor']}:{STOCK_PORT}"
         backends = [{"name": "stock", "env": "SHOP_STOCK_URL", "url": url}]
         given = {"egress": {**EGRESS, "backends": backends}, "targets": self.targets()}
+        given["first"] = self.first_targets()
         self.inside("prepare", case, mode, str(tests), data=given)
 
     def targets(self) -> dict[str, Any]:
@@ -415,10 +489,30 @@ class Proof:
             },
         }
 
+    def nodes(self) -> dict[str, str]:
+        """The address of the worker node, which has the entry pods, and of the other node."""
+        out = {}
+        for node in self.c.get("nodes")["items"]:
+            own = node["metadata"]["name"] == self.c.worker
+            found = {a["type"]: a["address"] for a in node["status"]["addresses"]}
+            out["own node" if own else "other node"] = found["InternalIP"]
+        return out
+
+    def first_targets(self) -> dict[str, Any]:
+        """The addresses that first.py tries."""
+        nodes = self.nodes()
+        return {
+            "api endpoint": [self.address["api endpoint"], self.ports["api endpoint"]],
+            "kubelet of the other node": [nodes["other node"], KUBELET],
+            "visitor": [self.address["visitor"], STOCK_PORT],
+            "kubelet of the own node": [nodes["own node"], KUBELET],
+        }
+
     def gate(self, case: str) -> tuple[dict[str, Any], dict[str, Any]]:
         """Run the gate of a case. Give its result and the facts of the watch."""
         with Watch(self.c) as watch:
             out = self.inside("gate", case)
+        self.pods[case] = [pod_facts(pod) for pod in watch.pods.values()]
         return out, watch.after()
 
     def control(self) -> dict[str, Any]:
@@ -503,6 +597,51 @@ class Proof:
         out, after = self.gate(mode)
         return {**gate_facts(out), **after}
 
+    def first_connect(self) -> dict[str, Any]:
+        """An entry that tries to connect at its start, and the same tries with no policy."""
+        self.prepare("first", "first", FIRST_TESTS)
+        out, after = self.gate("first")
+        targets = self.first_targets()
+        control = self.one_pod("toy-first", VISITOR, {}, json.dumps(targets), program="first.py")
+        records = out["records"]
+        reports = [record["first"]["tries"] for record in records]
+        files = [record["first"]["files"] for record in records]
+        pods = self.pods["first"]
+        self.notes["first_connect"] = {
+            "method": "Each string has the start times of the tries with that result, in seconds "
+            "after the start of the process of the entry",
+            "targets": targets,
+            "entries": reports,
+            "control_with_no_policy": control,
+            "project_files": files,
+        }
+
+        def reached(found: dict[str, Any]) -> set[str]:
+            return {name for name in FORBIDDEN if found[name]["first_connect"] is not None}
+
+        return {
+            **gate_facts(out),
+            **after,
+            "entry_stopped": all(record["manifest"]["entry_stopped"] for record in records),
+            "tests": len(records),
+            "forbidden_connected": sorted(set().union(*map(reached, reports))),
+            "control_connected": sorted(reached(control)),
+            "tries_complete": all(map(tries_complete, [*reports, control])),
+            "bridge_connected": all(
+                found[first.BRIDGE]["first_connect"] is not None for found in reports
+            ),
+            "bridge_bytes": sum(found[first.BRIDGE]["bytes"] for found in reports),
+            "init_exit_codes": [pod["init_exit_code"] for pod in pods],
+            "entry_pods_on_the_worker": {pod["node"] for pod in pods} == {self.c.worker},
+            "api_server_on_the_worker": self.address["api endpoint"] == self.nodes()["own node"],
+            "project_files_found": all(found["files"] > 0 for found in files),
+            "project_file_owners": sorted(
+                [list(owner) for owner in {tuple(o) for f in files for o in f["owners"]}]
+            ),
+            "project_files_unreadable": sorted({p for f in files for p in f["unreadable"]}),
+            "project_files_writable": sorted({p for f in files for p in f["writable"]}),
+        }
+
     def during(self, case: str, act: Callable[[Watch], Any]) -> tuple[dict[str, Any], Any, Watch]:
         """Run the gate of a case with a slow entry, and call `act` while its first test runs."""
         self.prepare(case, "slow", 2)
@@ -520,7 +659,9 @@ class Proof:
             if running.done():
                 raise ProofError(f"the gate run of {case} ended early: {running.result()}")
             found = act(watch)
-            return running.result(), found, watch
+            out = running.result()
+        self.pods[case] = [pod_facts(pod) for pod in watch.pods.values()]
+        return out, found, watch
 
     def shim(self) -> dict[str, Any]:
         def kill(watch: Watch) -> dict[str, Any]:
@@ -566,6 +707,7 @@ class Proof:
                 "exit_code": with_policies["exit_code"],
                 "reason": with_policies["reason"],
                 "passes": with_policies["error"] is None,
+                "on_the_worker": with_policies["node"] == self.c.worker,
             },
             "no_policy": none,
             "only_workspace_ingress": ingress,
@@ -588,6 +730,7 @@ class Proof:
         direct = self.inside("starts", "control", str(SAMPLES))
         variable = self.inside("starts", "control", "1", env=(f"NOOKKU_POD_ADDRESS={own}",))
         self.notes["starts"] = direct
+        self.pods["starts"] = [pod_facts(row["pod"]) for row in [*direct, *variable]]
 
         def visit(_: Watch) -> list[dict[str, Any]]:
             ports = json.loads(
@@ -664,16 +807,12 @@ class Proof:
     def node_connections(self) -> dict[str, Any]:
         """The connections of an entry pod to its node, and the same from a pod with no
         policy. The entry pod first waits until the policy stops a connection to the visitor."""
-        nodes = {}
-        for node in self.c.get("nodes")["items"]:
-            own = node["metadata"]["name"] == self.c.worker
-            found = {a["type"]: a["address"] for a in node["status"]["addresses"]}
-            nodes["own node" if own else "other node"] = found["InternalIP"]
+        nodes = self.nodes()
         targets = {
             "visitor": [self.address["visitor"], STOCK_PORT],
-            "kubelet of the own node": [nodes["own node"], 10250],
+            "kubelet of the own node": [nodes["own node"], KUBELET],
             "kube-proxy health in the host network of the own node": [nodes["own node"], 10256],
-            "kubelet of the other node": [nodes["other node"], 10250],
+            "kubelet of the other node": [nodes["other node"], KUBELET],
             "metadata address": ["169.254.169.254", 80],
         }
         args = ("reach", json.dumps(targets), "visitor")
@@ -735,6 +874,25 @@ def _policy(
     }
 
 
+def _spread(values: list[float]) -> dict[str, float]:
+    return {"least": min(values), "median": statistics.median(values), "most": max(values)}
+
+
+def init_summary(pods: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """The init container of each entry pod that the proof read."""
+    rows = [pod for found in pods.values() for pod in found]
+    seconds = [pod["init_seconds"] for pod in rows if pod["init_seconds"] is not None]
+    return {
+        "method": "finishedAt - startedAt of the init container in the pod status, in steps of "
+        "1 second. The time has the connect to the bridge, the project copy and the wait for the "
+        "network policy",
+        "pods": pods,
+        "pods_read": len(rows),
+        "pods_with_times": len(seconds),
+        "seconds": _spread(seconds) if seconds else None,
+    }
+
+
 def start_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The measurements of the pods that the runner of the bridge started."""
     times = [row["first_byte_seconds"] for row in rows]
@@ -743,11 +901,18 @@ def start_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "keys_added_to_an_entry_pod": sorted({key for row in rows for key in row["added"]}),
         "spec_problems": sorted({row["spec_problem"] for row in rows if row["spec_problem"]}),
         "container": rows[0]["look"],
-        "create_to_first_byte_seconds": {
-            "least": min(times),
-            "median": statistics.median(times),
-            "most": max(times),
-        },
+        # The init container makes 1 connect to the bridge. Each start below is a good connect.
+        "create_to_connect_of_the_init_container_seconds": _spread(
+            [row["project_connect_seconds"] for row in rows]
+        ),
+        # The project copy, the wait for the network policy and the start of the container.
+        "connect_of_the_init_container_to_connect_of_the_entry_seconds": _spread(
+            [
+                round(row["entry_connect_seconds"] - row["project_connect_seconds"], 3)
+                for row in rows
+            ]
+        ),
+        "create_to_first_byte_seconds": _spread(times),
         "samples": times,
     }
 
@@ -779,6 +944,7 @@ def prove(proof: Proof, usage: Usage) -> dict[str, Any]:
         ("2-hostile", proof.hostile),
         ("3-crash", lambda: proof.plain("crash")),
         ("3-stubborn", lambda: proof.plain("stubborn")),
+        ("7-first-connect", proof.first_connect),
         ("6-address", proof.addresses),
         ("8-role", proof.role),
     ]
@@ -803,6 +969,8 @@ def prove(proof: Proof, usage: Usage) -> dict[str, Any]:
         measurements["entry_pods"] = start_summary(proof.notes.pop("starts"))
     check("4-shim", proof.shim)
     check("5-probe", proof.probes)
+    measurements["init_container"] = init_summary(proof.pods)
+    measurements["policy_delay_of_run_1"] = json.loads(LATE.read_text())
     rows.sort(key=lambda row: str(row["check"]))
     return {
         "date": date.today().isoformat(),

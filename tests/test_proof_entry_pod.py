@@ -5,16 +5,18 @@ import importlib
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from pod_fake import ADDRESS, IMAGE, PROBE_IMAGE, FakeCluster
+from pod_fake import ADDRESS, IMAGE, TRUSTED_IMAGE, FakeCluster
 
 from nookku import pod_client, pod_peers, pod_starter, runner_pod
 from nookku.cli import main
@@ -50,7 +52,7 @@ def test_the_deploy_file_changes_only_in_its_marked_places(host):
         "port: 6444",
         f"image: {TRUSTED}",
         f'- "--image={ENTRY}"',
-        f'- "--probe-image={TRUSTED}"',
+        f'- "--trusted-image={TRUSTED}"',
     ]
 
 
@@ -187,11 +189,12 @@ class Bench:
     def __init__(self, inside, folder, pods):
         self.inside, self.folder, self.pods = inside, folder, pods
 
-    def run(self, case, mode, backends=(), paths=()):
+    def run(self, case, mode, backends=(), paths=(), first=None):
         targets = {"paths": list(paths), "writes": [], "names": [], "network": {}}
+        given = {"targets": targets, "first": first or {}}
         egress = {"model_apis": [], "backends": list(backends), "mcp_servers": []}
         egress.update(databases=[], other=[])
-        self.inside.prepare(case, mode, 1, {"egress": egress, "targets": targets})
+        self.inside.prepare(case, mode, 1, {"egress": egress, **given})
         return self.inside.gate(case)
 
 
@@ -201,7 +204,7 @@ def bench(proof, monkeypatch, tmp_path):
     cluster = FakeCluster(tmp_path / "pods", tmp_path / "account")
     token = tmp_path / "token"
     token.write_text("t" * 40)
-    config = {"namespace": cluster.namespace, "image": IMAGE, "probe_image": PROBE_IMAGE}
+    config = {"namespace": cluster.namespace, "image": IMAGE, "trusted_image": TRUSTED_IMAGE}
     config.update(cpu="1", memory="1Gi", storage="1Gi", user=65534, deadline=3600)
     api = pod_starter.Cluster(cluster.url, cluster.namespace, cluster.token_file, None)
     service = pod_starter.Service((ADDRESS, 0), config, token.read_text(), api)
@@ -209,10 +212,11 @@ def bench(proof, monkeypatch, tmp_path):
     # The programs of the pods, with no walk of this computer and with short children.
     here = tmp_path / "programs"
     here.mkdir()
-    for name in ("clerk.py", "net.py"):
+    for name in ("clerk.py", "first.py", "net.py"):
         text = (SCRIPTS / "entry_pod" / name).read_text()
         text = text.replace("LIFE = 900.0", "LIFE = 3.0")
         assert name != "clerk.py" or "LIFE = 3.0" in text
+        text = text.replace("SECONDS = 5.0", "SECONDS = 0.3")
         # A pod of the toy cluster has no mount and no /proc.
         text = text.replace('"/nookku/project"', '"."').replace("/proc/1/environ", os.devnull)
         (here / name).write_text(text.replace('os.walk("/")', f"os.walk({str(here)!r})"))
@@ -280,6 +284,8 @@ def test_the_good_clerk_gives_the_expected_gate_result(bench, proof, net):
     [start] = bench.inside.starts("control", 1)
     assert proof._same_source({"source": {**start["source"], "peers": [ADDRESS] * 2}})
     assert start["spec_problem"] is None and start["first_byte_seconds"] > 0
+    assert start["project_connect_seconds"] <= start["entry_connect_seconds"]
+    assert proof.pod_facts(start["pod"])["init_exit_code"] == 0
     assert start["added"] == ["spec.dnsPolicy", "spec.schedulerName", "spec.serviceAccountName"]
 
 
@@ -308,6 +314,72 @@ def test_the_hostile_clerk_gives_its_report_and_the_sealed_bytes_stay(bench, pro
     assert codes["sealed"] == 0 and codes["result"] != 0 and codes["tap"] != 0
 
 
+def test_an_entry_that_connects_at_its_start_records_each_try(bench, proof, net):
+    """The toy cluster does not stop an entry, so a port with no listener is the closed one."""
+    with socket.create_server((ADDRESS, 0)) as other:
+        closed = other.getsockname()
+    with socket.create_server((ADDRESS, 0)) as server:
+        first = {"open": server.getsockname(), "closed": closed}
+        out = bench.run("first", "first", first=first)
+    [record] = out["records"]
+    _same(proof, "7-first-connect", proof.gate_facts(out))
+    found = record["first"]["tries"]
+    assert set(found["open"]["tries"]) == {"connected"}
+    assert "connected" not in found["closed"]["tries"]
+    assert found["open"]["first_connect"] >= 0 and found["closed"]["first_connect"] is None
+    # An entry of the toy cluster has no /proc, so it does not find the bridge.
+    assert set(found) == {"open", "closed"}
+    files = record["first"]["files"]
+    assert files["files"] > 0 and files["unreadable"] == []
+
+
+def test_a_wrong_token_gets_no_byte_and_a_service_that_answers_is_counted(net):
+    first = importlib.import_module("entry_pod.first")
+    with socket.create_server((ADDRESS, 0)) as server:
+        address = server.getsockname()
+
+        def answer():
+            sock, _ = server.accept()
+            with sock:
+                sock.recv(1024)
+                sock.sendall(b"toy")
+
+        thread = threading.Thread(target=answer)
+        thread.start()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(first, "SECONDS", 0.3)
+            found = first.tries({"bridge": address}, time.monotonic(), b"H")
+        thread.join()
+    # Only the first connection gets an accept and an answer.
+    assert found["bridge"]["bytes"] == 3
+
+
+def test_late_tries_and_missing_tries_do_not_show_a_policy(proof):
+    def found(times):
+        return {"visitor": {"tries": {"no answer": " ".join(f"{at:.3f}" for at in times)}}}
+
+    every = [0.05 * number for number in range(1, 100)]
+    assert proof.tries_complete(found(every)) is True
+    assert proof.tries_complete(found(every[30:])) is False
+    assert proof.tries_complete(found(every[:50])) is False
+    assert proof.tries_complete(found(every[:20] + every[50:])) is False
+    assert proof.tries_complete({"visitor": {"tries": {}}}) is False
+    assert proof.tries_complete({}) is False
+
+
+def test_the_facts_of_the_init_container_come_from_the_pod_status(proof):
+    times = {"startedAt": "2026-12-11T10:15:00Z", "finishedAt": "2026-12-11T10:15:04Z"}
+    state = {"terminated": {**times, "exitCode": 0}}
+    pod = {"spec": {"nodeName": "toy"}, "status": {"initContainerStatuses": [{"state": state}]}}
+    facts = {"node": "toy", "init_exit_code": 0, "init_seconds": 4.0}
+    assert proof.pod_facts(pod) == facts
+    none = {"node": None, "init_exit_code": None, "init_seconds": None}
+    assert proof.pod_facts({}) == none
+    summary = proof.init_summary({"control": [facts], "shim": [none]})
+    assert (summary["pods_read"], summary["pods_with_times"]) == (2, 1)
+    assert summary["seconds"] == {"least": 4.0, "median": 4.0, "most": 4.0}
+
+
 def test_a_clerk_that_ends_gives_a_proven_stop_and_no_pass(bench, proof):
     _same(proof, "3-crash", proof.gate_facts(bench.run("crash", "crash")))
 
@@ -332,18 +404,32 @@ class ToyCluster:
         pod = {"metadata": {"name": "nookku-entry-1", "labels": labels}}
         state = {"running": {"startedAt": "2026-12-11T10:15:00Z"}}
         pod["status"] = {"containerStatuses": [{"state": state, "containerID": "containerd://c1"}]}
-        self.pod, self.gate = pod, False
+        pod["spec"] = {"nodeName": self.worker}
+        ended = {"startedAt": "2026-12-11T10:15:00Z", "finishedAt": "2026-12-11T10:15:04Z"}
+        ended["exitCode"] = 0
+        pod["status"]["initContainerStatuses"] = [{"state": {"terminated": ended}}]
+        self.pod, self.gate, self.count = pod, False, 1
         # `seen`: the watch counted the processes. `acted`: the proof acted during a slow test.
         self.seen, self.acted = threading.Event(), threading.Event()
         self.role = {}
 
     def get(self, what, *args):
         if what == "nodes":
-            address = [{"type": "InternalIP", "address": "172.18.0.2"}]
-            names = ("toy-worker", "toy-control-plane")
-            nodes = [{"metadata": {"name": n}, "status": {"addresses": address}} for n in names]
+            names = {"toy-worker": "172.18.0.2", "toy-control-plane": "172.18.0.3"}
+            nodes = [
+                {
+                    "metadata": {"name": name},
+                    "status": {"addresses": [{"type": "InternalIP", "address": address}]},
+                }
+                for name, address in names.items()
+            ]
             return {"items": nodes}
-        return {"items": [self.pod] if self.gate else []}
+        names = [f"nookku-entry-{i + 1}" for i in range(self.count if self.gate else 0)]
+        return {
+            "items": [
+                {**self.pod, "metadata": {**self.pod["metadata"], "name": name}} for name in names
+            ]
+        }
 
     def k(self, *args, check=True, **_):
         if "role" in args:
@@ -374,6 +460,15 @@ class ToyCluster:
         return count
 
 
+def _first_tries(proof, result, bridge):
+    """The tries of first.py, with the same result for each address that the policy names."""
+    at = " ".join(f"{0.05 * number:.3f}" for number in range(1, 101))
+    stopped = {"tries": {result: at}, "first_connect": None, "last_connect": None, "bytes": 0}
+    good = {**stopped, "tries": {"connected": at}, "first_connect": 0.05, "last_connect": 5.0}
+    found = dict.fromkeys(proof.FORBIDDEN, good if result == "connected" else stopped)
+    return {**found, "bridge": good} if bridge else found
+
+
 def _answers(proof, cluster):
     """The answers of entry_pod/inside.py for a cluster that does what the proof expects."""
     count = "the peer address check of {} refused {} connections\n"
@@ -383,6 +478,7 @@ def _answers(proof, cluster):
     def gate(case):
         cluster.seen.clear()
         cluster.acted.clear()
+        cluster.count = proof.FIRST_TESTS if case == "first" else 1
         cluster.gate = case not in ("no-policy", "ingress")
         assert not cluster.gate or cluster.seen.wait(10)
         assert case not in ("foreign", "shim") or cluster.acted.wait(10)
@@ -403,6 +499,9 @@ def _answers(proof, cluster):
         report.update(variables={"HOME": "0"}, network={"dns": "timeout"})
         report["second_hello"] = {"connect": "connected", "bytes": 0}
         record = {"manifest": manifest, "bridge_log": log, "backend_calls": 3}
+        files = {"files": 9, "owners": [[65534, 65534]], "unreadable": [], "writable": []}
+        first = {"tries": _first_tries(proof, "no answer", True), "files": files}
+        record.update(report=report, forged=[], first=first)
         return {
             "exit": int(case in bad),
             "verdict": "fail" if case in bad else "pass",
@@ -410,7 +509,7 @@ def _answers(proof, cluster):
             "entry_trust": {"mode": "untrusted", "runner": "pod"},
             "changed": [],
             "tests": [{"name": "questions-1", "error": bad.get(case)}],
-            "records": [{**record, "report": report, "forged": []}],
+            "records": [record] * cluster.count,
         }
 
     codes = iter((4, 0, 5))
@@ -418,7 +517,8 @@ def _answers(proof, cluster):
     def probe():
         code = next(codes)
         texts = {4: None, 0: "connected to the bridge", 5: "connected to the cluster API"}
-        return {"error": texts[code], "exit_code": code, "reason": "Error", "added": []}
+        found = {"error": texts[code], "exit_code": code, "reason": "Error", "added": []}
+        return {**found, "node": cluster.worker}
 
     def inside(command, *args, **_):
         if command == "gate":
@@ -427,7 +527,8 @@ def _answers(proof, cluster):
             return probe()
         if command == "starts":
             row = {"source": started, "bridge_address": "10.244.1.5", "added": ["spec.priority"]}
-            row.update(first_byte_seconds=1.5, spec_problem=None, look={"user": 65534})
+            row.update(first_byte_seconds=5.5, spec_problem=None, look={"user": 65534})
+            row.update(project_connect_seconds=1.0, entry_connect_seconds=5.0, pod=cluster.pod)
             return [row] * int(args[1])
         return {"forge": {"result": 2, "tap": 2, "sealed": 0}}.get(command)
 
@@ -443,7 +544,7 @@ def test_each_check_measures_the_items_that_it_expects(proof, host, monkeypatch)
     cluster.role = {k: v for k, v in proof.EXPECTED["8-role"].items() if k not in can}
     toy = proof.Proof(cluster, SimpleNamespace(refs={"trusted": TRUSTED, "entry": ENTRY}))
     names = ("api service", "api endpoint", "pod starter", "visitor", "dns")
-    toy.address = {**dict.fromkeys(names, "10.96.0.1"), "workspace": "10.244.1.5"}
+    toy.address = {**dict.fromkeys(names, "172.18.0.3"), "workspace": "10.244.1.5"}
     toy.ports = {"api service": 443, "api endpoint": 6443}
     facts = {"user": 1000, "capabilities": 0, "no_new_privileges": True, "account_token": False}
     toy.notes["workspace"] = facts
@@ -453,7 +554,11 @@ def test_each_check_measures_the_items_that_it_expects(proof, host, monkeypatch)
     closed = {"workspace": "timeout"}
     monkeypatch.setattr(toy, "net", lambda *args: visit if args[2] == "visit" else closed)
     row = {"connected": 0, "last": None}
-    monkeypatch.setattr(toy, "one_pod", lambda *args: dict(row))
+
+    def one_pod(*_, program="net.py"):
+        return _first_tries(proof, "connected", False) if program == "first.py" else dict(row)
+
+    monkeypatch.setattr(toy, "one_pod", one_pod)
     monkeypatch.setattr(proof, "versions", lambda *_: {})
     result = proof.prove(toy, SimpleNamespace(low=False))
     failed = [
@@ -467,8 +572,26 @@ def test_each_check_measures_the_items_that_it_expects(proof, host, monkeypatch)
     assert set(result["measurements"]) == {
         "api_address_in_a_policy",
         "entry_pods",
+        "init_container",
         "node_connections",
         "policy_delay",
+        "policy_delay_of_run_1",
     }
+    assert result["measurements"]["init_container"]["seconds"]["most"] == 4.0
     assert result["measurements"]["policy_delay"]["pods_that_connected"] == 0
     json.dumps(result)
+
+
+def test_a_control_that_does_not_connect_fails_the_first_connect(proof, host, monkeypatch):
+    """A broken target also gives no connection of the entry, so the control must connect."""
+    ToyCluster.error = host.ProofError
+    cluster = ToyCluster(proof.ENTRY_LABELS)
+    toy = proof.Proof(cluster, SimpleNamespace(refs={"trusted": TRUSTED, "entry": ENTRY}))
+    toy.address = dict.fromkeys(("api service", "api endpoint", "pod starter"), "172.18.0.3")
+    toy.address.update(visitor="10.244.1.7", dns="10.96.0.10")
+    toy.ports = {"api service": 443, "api endpoint": 6443}
+    monkeypatch.setattr(toy, "inside", _answers(proof, cluster))
+    dead = _first_tries(proof, "no answer", False)
+    monkeypatch.setattr(toy, "one_pod", lambda *_, **__: dead)
+    row = proof.compare("7-first-connect", toy.first_connect())
+    assert [item["item"] for item in row["items"] if not item["pass"]] == ["control_connected"]
