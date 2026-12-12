@@ -233,7 +233,7 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
 }
 ```
 
-`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 35 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
+`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 36 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
 
 A finding is a fact, not yet an issue. For example, a tool error can be the correct result of a request for an order that does not exist. The findings do not change the exit code of the audit.
 
@@ -260,7 +260,7 @@ Each finding in `findings.json` has `check`, `turn` and `detail`. A finding abou
 
 ### Trace checks
 
-The trace has 35 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
+The trace has 36 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
 
 | Check | Finding |
 |---|---|
@@ -272,6 +272,7 @@ The trace has 35 trace checks ([trace.py](../../src/nookku/trace.py)). `findings
 | `citation_missing` | A reply that must cite a source has no source locator, for example an answer about the opening hours with an empty `sources` list. The config key [`citation_required`](../reference/config.md#test-keys) gives the rule of the replies that must cite, and with no rule each reply with a JSON object must cite. With [`citation_required_json`](../reference/config.md#test-keys), a reply that is not a JSON object, for example a plain text, is also a finding. The check runs only if `citation_field` is set. |
 | `answer_key_mismatch` | A reply value that does not match the answer of the [answer key](../reference/app-spec.md#answer-key) for its question. |
 | `answer_key_missing` | A question of the answer key that no turn asked, or a key that the check cannot use. |
+| `retrieval_miss` | A turn with a question of the answer key whose search did not give the expected items in its first `k` results, for example a help article at position 4 with a `k` of 3. A turn with no search call, a failed call, a cut result or a result with no list also gives the finding, with the reason. The `Retrieval` table of the app spec declares the search call. `findings.json` has each checked turn in `retrieval` ([check-the-retrieval.md](check-the-retrieval.md)). |
 | `tool_error` | A tool call of the app's model has an error. |
 | `command_failed` | A command of the app's model has an exit code that is not 0, or an error. |
 | `span_error` | An OpenTelemetry span of the app has an error. |

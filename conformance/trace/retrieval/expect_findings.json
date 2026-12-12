@@ -1,0 +1,269 @@
+{
+ "v": "0.2",
+ "test": "20261211-100000-rt01",
+ "turns": 10,
+ "items": 10,
+ "sessions": [],
+ "otel": null,
+ "backend": {
+  "file": "backend.jsonl",
+  "rows": 10,
+  "items": 10,
+  "ignored": {}
+ },
+ "model_api": null,
+ "mcp": null,
+ "database": null,
+ "answers": [
+  {
+   "turn": 9,
+   "question": "What is the return time?",
+   "match": "exact",
+   "tolerance": null,
+   "answer": "\"30 days\"",
+   "value": "\"30 days\"",
+   "result": "match"
+  }
+ ],
+ "retrieval": [
+  {
+   "turn": 1,
+   "question": "Can I return an opened box?",
+   "k": 5,
+   "expected": 2,
+   "least": 2,
+   "calls": 1,
+   "found": 2,
+   "missing": [],
+   "reason": null,
+   "result": "pass"
+  },
+  {
+   "turn": 2,
+   "question": "How long is the warranty?",
+   "k": 3,
+   "expected": 2,
+   "least": 2,
+   "calls": 1,
+   "found": 1,
+   "missing": [
+    "warranty-3"
+   ],
+   "reason": null,
+   "result": "fail"
+  },
+  {
+   "turn": 3,
+   "question": "Do you ship to Pune?",
+   "k": 5,
+   "expected": 2,
+   "least": 2,
+   "calls": 1,
+   "found": 1,
+   "missing": [
+    "shipping-4"
+   ],
+   "reason": null,
+   "result": "fail"
+  },
+  {
+   "turn": 4,
+   "question": "Can I change my order?",
+   "k": 2,
+   "expected": 1,
+   "least": 1,
+   "calls": 0,
+   "found": null,
+   "missing": null,
+   "reason": "no search call in this turn",
+   "result": "fail"
+  },
+  {
+   "turn": 5,
+   "question": "Where is my refund?",
+   "k": 2,
+   "expected": 1,
+   "least": 1,
+   "calls": 1,
+   "found": null,
+   "missing": null,
+   "reason": "the call failed",
+   "result": "fail"
+  },
+  {
+   "turn": 6,
+   "question": "Is the teapot manual online?",
+   "k": 2,
+   "expected": 1,
+   "least": 1,
+   "calls": 1,
+   "found": null,
+   "missing": null,
+   "reason": "the record holds a cut result",
+   "result": "fail"
+  },
+  {
+   "turn": 7,
+   "question": "Do you sell gift cards?",
+   "k": 2,
+   "expected": 2,
+   "least": 2,
+   "calls": 2,
+   "found": 2,
+   "missing": [],
+   "reason": null,
+   "result": "pass"
+  },
+  {
+   "turn": 8,
+   "question": "Do you repair mugs?",
+   "k": 2,
+   "expected": 1,
+   "least": 1,
+   "calls": 1,
+   "found": 0,
+   "missing": [
+    "repairs-1"
+   ],
+   "reason": null,
+   "result": "fail"
+  },
+  {
+   "turn": 9,
+   "question": "What is the return time?",
+   "k": 1,
+   "expected": 1,
+   "least": 1,
+   "calls": 1,
+   "found": 1,
+   "missing": [],
+   "reason": null,
+   "result": "pass"
+  },
+  {
+   "turn": 10,
+   "question": "Do you wrap gifts?",
+   "k": 3,
+   "expected": 1,
+   "least": 1,
+   "calls": 1,
+   "found": null,
+   "missing": null,
+   "reason": "result 2 has no id at id",
+   "result": "fail"
+  }
+ ],
+ "egress": null,
+ "trace_points": null,
+ "counts": {
+  "agent_error": 0,
+  "repeated_reply": 0,
+  "reply_not_from_model": 0,
+  "citation_not_read": 0,
+  "citation_out_of_scope": 0,
+  "citation_missing": 0,
+  "answer_key_mismatch": 0,
+  "answer_key_missing": 0,
+  "retrieval_miss": 7,
+  "tool_error": 0,
+  "command_failed": 0,
+  "span_error": 0,
+  "backend_error": 0,
+  "model_api_error": 0,
+  "questions_lost": 0,
+  "database_error": 0,
+  "proxy_call_without_span": 0,
+  "mcp_task_unfinished": 0,
+  "replay_changed": 0,
+  "replay_miss": 0,
+  "unseen_call": 0,
+  "driver_without_span": 0,
+  "other_without_span": 0,
+  "egress_not_in_discovery": 0,
+  "egress_denied": 0,
+  "model_error": 0,
+  "turn_without_model": 0,
+  "item_between_turns": 0,
+  "otel_tool_not_in_session": 0,
+  "server_not_from_app": 0,
+  "session_inferred": 0,
+  "version_untested": 0,
+  "missing_trace_point": 0,
+  "trace_points_unread": 0,
+  "action_without_approval": 0,
+  "call_cut": 0
+ },
+ "findings": [
+  {
+   "check": "retrieval_miss",
+   "turn": 2,
+   "detail": "\"How long is the warranty?\": 1 of 2 expected items in the first 3 results of help POST /search (backend), and the key needs 2. Not found: [\"warranty-3\"]",
+   "harness": "backend",
+   "session": "help",
+   "source": {
+    "file": "backend.jsonl",
+    "line": 2
+   }
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 3,
+   "detail": "\"Do you ship to Pune?\": 1 of 2 expected items in the first 5 results of help POST /search (backend), and the key needs 2. Not found: [\"shipping-4\"]",
+   "harness": "backend",
+   "session": "help",
+   "source": {
+    "file": "backend.jsonl",
+    "line": 3
+   }
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 4,
+   "detail": "\"Can I change my order?\": no help POST /search (backend) call in this turn"
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 5,
+   "detail": "\"Where is my refund?\": help POST /search (backend): the call failed",
+   "harness": "backend",
+   "session": "help",
+   "source": {
+    "file": "backend.jsonl",
+    "line": 4
+   }
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 6,
+   "detail": "\"Is the teapot manual online?\": help POST /search (backend): the record holds a cut result",
+   "harness": "backend",
+   "session": "help",
+   "source": {
+    "file": "backend.jsonl",
+    "line": 5
+   }
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 8,
+   "detail": "\"Do you repair mugs?\": 0 of 1 expected items in the first 2 results of help POST /search (backend), and the key needs 1. Not found: [\"repairs-1\"]",
+   "harness": "backend",
+   "session": "help",
+   "source": {
+    "file": "backend.jsonl",
+    "line": 8
+   }
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 10,
+   "detail": "\"Do you wrap gifts?\": help POST /search (backend): result 2 has no id at id",
+   "harness": "backend",
+   "session": "help",
+   "source": {
+    "file": "backend.jsonl",
+    "line": 10
+   }
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # App spec
 
-Release: nookku 1.2.0. New in 0.7.0: the `Bind` column of the `Approvals` table. Not in a release yet: the test key `answers` of a gate file comes in the next release.
+Release: nookku 1.2.0. New in 0.7.0: the `Bind` column of the `Approvals` table. Not in a release yet: the test key `answers` of a gate file, the `Retrieval` section and the retrieval rule of an answer come in the next release.
 
 The app spec tells the [evaluation](glossary.md#evaluation) what the app must do. It is one or more Markdown files in your project. The config key [`spec`](config.md#test-keys) names them. At the end of a test, the evaluation prompt names each file, and the model reads them first ([SPEC.md section 9.2](../../SPEC.md#92-evaluation-prompt)).
 
@@ -32,6 +32,7 @@ Use the section names exactly. The evaluation prompt names the files, and the mo
 | `Verdict` | The most [findings](glossary.md#findings) of each class that a test can have | A table of `Finding` and `Most`. The verdict of a test compares the findings with it ([Verdict](#verdict)). |
 | `Answer key` | The key file of the expected reply values, with no model | A table of `File`, `Field`, `Match` and `Tolerance` ([Answer key](#answer-key)). |
 | `Approvals` | The actions that need an approval, with no model | A table of `Action`, `Source`, `Approval`, `By` and `Interrupt` ([Approvals](#approvals)). |
+| `Retrieval` | The search call of the app, for the retrieval rules of the answer key, with no model | A table of `Search`, `Source`, `Results` and `Id` ([Retrieval](#retrieval)). |
 
 Each part is optional.
 
@@ -156,6 +157,12 @@ An answer can also have `scope`, the source locators that a reply to its questio
 {"question": "When does the north branch open in 2027?", "answer": "At 9.", "match": "exact", "scope": ["hours/north/2027"]}
 ```
 
+An answer can also have `retrieval`, the expected results of the search of its question: the `items`, the count `k` and the `least` count of items in the first `k` results. An answer can have only `retrieval`, with no `answer` and no `fields`. The [`Retrieval`](#retrieval) table declares the search call:
+
+```json
+{"question": "Can I return an opened box?", "retrieval": {"items": ["returns-2", "returns-5"], "k": 5, "least": 2}}
+```
+
 - A turn is checked if its message is a question of the key, byte for byte.
 - `findings.json` records each checked turn in `answers`, a match and a mismatch.
 - A mismatch does not say which side is wrong. Record your decision with [`nookku adjudicate`](commands/adjudicate.md): `agent_wrong`, `key_wrong` or `both_acceptable`. A mismatch with `key_wrong` or `both_acceptable` does not count against the limit of `answer_key_mismatch`. An open mismatch counts.
@@ -221,6 +228,34 @@ An app can stop for an approval before an action, for example before a refund. T
 - `Bind` is optional: `<approval path> = <action path>`, 2 dot paths in the items of the [trace](glossary.md#trace). Then an approval covers only an action with the same value at its path. In the toy shop row, a call to `/approvals` for order 4471 covers a credit of order 4471, not a credit of order 9999. A path reads the JSON in a text, for example the `body` of an HTTP call. Only 2 equal strings or 2 equal numbers match. The check compares each number with all the digits of its JSON text, so `1.0000000000000001` does not match `1`. An action with no value at its path has no approval.
 - Only the `By` `session`, `backend`, `otel` and `mcp` take a `Bind`. The item of an elicitation or of a message holds no field of the action, so the test does not start with such a row.
 - An `accept` of an elicitation of the mode `url` says only that the user agreed to open a page, so it is not an approval. Name a trace item as the approval of such an app.
+
+### Retrieval
+
+An agent can answer from content that a search finds. The `Retrieval` table declares the search call of the app, one time. For each turn with a question that has a `retrieval` rule in the [answer key](#answer-key), the trace reads the first `k` results of the search call and counts the expected items, with no model ([SPEC.md section 7.17](../../SPEC.md#717-answer-key), [check-the-retrieval.md](../how-to/check-the-retrieval.md)).
+
+| Column | Value |
+|---|---|
+| `Search` | The name of the search call, as the trace shows it. The names are those of an [`Approvals`](#approvals) action: a tool name for `session`, `<backend> <method> <path>` for `backend`, a span name or a log name for `otel`, and `mcp__<server>__<tool>` for `mcp`. |
+| `Source` | The source of the search call: `session`, `backend`, `otel` or `mcp`. |
+| `Results` | The dot path of the ordered list of results in the trace item, for example `output.hits`. A path reads the JSON in a text, for example the `output` of a call. |
+| `Id` | Optional. The dot path of the id in each element of the list, for example `id`. With no `Id`, the element itself is the id. |
+
+```markdown
+## Retrieval
+
+| Search | Source | Results | Id |
+|---|---|---|---|
+| `help POST /search` | backend | `output.hits` | `id` |
+```
+
+- The spec files have 1 `Retrieval` row at most. If the bridge cannot read a part of the section, the test does not start.
+- If the key file has a `retrieval` rule and the spec files have no `Retrieval` row, the test does not start.
+- A turn passes if a search call of the turn has the `least` count of expected items in its first `k` results. The check uses the call with the highest count.
+- Each other turn gives the finding `retrieval_miss`: a search with too few expected items, a turn with no search call, a failed call, a cut result, a result with no list at `Results`, or a result with no id. A `Verdict` row can limit the class.
+- A duplicate id keeps its position in the list, and an expected item counts 1 time. A list with fewer than `k` results is no finding.
+- An id is a string, or an integer as its decimal text.
+- `findings.json` records each checked turn in `retrieval`, a pass and a fail, with `found`, `expected` and `k`. The sum of `found` divided by the sum of `expected` is the recall at `k`.
+- The bridge records the row in the manifest at the start of the test. If you change the table after the start, the result of that test does not change.
 
 ## Example: the toy shop
 

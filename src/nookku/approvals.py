@@ -250,6 +250,10 @@ def _keys(it: dict[str, Any]) -> list[tuple[str, str]]:
     return app_spec.item_keys(it)
 
 
+# The same keys for the search call of the retrieval check (SPEC.md section 7.17).
+item_keys = _keys
+
+
 def _in_call(it: dict[str, Any], server: str, asked: set[tuple[Any, ...]]) -> bool:
     """True if the action is a tool call of an MCP proxy, and its server got an accepted
     elicitation of the same turn before the result of the call."""

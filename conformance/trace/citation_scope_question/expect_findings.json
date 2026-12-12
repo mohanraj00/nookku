@@ -41,6 +41,7 @@
   "citation_missing": 0,
   "answer_key_mismatch": 0,
   "answer_key_missing": 0,
+  "retrieval_miss": 0,
   "tool_error": 0,
   "command_failed": 0,
   "span_error": 0,
