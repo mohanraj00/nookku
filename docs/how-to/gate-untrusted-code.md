@@ -4,6 +4,8 @@ Release: nookku 1.2.0. New in 1.2.0: the option `--entry-account`.
 
 By default, a [gate run](gate-a-release.md) trusts the tested code. The [entry](../reference/glossary.md#entry) runs with the account of the gate, so it can change a record before the [seal](../reference/glossary.md#seal). This page shows the untrusted entry mode: on Linux, the gate runs the entry as a second account that cannot write the records. [ADR 0003](../contributing/adr/0003-untrusted-gate-mode.md) gives the reasons for this design.
 
+If the gate runs in a Workspace pod with no root, it cannot use a second account. Then [run the entry in its own pod](#run-the-entry-in-its-own-pod). Each other section of this page is for the second account, if it does not name the pod.
+
 The example is [examples/toy-shop-docs/](../../examples/toy-shop-docs/), a toy shop agent with an answer key. The CI job `entry-account` of Nookku ([ci.yml](../../.github/workflows/ci.yml)) makes the account on `ubuntu-24.04` and `ubuntu-latest`, and runs the [tests of the mode](../../tests/test_gate_untrusted_linux.py) with it.
 
 ## What the mode claims
@@ -257,7 +259,109 @@ jobs:
 
 The job has no step that runs the tested code with the gate account. Keep it so. If your app needs packages, put them in a folder that the entry account can read and cannot write. The install must run no code of the tested commit.
 
+## Run the entry in its own pod
+
+The option `--entry-pod` is the pod form of the mode. It is not in a release yet. Its proof ran in a kind cluster ([results.md](../results.md#an-untrusted-gate-entry-in-its-own-pod)). The gate, the [bridge](../reference/glossary.md#bridge), the [tap](../reference/glossary.md#tap) and the proxies run in the Workspace pod, with no root and no right on the cluster API. The entry of each test runs in a new pod. A small service, the [pod starter](../reference/commands/pod-starter.md), makes and deletes that pod. [SPEC.md section 7.15](../../SPEC.md#a-run-with-the-pod-runner) gives each rule.
+
+### Deploy the pod starter
+
+You need a cluster that enforces network policies, and a person who can make namespaces, a role and network policies in it. You also need 2 images, each with its sha256 digest:
+
+- **The image of the entry pods.** It has the programs that your app needs, and `python3` with the standard library and the module `ctypes`. It does not need Nookku. The gate sends the project folder to each entry pod.
+- **The image of the pod starter.** It has Nookku. The example file also uses it as the trusted image (`--trusted-image`), for the probe pod and for the init container of each entry pod. Use an image that you trust and that has no tested code, because its `python3` gives the result of the probe and waits for the network policy.
+
+Do these steps:
+
+1. Copy [`examples/pod-starter/pod-starter.yaml`](../../examples/pod-starter/pod-starter.yaml).
+2. Replace the marked places:
+
+   | Place | Value |
+   |---|---|
+   | `registry.example/nookku@sha256:...`, 2 times | The image of the pod starter. The second place is the trusted image. |
+   | `registry.example/toy-shop-entry@sha256:...` | The image of the entry pods. |
+   | `toy-shop-workspace`, in 2 network policies | The namespace of the Workspace pod and its label `app.kubernetes.io/name`. |
+   | `192.0.2.1/32` and the port `6443` below it | The address and the port of the cluster API. `kubectl get endpointslices -n default` shows them. |
+
+3. Apply the file: `kubectl apply -f pod-starter.yaml`.
+4. Make the token, and put it in a Secret of the 2 namespaces. Use the namespace of your Workspace in place of `toy-shop-workspace`:
+
+   ```bash
+   token="$(mktemp)"
+   openssl rand -hex 32 > "$token"
+   for space in nookku-pod-starter toy-shop-workspace; do
+     kubectl create secret generic nookku-pod-starter-token -n "$space" --from-file=token="$token"
+   done
+   rm "$token"
+   ```
+
+   The token gives the right to make an entry pod. Give it only to the Workspace pod and to the pod starter.
+5. Mount the Secret in the Workspace pod, for example at `/var/run/nookku`.
+
+### Set the variables of the Workspace
+
+| Variable | Value |
+|---|---|
+| `NOOKKU_POD_STARTER` | The URL of the pod starter. For the example file, it is `http://nookku-pod-starter.nookku-pod-starter.svc:8080`. |
+| `NOOKKU_POD_STARTER_TOKEN_FILE` | The path of the file with the token, for example `/var/run/nookku/token`. |
+| `NOOKKU_POD_ADDRESS` | The IPv4 address of the Workspace pod. Set it only if the default is not correct. The default is the local address of a connection to the pod starter. |
+
+The entry pod gets only the variables of the test and of `entry_env`, as the second account does. Without `PATH` in that list, a command with no slash comes from `/bin` or `/usr/bin` of the image. Some images have `python3` in another folder, for example `/usr/local/bin`. Thus give the full path of the command in the image: `nookku init plugin --entry "/usr/local/bin/python3 agent.py"`.
+
+### Run the gate in the Workspace
+
+```bash
+nookku gate run gate.json --subject "sha256:ab12cd34" --entry-pod
+nookku gate verify <gate id> --entry-trust untrusted --no-entry-supplied
+```
+
+The gate needs no second account, no sudo rule and no file rights for the entry, because the entry has no file system of the Workspace. The copy of the project for the entry pod has no `.nookku/`, no `.git`, no tests folder and no named answer key.
+
+Before the first test, the gate makes a probe pod with no entry label. The probe tries to connect to the bridge and to the cluster API for [30 seconds](../../src/nookku/pod_entry.py). If a connection is successful in the last [10 seconds](../../src/nookku/pod_entry.py), the gate refuses the run.
+
+A cluster can enforce a network policy late for a new pod. Thus the init container of each entry pod waits until the pod cannot connect to the cluster API for [3 seconds](../../src/nookku/pod_entry.py). The entry starts only after this wait, so each test takes at least 3 seconds more.
+
+### What the result shows
+
+- `entry_trust` of the result is `{"mode": "untrusted", "runner": "pod"}`. `--entry-trust untrusted` accepts the 2 runners, so compare `entry_trust.runner` if you must have the pod.
+- `manifest.json` of each test has `"entry_stopped": true` only after the proof of the stop. `entry_pod` gives the UID of the pod, the image with its digest and the container ID.
+- `bridge.log` of each test gives the number of connections that each proxy refused, because they did not come from the entry pod. If a number is not 0, the test fails.
+- Each row of a backend, model API, MCP or Postgres proxy is data from the entry for the evidence rule, because the gate does not observe the targets of the proxies in this form. Thus a limit such as `backend_error` is always in `entry_supplied`, and `--no-entry-supplied` refuses the result.
+
+### If a run with the pod refuses
+
+A refusal before the first test starts with `nookku: no test started:` and exits with 2, as for the second account.
+
+| Text | What to do |
+|---|---|
+| `the pod runner needs a pod starter`, or `needs the token of the pod starter` | Set the variable that the text names. |
+| `cannot connect to the pod starter of NOOKKU_POD_STARTER` | Examine the URL, the pod of the pod starter and the policy `workspace-to-pod-starter`. The labels of the Workspace pod and of its namespace must be the labels of the policy. |
+| `the pod starter gave the status 401` | The Workspace and the pod starter have different tokens. The pod starter reads its token at its start, so start it again after a change. |
+| `the pod starter gave the status 502` | The cluster API refused the call or did not answer. Examine the address in the policy `pod-starter-to-cluster-api`, the role and the Pod Security level of the namespace. |
+| `the pod runner needs an IPv4 address of the Workspace pod` | Set `NOOKKU_POD_ADDRESS` to the address of the Workspace pod. |
+| `a pod with no entry label connected to the bridge` | The cluster does not enforce the policy `default-deny` of the entry namespace. Apply the policies, or use a network that enforces them. |
+| `a pod with no entry label connected to the cluster API` | A policy limits the connections to the Workspace, but no policy limits the entry namespace. Apply the policies of the file. |
+| `the pod runner cannot run the stdio MCP server <name>` | Use the second account for this project, or an HTTP MCP server. |
+| `the entry pod is not the pod of the request: <reason>` | An admission step of the cluster changes the pod. The reason names the first difference. Remove that step for the entry namespace. |
+| `the network policy was not active for the entry pod in the time limit` | The pod connected to the cluster API until the end of the wait of [30 seconds](../../src/nookku/pod_entry.py), so the entry did not start. Make sure that the policy `default-deny` stays in the entry namespace during the run. If the cluster API runs on the node of the entry pods, a policy does not reliably stop this connection: run the entry pods on another node. |
+| `the init container did not end with the exit code 0` | The runner could not connect to the bridge in [30 seconds](../../src/nookku/pod_entry.py), or it could not write the project copy. Examine the policy `entry-to-workspace` and the storage limit of the pod starter. |
+| `the runner did not connect with the role project` (or `entry`) | Examine the events of the entry namespace. Two possible causes: the node cannot pull the image, or the image has no `python3`. |
+| `the stop of the entry pod is not proven: <reason>` | The gate cannot show that each process of the entry stopped. The verdict is not `pass`. Examine the node, then run the gate again. |
+| `a connection did not come from an address of the entry pod` | Another pod connected to a proxy of the Workspace during the test. Add a policy that permits connections to the Workspace only from the pods that need them and from the entry namespace. |
+
+### Limits of the pod form
+
+- **The entry can connect to each port of the Workspace pod.** The ports of the proxies change for each test, so the policy permits each port. Do not run another service in the Workspace pod that trusts its network, for example an SSH server with a password.
+- **The connections between the pods have no encryption.** They carry the token of the Workspace, the project copy, the variables of the entry and the calls of the app. The network of the platform must prevent that another party reads or changes them.
+- **The wait for the network policy checks 1 address, the cluster API.** Nookku does not detect a policy that is late only for another address. A cluster API that gives no answer also looks like an active policy.
+- **Nookku does not detect a policy that a person removes or changes during a run.** An entry that runs can then connect to other addresses.
+- **A policy does not reliably stop a connection of a pod to its own node.** Examples are the kubelet, a service in the host network, a DNS cache of the node and the metadata address of a cloud. Nookku does not detect this.
+- **No stdio MCP server.** The gate refuses a project with such a server in its egress answer.
+- **The gate trusts the image of `--trusted-image`.** If that image has tested code, the code can give a false result of the probe and can end the wait for the network policy early.
+- **The platform is trusted.** The claim depends on the cluster API, the kubelet, the container runtime, the kernel of the node, the pod starter and each person with rights on the entry namespace.
+
 ## If the gate refuses
+
+This section is for the second account. For `--entry-pod`, see [If a run with the pod refuses](#if-a-run-with-the-pod-refuses).
 
 Before the first test, a refusal starts with `nookku: no test started:`, makes no gate folder and exits with 2. The gate checks the account again before each test. A refusal there, or a failed stop or copy, fails that test, starts no later test and exits with 1.
 
@@ -325,5 +429,5 @@ If the text is not in these tables, it names the part that gave no clear answer.
 - **A hostile entry can block the gate.** It can prevent the stop, enable linger, or put a link in place of its scratch folder. Then this run or the next run refuses, and a person with root must clean the host. The entry gets no pass from this. A machine that you discard after each job does not have this problem.
 - **The entry can read the questions.** The scripts, the gate file and the app spec are in the checkout. The gate protects them only from a write.
 - **The gate does not find each copy of an answer key.** It checks the named key and the Git folder of the checkout. It does not find a copy in another checkout, or on a Git server that the entry can read.
-- **Linux only, and not in a pod with no root.** [#817](https://github.com/mohanraj00/nookku/issues/817) tracks macOS, and [#788](https://github.com/mohanraj00/nookku/issues/788) tracks the pod.
+- **Linux only, and root for the setup.** [#817](https://github.com/mohanraj00/nookku/issues/817) tracks macOS. In a Workspace pod with no root, [run the entry in its own pod](#run-the-entry-in-its-own-pod) ([#788](https://github.com/mohanraj00/nookku/issues/788)).
 - **The kernel and sudo are trusted.** The mode depends on the accounts of the operating system. A fault there is outside its claim.

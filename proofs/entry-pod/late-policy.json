@@ -1,0 +1,98 @@
+{
+ "date": "2026-12-11",
+ "method": "The measurement policy_delay of scripts/proof_entry_pod.py, run 1: 10 new pods with the entry label connect again and again to the visitor pod, which no policy permits. `last` is the time of the last good connect, in seconds after the first instruction of the program of the pod. The pods had no init container.",
+ "versions": {
+  "nookku_source": {
+   "commit": "49a4aa6e3a2864b8306d3263729008939e9fec46",
+   "changed": false
+  },
+  "kind": "v0.33.0",
+  "node_image": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5",
+  "kubernetes": "v1.37.0",
+  "network_plugin": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+  "kernel": "Linux 6.8.0-117-generic"
+ },
+ "policy_delay": {
+  "samples": [
+   {
+    "tries": 38,
+    "connected": 2,
+    "first": 0.007,
+    "last": 0.027,
+    "seconds": 8.0
+   },
+   {
+    "tries": 58,
+    "connected": 24,
+    "first": 0.008,
+    "last": 0.478,
+    "seconds": 8.0
+   },
+   {
+    "tries": 56,
+    "connected": 22,
+    "first": 0.009,
+    "last": 0.461,
+    "seconds": 8.0
+   },
+   {
+    "tries": 57,
+    "connected": 23,
+    "first": 0.006,
+    "last": 0.471,
+    "seconds": 8.0
+   },
+   {
+    "tries": 57,
+    "connected": 23,
+    "first": 0.006,
+    "last": 0.467,
+    "seconds": 8.0
+   },
+   {
+    "tries": 58,
+    "connected": 24,
+    "first": 0.006,
+    "last": 0.494,
+    "seconds": 8.0
+   },
+   {
+    "tries": 58,
+    "connected": 24,
+    "first": 0.006,
+    "last": 0.489,
+    "seconds": 8.0
+   },
+   {
+    "tries": 57,
+    "connected": 23,
+    "first": 0.007,
+    "last": 0.467,
+    "seconds": 8.0
+   },
+   {
+    "tries": 58,
+    "connected": 24,
+    "first": 0.007,
+    "last": 0.492,
+    "seconds": 8.0
+   },
+   {
+    "tries": 57,
+    "connected": 23,
+    "first": 0.007,
+    "last": 0.473,
+    "seconds": 8.0
+   }
+  ],
+  "pods_that_connected": 10,
+  "most_seconds_to_the_last_connect": 0.494,
+  "control_with_no_policy": {
+   "tries": 378,
+   "connected": 378,
+   "first": 0.006,
+   "last": 7.998,
+   "seconds": 8.0
+  }
+ }
+}

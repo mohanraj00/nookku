@@ -8,7 +8,7 @@ nookku pod-starter --namespace NAME --image IMAGE --trusted-image IMAGE --token-
 
 Run the pod starter: the service that makes the [entry](../glossary.md#entry) pods of `nookku gate run --entry-pod` ([SPEC.md section 7.15](../../../SPEC.md#a-run-with-the-pod-runner)). The pod starter runs in its own pod. It is the only part with rights on the cluster API: create, read and delete of a pod in 1 namespace. It makes each pod from its own template, and it reads and deletes only a pod that it made. The deploy file [`examples/pod-starter/pod-starter.yaml`](../../../examples/pod-starter/pod-starter.yaml) gives the namespaces, the role, the network policies and the service.
 
-No proof in a cluster exists for this command at this time. The connection of the [bridge](../glossary.md#bridge) to the pod starter has no encryption. A network policy must permit a connection to the pod starter only from the Workspace pod.
+`scripts/proof_entry_pod.py` ran this command in a kind cluster ([results.md](../../results.md#an-untrusted-gate-entry-in-its-own-pod)). The connection of the [bridge](../glossary.md#bridge) to the pod starter has no encryption. A network policy must permit a connection to the pod starter only from the Workspace pod.
 
 | Flag | Default | Meaning |
 |---|---|---|

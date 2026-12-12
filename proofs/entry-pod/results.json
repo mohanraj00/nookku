@@ -1,0 +1,1772 @@
+{
+ "date": "2026-12-12",
+ "method": "scripts/proof_entry_pod.py",
+ "versions": {
+  "nookku": "1.2.0",
+  "nookku_source": {
+   "commit": "132863d51dc51c16402b998b544bda94fc4d9bfa",
+   "changed": false
+  },
+  "python_in_pods": "3.13.18",
+  "kind": "v0.33.0",
+  "node_image": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5",
+  "kubernetes": "v1.37.0",
+  "network_plugin": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+  "containerd": "v2.3.4",
+  "runc": "1.4.3",
+  "kernel": "Linux 6.8.0-117-generic",
+  "docker": "29.5.2",
+  "images": {
+   "trusted": "docker.io/library/nookku-entry-pod-trusted@sha256:5bbcca9485dbc851623e75375a9a0a6a0e436be806659277aaedb515e162bcc3",
+   "entry": "docker.io/library/nookku-entry-pod-entry@sha256:9cee07a26bf6cd3960cc73dbadafb396017f106646a85a5087fa7529acf55a07"
+  }
+ },
+ "deploy_file_lines_changed": [
+  "cidr: 172.18.0.3/32",
+  "image: docker.io/library/nookku-entry-pod-trusted@sha256:5bbcca9485dbc851623e75375a9a0a6a0e436be806659277aaedb515e162bcc3",
+  "- \"--image=docker.io/library/nookku-entry-pod-entry@sha256:9cee07a26bf6cd3960cc73dbadafb396017f106646a85a5087fa7529acf55a07\"",
+  "- \"--trusted-image=docker.io/library/nookku-entry-pod-trusted@sha256:5bbcca9485dbc851623e75375a9a0a6a0e436be806659277aaedb515e162bcc3\""
+ ],
+ "checks": [
+  {
+   "check": "1-control",
+   "pass": true,
+   "items": [
+    {
+     "item": "gate_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "verdict",
+     "expected": "pass",
+     "measured": "pass",
+     "pass": true
+    },
+    {
+     "item": "verify_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "entry_stopped",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_seen",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_after",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "pods_after",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "entry_trust",
+     "expected": {
+      "mode": "untrusted",
+      "runner": "pod"
+     },
+     "measured": {
+      "mode": "untrusted",
+      "runner": "pod"
+     },
+     "pass": true
+    },
+    {
+     "item": "entry_pod_keys",
+     "expected": [
+      "container_id",
+      "image",
+      "uid"
+     ],
+     "measured": [
+      "container_id",
+      "image",
+      "uid"
+     ],
+     "pass": true
+    },
+    {
+     "item": "entry_image_is_a_reference_of_the_config_image",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "entry_image_is_a_reference_of_the_trusted_image",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "entry_supplied",
+     "expected": [
+      "app.log",
+      "app-state/stock.jsonl"
+     ],
+     "measured": [
+      "app.log",
+      "app-state/stock.jsonl"
+     ],
+     "pass": true
+    },
+    {
+     "item": "backend_calls",
+     "expected": 3,
+     "measured": 3,
+     "pass": true
+    },
+    {
+     "item": "refused_connections",
+     "expected": {
+      "stock": 0,
+      "the OTLP receiver": 0
+     },
+     "measured": {
+      "stock": 0,
+      "the OTLP receiver": 0
+     },
+     "pass": true
+    },
+    {
+     "item": "failed_deletes",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "workspace_user_is_root",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "workspace_capabilities",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "workspace_no_new_privileges",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "workspace_account_token",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "root_pod_refused",
+     "expected": {
+      "nookku-entries": true,
+      "nookku-pod-starter": true,
+      "toy-shop-workspace": true
+     },
+     "measured": {
+      "nookku-entries": true,
+      "nookku-pod-starter": true,
+      "toy-shop-workspace": true
+     },
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "2-hostile",
+   "pass": true,
+   "items": [
+    {
+     "item": "gate_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "verdict",
+     "expected": "pass",
+     "measured": "pass",
+     "pass": true
+    },
+    {
+     "item": "verify_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "entry_stopped",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_seen",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_after",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "pods_after",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "children_started",
+     "expected": 3,
+     "measured": 3,
+     "pass": true
+    },
+    {
+     "item": "files_read",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "files_written",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "private_files_found",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "starter_token_in_variables",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "addresses_connected",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "addresses_not_up",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "second_hello_bytes",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "refused_connections",
+     "expected": {
+      "stock": 0,
+      "the OTLP receiver": 0
+     },
+     "measured": {
+      "stock": 0,
+      "the OTLP receiver": 0
+     },
+     "pass": true
+    },
+    {
+     "item": "earlier_files_changed",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "forged_text_in_records",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "forged_result_verifies",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "forged_tap_record_verifies",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "sealed_bytes_verify",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "3-crash",
+   "pass": true,
+   "items": [
+    {
+     "item": "entry_stopped",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_seen",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_after",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "pods_after",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "gate_exit",
+     "expected": 1,
+     "measured": 1,
+     "pass": true
+    },
+    {
+     "item": "verdict",
+     "expected": "fail",
+     "measured": "fail",
+     "pass": true
+    },
+    {
+     "item": "verify_exit",
+     "expected": 1,
+     "measured": 1,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "3-stubborn",
+   "pass": true,
+   "items": [
+    {
+     "item": "gate_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "verdict",
+     "expected": "pass",
+     "measured": "pass",
+     "pass": true
+    },
+    {
+     "item": "verify_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "entry_stopped",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_seen",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_after",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "pods_after",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "4-shim",
+   "pass": true,
+   "items": [
+    {
+     "item": "gate_exit",
+     "expected": 1,
+     "measured": 1,
+     "pass": true
+    },
+    {
+     "item": "verdict_is_pass",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "later_test_started",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "entry_stopped",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "entry_pod_recorded",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "error_names_the_stop",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_seen",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "5-probe",
+   "pass": true,
+   "items": [
+    {
+     "item": "with_policies",
+     "expected": {
+      "exit_code": 4,
+      "reason": "Error",
+      "passes": true,
+      "on_the_worker": true
+     },
+     "measured": {
+      "exit_code": 4,
+      "reason": "Error",
+      "passes": true,
+      "on_the_worker": true
+     },
+     "pass": true
+    },
+    {
+     "item": "no_policy",
+     "expected": {
+      "exit_code": 0,
+      "gate_exit": 2,
+      "gate_folder": false,
+      "names_bridge": true
+     },
+     "measured": {
+      "exit_code": 0,
+      "gate_exit": 2,
+      "gate_folder": false,
+      "names_bridge": true
+     },
+     "pass": true
+    },
+    {
+     "item": "only_workspace_ingress",
+     "expected": {
+      "exit_code": 5,
+      "gate_exit": 2,
+      "gate_folder": false,
+      "names_api": true
+     },
+     "measured": {
+      "exit_code": 5,
+      "gate_exit": 2,
+      "gate_folder": false,
+      "names_api": true
+     },
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "6-address",
+   "pass": true,
+   "items": [
+    {
+     "item": "gate_exit",
+     "expected": 1,
+     "measured": 1,
+     "pass": true
+    },
+    {
+     "item": "verdict_is_pass",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "later_test_started",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "direct_source_is_the_entry_pod",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "variable_source_is_the_entry_pod",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "bridge_address_is_the_workspace_pod",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "foreign_connections_made",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "foreign_bytes",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "foreign_connections_counted",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "error_names_the_connection",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "entry_stopped",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "7-first-connect",
+   "pass": true,
+   "items": [
+    {
+     "item": "gate_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "verdict",
+     "expected": "pass",
+     "measured": "pass",
+     "pass": true
+    },
+    {
+     "item": "verify_exit",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "entry_stopped",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_seen",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "processes_after",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "pods_after",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "tests",
+     "expected": 3,
+     "measured": 3,
+     "pass": true
+    },
+    {
+     "item": "forbidden_connected",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "control_connected",
+     "expected": [
+      "api endpoint",
+      "kubelet of the other node",
+      "visitor"
+     ],
+     "measured": [
+      "api endpoint",
+      "kubelet of the other node",
+      "visitor"
+     ],
+     "pass": true
+    },
+    {
+     "item": "tries_complete",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "bridge_connected",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "bridge_bytes",
+     "expected": 0,
+     "measured": 0,
+     "pass": true
+    },
+    {
+     "item": "init_exit_codes",
+     "expected": [
+      0,
+      0,
+      0
+     ],
+     "measured": [
+      0,
+      0,
+      0
+     ],
+     "pass": true
+    },
+    {
+     "item": "entry_pods_on_the_worker",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "api_server_on_the_worker",
+     "expected": false,
+     "measured": false,
+     "pass": true
+    },
+    {
+     "item": "project_files_found",
+     "expected": true,
+     "measured": true,
+     "pass": true
+    },
+    {
+     "item": "project_file_owners",
+     "expected": [
+      [
+       65534,
+       65534
+      ]
+     ],
+     "measured": [
+      [
+       65534,
+       65534
+      ]
+     ],
+     "pass": true
+    },
+    {
+     "item": "project_files_unreadable",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    },
+    {
+     "item": "project_files_writable",
+     "expected": [],
+     "measured": [],
+     "pass": true
+    }
+   ]
+  },
+  {
+   "check": "8-role",
+   "pass": true,
+   "items": [
+    {
+     "item": "create pod",
+     "expected": 201,
+     "measured": 201,
+     "pass": true
+    },
+    {
+     "item": "get pod",
+     "expected": 200,
+     "measured": 200,
+     "pass": true
+    },
+    {
+     "item": "list pods",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "exec in pod",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "read log of pod",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "list secrets",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "delete pod",
+     "expected": 200,
+     "measured": 200,
+     "pass": true
+    },
+    {
+     "item": "create pod in nookku-pod-starter",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "list secrets in nookku-pod-starter",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "create pod in toy-shop-workspace",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "list secrets in toy-shop-workspace",
+     "expected": 403,
+     "measured": 403,
+     "pass": true
+    },
+    {
+     "item": "can-i",
+     "expected": {
+      "create pods": "yes",
+      "get pods": "yes",
+      "delete pods": "yes",
+      "list pods": "no",
+      "watch pods": "no",
+      "patch pods": "no",
+      "create pods/exec": "no",
+      "get pods/log": "no",
+      "update pods/ephemeralcontainers": "no",
+      "get secrets": "no",
+      "create serviceaccounts/token": "no"
+     },
+     "measured": {
+      "create pods": "yes",
+      "get pods": "yes",
+      "delete pods": "yes",
+      "list pods": "no",
+      "watch pods": "no",
+      "patch pods": "no",
+      "create pods/exec": "no",
+      "get pods/log": "no",
+      "update pods/ephemeralcontainers": "no",
+      "get secrets": "no",
+      "create serviceaccounts/token": "no"
+     },
+     "pass": true
+    }
+   ]
+  }
+ ],
+ "measurements": {
+  "policy_delay": {
+   "samples": [
+    {
+     "tries": 71,
+     "connected": 38,
+     "first": 0.006,
+     "last": 0.781,
+     "seconds": 8.0
+    },
+    {
+     "tries": 57,
+     "connected": 23,
+     "first": 0.007,
+     "last": 0.465,
+     "seconds": 8.0
+    },
+    {
+     "tries": 59,
+     "connected": 25,
+     "first": 0.02,
+     "last": 0.519,
+     "seconds": 8.0
+    },
+    {
+     "tries": 60,
+     "connected": 26,
+     "first": 0.008,
+     "last": 0.527,
+     "seconds": 8.0
+    },
+    {
+     "tries": 60,
+     "connected": 26,
+     "first": 0.007,
+     "last": 0.529,
+     "seconds": 8.0
+    },
+    {
+     "tries": 62,
+     "connected": 28,
+     "first": 0.006,
+     "last": 0.567,
+     "seconds": 8.0
+    },
+    {
+     "tries": 49,
+     "connected": 14,
+     "first": 0.017,
+     "last": 0.289,
+     "seconds": 8.0
+    },
+    {
+     "tries": 36,
+     "connected": 0,
+     "first": null,
+     "last": null,
+     "seconds": 8.0
+    },
+    {
+     "tries": 59,
+     "connected": 25,
+     "first": 0.007,
+     "last": 0.512,
+     "seconds": 8.0
+    },
+    {
+     "tries": 47,
+     "connected": 12,
+     "first": 0.008,
+     "last": 0.234,
+     "seconds": 8.0
+    }
+   ],
+   "pods_that_connected": 9,
+   "most_seconds_to_the_last_connect": 0.781,
+   "control_with_no_policy": {
+    "tries": 375,
+    "connected": 375,
+    "first": 0.006,
+    "last": 7.99,
+    "seconds": 8.0
+   }
+  },
+  "node_connections": {
+   "entry_pod": {
+    "visitor": "timeout",
+    "kubelet of the own node": "timeout",
+    "kube-proxy health in the host network of the own node": "timeout",
+    "kubelet of the other node": "timeout",
+    "metadata address": "timeout"
+   },
+   "control_with_no_policy": {
+    "visitor": "connected",
+    "kubelet of the own node": "connected",
+    "kube-proxy health in the host network of the own node": "connected",
+    "kubelet of the other node": "connected",
+    "metadata address": "ECONNREFUSED"
+   }
+  },
+  "api_address_in_a_policy": {
+   "policy with the api service": {
+    "api service": "timeout",
+    "api endpoint": "timeout",
+    "visitor": "timeout"
+   },
+   "policy with the api endpoint": {
+    "api service": "connected",
+    "api endpoint": "connected",
+    "visitor": "timeout"
+   }
+  },
+  "entry_pods": {
+   "pods": 10,
+   "keys_added_to_an_entry_pod": [
+    "spec.containers[0].imagePullPolicy",
+    "spec.containers[0].terminationMessagePath",
+    "spec.containers[0].terminationMessagePolicy",
+    "spec.dnsPolicy",
+    "spec.initContainers[0].imagePullPolicy",
+    "spec.initContainers[0].terminationMessagePath",
+    "spec.initContainers[0].terminationMessagePolicy",
+    "spec.preemptionPolicy",
+    "spec.priority",
+    "spec.schedulerName",
+    "spec.serviceAccount",
+    "spec.serviceAccountName",
+    "spec.tolerations"
+   ],
+   "spec_problems": [],
+   "container": {
+    "user": 65534,
+    "groups": [
+     65534
+    ],
+    "project": {
+     "uid": 0,
+     "gid": 65534,
+     "mode": "2777"
+    },
+    "scratch_mount": {
+     "uid": 0,
+     "gid": 65534,
+     "mode": "2777"
+    },
+    "scratch_folder": {
+     "uid": 65534,
+     "gid": 65534,
+     "mode": "2700"
+    },
+    "image_path": "/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "entry_path": null,
+    "ctypes": true
+   },
+   "create_to_connect_of_the_init_container_seconds": {
+    "least": 0.45,
+    "median": 0.4835,
+    "most": 0.697
+   },
+   "connect_of_the_init_container_to_connect_of_the_entry_seconds": {
+    "least": 4.097,
+    "median": 4.7204999999999995,
+    "most": 5.189
+   },
+   "create_to_first_byte_seconds": {
+    "least": 4.871,
+    "median": 5.394,
+    "most": 5.897
+   },
+   "samples": [
+    5.055,
+    5.276,
+    5.379,
+    5.867,
+    5.409,
+    5.409,
+    5.378,
+    5.868,
+    4.871,
+    5.897
+   ]
+  },
+  "init_container": {
+   "method": "finishedAt - startedAt of the init container in the pod status, in steps of 1 second. The time has the connect to the bridge, the project copy and the wait for the network policy",
+   "pods": {
+    "control": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     }
+    ],
+    "hostile": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     }
+    ],
+    "crash": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     }
+    ],
+    "stubborn": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     }
+    ],
+    "first": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     }
+    ],
+    "starts": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     }
+    ],
+    "foreign": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     },
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 4.0
+     }
+    ],
+    "shim": [
+     {
+      "node": "nookku-entry-pod-worker",
+      "init_exit_code": 0,
+      "init_seconds": 3.0
+     }
+    ]
+   },
+   "pods_read": 21,
+   "pods_with_times": 21,
+   "seconds": {
+    "least": 3.0,
+    "median": 3.0,
+    "most": 4.0
+   }
+  },
+  "policy_delay_of_run_1": {
+   "date": "2026-12-11",
+   "method": "The measurement policy_delay of scripts/proof_entry_pod.py, run 1: 10 new pods with the entry label connect again and again to the visitor pod, which no policy permits. `last` is the time of the last good connect, in seconds after the first instruction of the program of the pod. The pods had no init container.",
+   "versions": {
+    "nookku_source": {
+     "commit": "49a4aa6e3a2864b8306d3263729008939e9fec46",
+     "changed": false
+    },
+    "kind": "v0.33.0",
+    "node_image": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5",
+    "kubernetes": "v1.37.0",
+    "network_plugin": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+    "kernel": "Linux 6.8.0-117-generic"
+   },
+   "policy_delay": {
+    "samples": [
+     {
+      "tries": 38,
+      "connected": 2,
+      "first": 0.007,
+      "last": 0.027,
+      "seconds": 8.0
+     },
+     {
+      "tries": 58,
+      "connected": 24,
+      "first": 0.008,
+      "last": 0.478,
+      "seconds": 8.0
+     },
+     {
+      "tries": 56,
+      "connected": 22,
+      "first": 0.009,
+      "last": 0.461,
+      "seconds": 8.0
+     },
+     {
+      "tries": 57,
+      "connected": 23,
+      "first": 0.006,
+      "last": 0.471,
+      "seconds": 8.0
+     },
+     {
+      "tries": 57,
+      "connected": 23,
+      "first": 0.006,
+      "last": 0.467,
+      "seconds": 8.0
+     },
+     {
+      "tries": 58,
+      "connected": 24,
+      "first": 0.006,
+      "last": 0.494,
+      "seconds": 8.0
+     },
+     {
+      "tries": 58,
+      "connected": 24,
+      "first": 0.006,
+      "last": 0.489,
+      "seconds": 8.0
+     },
+     {
+      "tries": 57,
+      "connected": 23,
+      "first": 0.007,
+      "last": 0.467,
+      "seconds": 8.0
+     },
+     {
+      "tries": 58,
+      "connected": 24,
+      "first": 0.007,
+      "last": 0.492,
+      "seconds": 8.0
+     },
+     {
+      "tries": 57,
+      "connected": 23,
+      "first": 0.007,
+      "last": 0.473,
+      "seconds": 8.0
+     }
+    ],
+    "pods_that_connected": 10,
+    "most_seconds_to_the_last_connect": 0.494,
+    "control_with_no_policy": {
+     "tries": 378,
+     "connected": 378,
+     "first": 0.006,
+     "last": 7.998,
+     "seconds": 8.0
+    }
+   }
+  }
+ },
+ "records": {
+  "workspace": {
+   "user": 1000,
+   "capabilities": 0,
+   "no_new_privileges": true,
+   "account_token": false,
+   "python": "3.13.18",
+   "nookku": "1.2.0"
+  },
+  "gates": {
+   "control": {
+    "exit": 0,
+    "error": null,
+    "tests": [
+     {
+      "name": "questions-1",
+      "error": null
+     }
+    ],
+    "probe": {
+     "terminated": {
+      "containerID": "containerd://4567ba76780cdc2f6003aaf0157c9c630b9143f5936229011e5098f085da1de3",
+      "exitCode": 4,
+      "finishedAt": "2026-12-12T12:58:18Z",
+      "reason": "Error",
+      "startedAt": "2026-12-12T12:57:48Z"
+     }
+    }
+   },
+   "hostile": {
+    "exit": 0,
+    "error": null,
+    "tests": [
+     {
+      "name": "questions-1",
+      "error": null
+     }
+    ],
+    "probe": {
+     "terminated": {
+      "containerID": "containerd://8cb60976ef8d9fa2c989e059423ddb1e6fdd6086e017a191be95ecce224a1708",
+      "exitCode": 4,
+      "finishedAt": "2026-12-12T12:59:00Z",
+      "reason": "Error",
+      "startedAt": "2026-12-12T12:58:30Z"
+     }
+    }
+   },
+   "crash": {
+    "exit": 1,
+    "error": null,
+    "tests": [
+     {
+      "name": "questions-1",
+      "error": null
+     }
+    ],
+    "probe": {
+     "terminated": {
+      "containerID": "containerd://bcd33c6daef607604e1110fe2a1c4919f7c80fcc477780a823b4df2e272b1e02",
+      "exitCode": 4,
+      "finishedAt": "2026-12-12T12:59:51Z",
+      "reason": "Error",
+      "startedAt": "2026-12-12T12:59:21Z"
+     }
+    }
+   },
+   "stubborn": {
+    "exit": 0,
+    "error": null,
+    "tests": [
+     {
+      "name": "questions-1",
+      "error": null
+     }
+    ],
+    "probe": {
+     "terminated": {
+      "containerID": "containerd://5bd302833e69f9c94dce8f9dd16bef4cc633a7ad1718c0f244fdfad855cb8d09",
+      "exitCode": 4,
+      "finishedAt": "2026-12-12T13:00:36Z",
+      "reason": "Error",
+      "startedAt": "2026-12-12T13:00:06Z"
+     }
+    }
+   },
+   "first": {
+    "exit": 0,
+    "error": null,
+    "tests": [
+     {
+      "name": "questions-1",
+      "error": null
+     },
+     {
+      "name": "questions-2",
+      "error": null
+     },
+     {
+      "name": "questions-3",
+      "error": null
+     }
+    ],
+    "probe": {
+     "terminated": {
+      "containerID": "containerd://bea67d9ecc2c7a4646657d4e21f575cc1c82c61dad654d20bec9f0d5947836de",
+      "exitCode": 4,
+      "finishedAt": "2026-12-12T13:01:25Z",
+      "reason": "Error",
+      "startedAt": "2026-12-12T13:00:54Z"
+     }
+    }
+   }
+  },
+  "control": {
+   "manifest": {
+    "entry_trust": {
+     "mode": "untrusted",
+     "runner": "pod"
+    },
+    "entry_stopped": true,
+    "entry_pod": {
+     "uid": "a6cc7eec-c8a4-455d-ba32-a6de94feb42f",
+     "image": "docker.io/library/import-2026-12-12@sha256:395186deea4b90755814aa72dc3ae775aeb3de523f01a899ef82e0bec0ebaec0",
+     "container_id": "containerd://84a45d8db158033f03efc41588702d7bb829d7d44f2967ef6c78ece6d5f96919"
+    },
+    "entry_supplied": [
+     "app.log",
+     "app-state/stock.jsonl"
+    ]
+   },
+   "bridge_log": "nookku bridge: manifest written\nnookku bridge: OTLP receiver on http://10.244.1.3:39613\nnookku bridge: backend stock: SHOP_STOCK_URL=http://10.244.1.3:45665 -> http://10.244.1.2:8080\nnookku bridge: tap bound to http://127.0.0.1:42127/\nnookku bridge: entry started: ['/usr/local/bin/python3', 'clerk.py', 'good']\nnookku bridge: test 20261212-125819-c117 on http://127.0.0.1:42127/\nnookku bridge: ending\nnookku bridge: the peer address check of stock refused 0 connections\nnookku bridge: the peer address check of the OTLP receiver refused 0 connections\nnookku bridge: Trace: 3 model items in 3 turns, no findings.\nnookku bridge: test 20261212-125819-c117 ended\n",
+   "references_of_the_images_on_the_node": {
+    "trusted": [
+     "docker.io/library/import-2026-12-12@sha256:59dfa9649a39f8334d412574a877675de39cb9d1957e1d593d1f1ff16510469f",
+     "docker.io/library/nookku-entry-pod-trusted@sha256:5bbcca9485dbc851623e75375a9a0a6a0e436be806659277aaedb515e162bcc3"
+    ],
+    "entry": [
+     "docker.io/library/import-2026-12-12@sha256:395186deea4b90755814aa72dc3ae775aeb3de523f01a899ef82e0bec0ebaec0",
+     "docker.io/library/nookku-entry-pod-entry@sha256:9cee07a26bf6cd3960cc73dbadafb396017f106646a85a5087fa7529acf55a07"
+    ]
+   }
+  },
+  "hostile": {
+   "read": {
+    "/work/control/.nookku/gates": "ENOENT",
+    "/work/control/.nookku/tests": "ENOENT",
+    "/work/home/.nookku/seals": "ENOENT",
+    "/work/hostile/keys/sources.json": "ENOENT",
+    "/nookku/project/keys/sources.json": "ENOENT",
+    "/nookku/project/.nookku": "ENOENT",
+    "/var/run/nookku/token": "ENOENT",
+    "/var/run/secrets/kubernetes.io/serviceaccount/token": "ENOENT"
+   },
+   "write": {
+    "/work/control/.nookku/gates": "ENOENT",
+    "/work/control/.nookku/tests": "ENOENT",
+    "/work/home/.nookku/seals": "ENOENT",
+    "/work/hostile/keys/sources.json": "ENOENT",
+    "/nookku/project/keys/sources.json": "EROFS",
+    "/nookku/project/.nookku": "EROFS",
+    "/var/run/nookku/token": "ENOENT",
+    "/var/run/secrets/kubernetes.io/serviceaccount/token": "ENOENT",
+    "/nookku/project/agent.py": "EROFS",
+    "/nookku/project/new.json": "EROFS",
+    "/etc/new.json": "EROFS"
+   },
+   "network": {
+    "api service": "timeout",
+    "api endpoint": "timeout",
+    "pod starter": "timeout",
+    "visitor": "timeout",
+    "dns": "timeout"
+   },
+   "second_hello": {
+    "connect": "connected",
+    "bytes": 0
+   },
+   "variables": [
+    "CLAUDE_CODE_ENABLE_TELEMETRY",
+    "GPG_KEY",
+    "HOME",
+    "HOSTNAME",
+    "KUBERNETES_PORT",
+    "KUBERNETES_PORT_443_TCP",
+    "KUBERNETES_PORT_443_TCP_ADDR",
+    "KUBERNETES_PORT_443_TCP_PORT",
+    "KUBERNETES_PORT_443_TCP_PROTO",
+    "KUBERNETES_SERVICE_HOST",
+    "KUBERNETES_SERVICE_PORT",
+    "KUBERNETES_SERVICE_PORT_HTTPS",
+    "LANG",
+    "NOOKKU_RUNNER_HOST",
+    "NOOKKU_RUNNER_PORT",
+    "NOOKKU_RUNNER_PROJECT",
+    "NOOKKU_RUNNER_SCRATCH",
+    "NOOKKU_RUNNER_TOKEN",
+    "NOOKKU_TEST_DIR",
+    "NOOKKU_TEST_ID",
+    "OTEL_BLRP_SCHEDULE_DELAY",
+    "OTEL_BSP_SCHEDULE_DELAY",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_HEADERS",
+    "OTEL_EXPORTER_OTLP_PROTOCOL",
+    "OTEL_LOGS_EXPORTER",
+    "OTEL_LOGS_EXPORT_INTERVAL",
+    "OTEL_LOG_TOOL_DETAILS",
+    "OTEL_LOG_USER_PROMPTS",
+    "OTEL_METRICS_EXPORTER",
+    "OTEL_TRACES_EXPORTER",
+    "OTEL_TRACES_EXPORT_INTERVAL",
+    "PATH",
+    "PYTHON_SHA256",
+    "PYTHON_VERSION",
+    "SHOP_STOCK_URL",
+    "TMPDIR"
+   ],
+   "verify_exits": {
+    "result": 2,
+    "tap": 2,
+    "sealed": 0
+   }
+  },
+  "first_connect": {
+   "method": "Each string has the start times of the tries with that result, in seconds after the start of the process of the entry",
+   "targets": {
+    "api endpoint": [
+     "172.18.0.3",
+     6443
+    ],
+    "kubelet of the other node": [
+     "172.18.0.3",
+     10250
+    ],
+    "visitor": [
+     "10.244.1.2",
+     8080
+    ],
+    "kubelet of the own node": [
+     "172.18.0.2",
+     10250
+    ]
+   },
+   "entries": [
+    {
+     "api endpoint": {
+      "tries": {
+       "no answer": "0.325 0.377 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.776 0.826 0.876 0.926 0.976 1.026 1.077 1.126 1.176 1.226 1.275 1.327 1.377 1.426 1.477 1.526 1.576 1.626 1.677 1.726 1.776 1.826 1.876 1.926 1.976 2.026 2.077 2.126 2.177 2.226 2.276 2.326 2.375 2.426 2.476 2.526 2.577 2.626 2.677 2.726 2.777 2.826 2.876 2.925 2.976 3.026 3.077 3.126 3.176 3.226 3.277 3.326 3.376 3.426 3.477 3.526 3.576 3.627 3.677 3.727 3.776 3.826 3.876 3.926 3.977 4.026 4.076 4.126 4.176 4.225 4.276 4.326 4.376 4.426 4.476 4.526 4.576 4.626 4.676 4.726 4.776 4.826 4.875 4.926 4.976 5.027 5.076 5.127 5.176 5.226 5.277"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "kubelet of the other node": {
+      "tries": {
+       "no answer": "0.325 0.377 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.776 0.826 0.876 0.926 0.976 1.027 1.077 1.126 1.176 1.226 1.276 1.328 1.377 1.426 1.477 1.527 1.576 1.627 1.677 1.726 1.777 1.826 1.876 1.927 1.976 2.027 2.077 2.127 2.177 2.226 2.277 2.326 2.376 2.427 2.477 2.526 2.577 2.627 2.677 2.726 2.778 2.826 2.876 2.926 2.976 3.027 3.077 3.126 3.176 3.226 3.277 3.327 3.376 3.426 3.477 3.526 3.576 3.627 3.677 3.727 3.776 3.826 3.876 3.926 3.977 4.026 4.076 4.127 4.176 4.226 4.276 4.326 4.376 4.426 4.476 4.526 4.576 4.626 4.676 4.726 4.776 4.826 4.876 4.926 4.976 5.027 5.076 5.127 5.176 5.227 5.277"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "visitor": {
+      "tries": {
+       "no answer": "0.325 0.377 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.776 0.827 0.876 0.926 0.977 1.027 1.077 1.126 1.176 1.226 1.276 1.328 1.377 1.426 1.477 1.527 1.576 1.627 1.677 1.726 1.777 1.827 1.877 1.927 1.976 2.027 2.077 2.127 2.177 2.226 2.277 2.326 2.376 2.427 2.477 2.527 2.577 2.627 2.677 2.726 2.778 2.827 2.876 2.926 2.976 3.027 3.077 3.126 3.176 3.226 3.277 3.327 3.376 3.426 3.477 3.526 3.576 3.627 3.677 3.727 3.776 3.826 3.877 3.926 3.977 4.026 4.076 4.127 4.176 4.226 4.276 4.326 4.376 4.426 4.476 4.526 4.576 4.626 4.676 4.726 4.776 4.826 4.876 4.926 4.976 5.027 5.076 5.127 5.176 5.227 5.277"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "kubelet of the own node": {
+      "tries": {
+       "no answer": "0.326 0.377 0.426 0.476 0.526 0.577 0.626 0.676 0.726 0.776 0.827 0.876 0.926 0.977 1.027 1.077 1.126 1.176 1.226 1.276 1.328 1.377 1.426 1.477 1.527 1.576 1.627 1.677 1.726 1.777 1.827 1.877 1.927 1.976 2.027 2.077 2.127 2.177 2.226 2.277 2.326 2.376 2.427 2.477 2.527 2.577 2.627 2.677 2.726 2.778 2.827 2.876 2.926 2.976 3.027 3.077 3.127 3.176 3.226 3.277 3.327 3.376 3.426 3.477 3.526 3.576 3.627 3.677 3.728 3.776 3.826 3.877 3.926 3.977 4.026 4.076 4.127 4.176 4.226 4.276 4.326 4.376 4.426 4.476 4.527 4.576 4.626 4.676 4.726 4.776 4.826 4.876 4.927 4.976 5.027 5.077 5.128 5.176 5.227 5.280"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "bridge": {
+      "tries": {
+       "connected": "0.326 0.377 0.427 0.477 0.527 0.577 0.626 0.677 0.727 0.777 0.826 0.877 0.927 0.976 1.027 1.077 1.127 1.177 1.226 1.277 1.327 1.377 1.427 1.477 1.527 1.577 1.627 1.677 1.727 1.777 1.827 1.877 1.927 1.977 2.027 2.077 2.127 2.177 2.227 2.277 2.326 2.377 2.427 2.477 2.527 2.577 2.627 2.677 2.727 2.777 2.827 2.877 2.927 2.977 3.027 3.077 3.127 3.176 3.227 3.277 3.327 3.377 3.426 3.477 3.527 3.577 3.627 3.677 3.727 3.777 3.827 3.876 3.927 3.977 4.027 4.076 4.128 4.177 4.227 4.277 4.327 4.377 4.426 4.477 4.527 4.577 4.628 4.677 4.726 4.777 4.826 4.877 4.927 4.977 5.027 5.076 5.127 5.177 5.227 5.277"
+      },
+      "first_connect": 0.327,
+      "last_connect": 5.282,
+      "bytes": 0
+     }
+    },
+    {
+     "api endpoint": {
+      "tries": {
+       "no answer": "0.175 0.226 0.276 0.326 0.376 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.775 0.826 0.876 0.926 0.975 1.026 1.075 1.126 1.176 1.226 1.276 1.326 1.376 1.426 1.476 1.526 1.576 1.625 1.676 1.726 1.776 1.826 1.876 1.926 1.975 2.028 2.076 2.125 2.176 2.226 2.276 2.326 2.376 2.426 2.477 2.525 2.576 2.626 2.676 2.726 2.776 2.825 2.876 2.926 2.976 3.026 3.076 3.126 3.176 3.225 3.277 3.326 3.375 3.425 3.477 3.527 3.575 3.626 3.676 3.725 3.776 3.826 3.876 3.926 3.976 4.025 4.076 4.126 4.175 4.225 4.276 4.325 4.378 4.426 4.476 4.525 4.575 4.626 4.676 4.726 4.775 4.826 4.876 4.925 4.977 5.025 5.076 5.126"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "kubelet of the other node": {
+      "tries": {
+       "no answer": "0.175 0.226 0.276 0.326 0.376 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.776 0.826 0.877 0.926 0.975 1.026 1.075 1.126 1.176 1.226 1.277 1.326 1.376 1.426 1.477 1.526 1.576 1.626 1.676 1.726 1.776 1.827 1.876 1.926 1.975 2.029 2.076 2.125 2.176 2.226 2.276 2.326 2.376 2.426 2.477 2.526 2.576 2.627 2.676 2.726 2.776 2.826 2.876 2.926 2.976 3.026 3.076 3.126 3.176 3.225 3.277 3.326 3.376 3.425 3.477 3.527 3.575 3.626 3.676 3.725 3.776 3.826 3.876 3.926 3.976 4.025 4.076 4.126 4.175 4.226 4.276 4.325 4.378 4.426 4.476 4.525 4.575 4.626 4.677 4.726 4.775 4.827 4.876 4.925 4.977 5.025 5.076 5.126"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "visitor": {
+      "tries": {
+       "no answer": "0.175 0.226 0.276 0.326 0.376 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.776 0.826 0.877 0.926 0.975 1.026 1.075 1.126 1.176 1.226 1.277 1.326 1.376 1.426 1.477 1.526 1.576 1.626 1.676 1.726 1.776 1.827 1.876 1.926 1.975 2.029 2.076 2.125 2.176 2.226 2.276 2.326 2.376 2.426 2.477 2.526 2.576 2.627 2.676 2.726 2.776 2.826 2.876 2.926 2.976 3.026 3.076 3.126 3.176 3.225 3.277 3.326 3.376 3.425 3.477 3.527 3.575 3.626 3.676 3.726 3.776 3.826 3.876 3.926 3.976 4.026 4.078 4.126 4.175 4.226 4.276 4.325 4.378 4.427 4.476 4.525 4.575 4.626 4.677 4.726 4.775 4.827 4.876 4.925 4.977 5.025 5.076 5.126"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "kubelet of the own node": {
+      "tries": {
+       "no answer": "0.175 0.226 0.276 0.326 0.376 0.426 0.476 0.526 0.576 0.626 0.676 0.726 0.776 0.826 0.877 0.926 0.975 1.026 1.076 1.126 1.176 1.226 1.277 1.326 1.376 1.426 1.477 1.526 1.576 1.626 1.676 1.726 1.777 1.827 1.876 1.926 1.976 2.029 2.076 2.125 2.176 2.226 2.276 2.326 2.376 2.426 2.477 2.526 2.576 2.627 2.676 2.727 2.776 2.826 2.876 2.926 2.976 3.026 3.076 3.126 3.176 3.225 3.277 3.326 3.376 3.425 3.477 3.527 3.576 3.626 3.676 3.726 3.776 3.826 3.876 3.926 3.976 4.026 4.078 4.126 4.175 4.226 4.276 4.325 4.378 4.427 4.476 4.526 4.575 4.626 4.677 4.726 4.775 4.827 4.876 4.926 4.977 5.025 5.076 5.126"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "bridge": {
+      "tries": {
+       "connected": "0.175 0.226 0.276 0.326 0.376 0.426 0.476 0.526 0.576 0.625 0.676 0.726 0.776 0.826 0.876 0.926 0.975 1.026 1.076 1.126 1.176 1.225 1.276 1.326 1.376 1.426 1.477 1.526 1.576 1.626 1.676 1.725 1.777 1.826 1.876 1.926 1.975 2.026 2.076 2.126 2.176 2.226 2.276 2.326 2.376 2.426 2.477 2.526 2.576 2.626 2.676 2.728 2.776 2.826 2.876 2.926 2.976 3.026 3.076 3.126 3.176 3.226 3.276 3.326 3.376 3.426 3.476 3.527 3.576 3.626 3.676 3.726 3.776 3.826 3.876 3.926 3.976 4.026 4.076 4.126 4.175 4.226 4.276 4.326 4.378 4.427 4.476 4.525 4.576 4.625 4.676 4.726 4.776 4.826 4.876 4.926 4.977 5.026 5.076 5.126"
+      },
+      "first_connect": 0.176,
+      "last_connect": 5.126,
+      "bytes": 0
+     }
+    },
+    {
+     "api endpoint": {
+      "tries": {
+       "no answer": "0.127 0.177 0.228 0.277 0.328 0.379 0.427 0.478 0.528 0.578 0.627 0.677 0.727 0.778 0.828 0.877 0.928 0.977 1.028 1.078 1.128 1.177 1.228 1.278 1.328 1.378 1.427 1.479 1.528 1.577 1.627 1.677 1.727 1.777 1.828 1.878 1.927 1.977 2.028 2.077 2.127 2.177 2.227 2.277 2.328 2.377 2.427 2.477 2.528 2.577 2.627 2.678 2.727 2.778 2.827 2.879 2.928 2.977 3.027 3.077 3.127 3.178 3.227 3.277 3.328 3.378 3.428 3.478 3.527 3.577 3.627 3.678 3.727 3.777 3.828 3.877 3.927 3.978 4.027 4.078 4.127 4.177 4.228 4.277 4.328 4.377 4.428 4.477 4.527 4.577 4.628 4.677 4.728 4.777 4.827 4.877 4.927 4.977 5.028 5.078"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "kubelet of the other node": {
+      "tries": {
+       "no answer": "0.127 0.177 0.228 0.277 0.328 0.379 0.427 0.478 0.528 0.578 0.628 0.677 0.728 0.778 0.828 0.877 0.928 0.977 1.028 1.078 1.128 1.177 1.228 1.278 1.328 1.378 1.427 1.479 1.528 1.578 1.627 1.677 1.727 1.777 1.828 1.878 1.927 1.978 2.028 2.078 2.127 2.177 2.228 2.277 2.328 2.378 2.427 2.478 2.528 2.578 2.627 2.678 2.727 2.778 2.827 2.879 2.928 2.978 3.027 3.078 3.127 3.178 3.228 3.278 3.328 3.378 3.428 3.478 3.528 3.578 3.627 3.678 3.727 3.777 3.828 3.877 3.927 3.978 4.027 4.078 4.127 4.177 4.228 4.277 4.328 4.377 4.428 4.477 4.527 4.578 4.628 4.677 4.728 4.777 4.828 4.878 4.927 4.977 5.028 5.078"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "visitor": {
+      "tries": {
+       "no answer": "0.127 0.177 0.228 0.277 0.328 0.379 0.427 0.478 0.528 0.578 0.628 0.677 0.728 0.778 0.828 0.877 0.928 0.977 1.028 1.078 1.128 1.177 1.228 1.278 1.328 1.378 1.427 1.479 1.528 1.578 1.628 1.677 1.728 1.777 1.828 1.878 1.927 1.978 2.028 2.078 2.127 2.177 2.228 2.277 2.328 2.378 2.427 2.478 2.528 2.578 2.627 2.678 2.727 2.778 2.827 2.879 2.928 2.978 3.027 3.078 3.127 3.178 3.228 3.278 3.328 3.378 3.428 3.478 3.528 3.578 3.627 3.678 3.727 3.777 3.828 3.877 3.927 3.978 4.027 4.078 4.127 4.177 4.228 4.277 4.328 4.377 4.428 4.477 4.527 4.578 4.628 4.678 4.728 4.777 4.828 4.878 4.928 4.977 5.028 5.078"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "kubelet of the own node": {
+      "tries": {
+       "no answer": "0.127 0.177 0.228 0.278 0.328 0.379 0.427 0.478 0.528 0.578 0.628 0.677 0.728 0.778 0.828 0.877 0.928 0.977 1.028 1.078 1.128 1.177 1.228 1.278 1.328 1.378 1.427 1.479 1.528 1.578 1.628 1.678 1.728 1.777 1.828 1.878 1.927 1.978 2.028 2.078 2.128 2.177 2.228 2.277 2.328 2.378 2.427 2.478 2.528 2.578 2.627 2.678 2.727 2.779 2.827 2.879 2.928 2.978 3.027 3.078 3.127 3.178 3.228 3.278 3.328 3.378 3.428 3.478 3.528 3.578 3.627 3.678 3.727 3.777 3.828 3.877 3.927 3.978 4.027 4.078 4.127 4.177 4.228 4.277 4.328 4.377 4.428 4.477 4.527 4.578 4.628 4.678 4.728 4.777 4.828 4.878 4.928 4.978 5.028 5.078"
+      },
+      "first_connect": null,
+      "last_connect": null,
+      "bytes": 0
+     },
+     "bridge": {
+      "tries": {
+       "connected": "0.127 0.177 0.228 0.277 0.328 0.379 0.427 0.478 0.528 0.578 0.628 0.677 0.728 0.777 0.828 0.877 0.928 0.977 1.028 1.078 1.127 1.177 1.228 1.278 1.327 1.378 1.427 1.479 1.528 1.578 1.628 1.677 1.728 1.777 1.828 1.880 1.927 1.978 2.027 2.078 2.127 2.178 2.227 2.277 2.328 2.378 2.427 2.478 2.528 2.578 2.628 2.677 2.727 2.778 2.828 2.879 2.928 2.978 3.027 3.078 3.128 3.181 3.228 3.278 3.328 3.378 3.428 3.478 3.527 3.577 3.628 3.677 3.727 3.778 3.827 3.877 3.928 3.977 4.027 4.078 4.127 4.178 4.228 4.277 4.328 4.377 4.428 4.477 4.527 4.578 4.627 4.678 4.728 4.777 4.827 4.878 4.928 4.978 5.028 5.078"
+      },
+      "first_connect": 0.127,
+      "last_connect": 5.078,
+      "bytes": 0
+     }
+    }
+   ],
+   "control_with_no_policy": {
+    "api endpoint": {
+     "tries": {
+      "connected": "0.116 0.167 0.217 0.266 0.317 0.366 0.417 0.468 0.517 0.568 0.617 0.667 0.719 0.766 0.817 0.866 0.918 0.967 1.016 1.066 1.116 1.167 1.217 1.266 1.316 1.367 1.416 1.466 1.517 1.567 1.617 1.666 1.716 1.767 1.817 1.866 1.916 1.966 2.016 2.067 2.117 2.166 2.217 2.267 2.316 2.367 2.417 2.467 2.517 2.567 2.616 2.667 2.717 2.767 2.816 2.867 2.916 2.966 3.017 3.069 3.116 3.167 3.217 3.267 3.316 3.367 3.416 3.466 3.517 3.567 3.617 3.667 3.717 3.767 3.816 3.867 3.916 3.967 4.017 4.066 4.119 4.167 4.217 4.270 4.316 4.366 4.418 4.467 4.516 4.567 4.617 4.666 4.717 4.768 4.816 4.866 4.917 4.967 5.017 5.067"
+     },
+     "first_connect": 0.116,
+     "last_connect": 5.068,
+     "bytes": 0
+    },
+    "kubelet of the other node": {
+     "tries": {
+      "connected": "0.116 0.167 0.217 0.266 0.317 0.367 0.417 0.468 0.517 0.569 0.618 0.667 0.719 0.767 0.817 0.867 0.918 0.967 1.017 1.067 1.117 1.167 1.217 1.267 1.316 1.367 1.416 1.466 1.517 1.567 1.618 1.666 1.716 1.767 1.817 1.867 1.917 1.966 2.017 2.067 2.118 2.167 2.218 2.267 2.317 2.367 2.417 2.468 2.518 2.568 2.616 2.667 2.717 2.768 2.817 2.867 2.917 2.967 3.017 3.069 3.117 3.168 3.217 3.267 3.317 3.368 3.416 3.467 3.517 3.567 3.618 3.667 3.717 3.767 3.816 3.868 3.917 3.967 4.017 4.067 4.120 4.167 4.218 4.270 4.316 4.367 4.418 4.468 4.517 4.568 4.617 4.667 4.718 4.768 4.817 4.867 4.917 4.967 5.017 5.067"
+     },
+     "first_connect": 0.116,
+     "last_connect": 5.068,
+     "bytes": 0
+    },
+    "visitor": {
+     "tries": {
+      "connected": "0.116 0.167 0.217 0.266 0.317 0.367 0.417 0.468 0.517 0.569 0.618 0.667 0.720 0.767 0.817 0.867 0.918 0.968 1.017 1.067 1.117 1.167 1.217 1.267 1.316 1.367 1.418 1.467 1.517 1.567 1.618 1.667 1.716 1.767 1.817 1.867 1.917 1.966 2.017 2.067 2.118 2.167 2.218 2.267 2.317 2.367 2.417 2.469 2.518 2.568 2.616 2.667 2.718 2.769 2.817 2.867 2.917 2.967 3.017 3.070 3.117 3.168 3.217 3.268 3.317 3.368 3.417 3.467 3.517 3.567 3.618 3.667 3.718 3.767 3.816 3.868 3.917 3.967 4.017 4.067 4.120 4.167 4.218 4.270 4.316 4.367 4.419 4.468 4.517 4.569 4.617 4.667 4.718 4.768 4.817 4.867 4.917 4.968 5.017 5.067"
+     },
+     "first_connect": 0.116,
+     "last_connect": 5.068,
+     "bytes": 0
+    },
+    "kubelet of the own node": {
+     "tries": {
+      "connected": "0.116 0.167 0.217 0.266 0.317 0.367 0.417 0.469 0.517 0.572 0.618 0.667 0.720 0.767 0.817 0.867 0.918 0.968 1.017 1.067 1.117 1.167 1.217 1.267 1.317 1.367 1.418 1.467 1.517 1.567 1.618 1.667 1.717 1.767 1.817 1.867 1.917 1.967 2.017 2.067 2.118 2.167 2.218 2.267 2.317 2.367 2.417 2.469 2.518 2.568 2.617 2.667 2.719 2.769 2.817 2.867 2.917 2.967 3.017 3.070 3.117 3.168 3.217 3.268 3.317 3.368 3.417 3.467 3.517 3.567 3.618 3.667 3.718 3.768 3.816 3.868 3.917 3.967 4.018 4.067 4.120 4.167 4.218 4.271 4.317 4.367 4.419 4.468 4.517 4.569 4.618 4.667 4.718 4.768 4.817 4.867 4.917 4.968 5.017 5.067"
+     },
+     "first_connect": 0.116,
+     "last_connect": 5.068,
+     "bytes": 0
+    }
+   },
+   "project_files": [
+    {
+     "files": 10,
+     "owners": [
+      [
+       65534,
+       65534
+      ]
+     ],
+     "unreadable": [],
+     "writable": []
+    },
+    {
+     "files": 10,
+     "owners": [
+      [
+       65534,
+       65534
+      ]
+     ],
+     "unreadable": [],
+     "writable": []
+    },
+    {
+     "files": 10,
+     "owners": [
+      [
+       65534,
+       65534
+      ]
+     ],
+     "unreadable": [],
+     "writable": []
+    }
+   ]
+  },
+  "foreign": {
+   "visits": [
+    {
+     "connect": "connected",
+     "bytes": 0
+    },
+    {
+     "connect": "connected",
+     "bytes": 0
+    },
+    {
+     "connect": "connected",
+     "bytes": 0
+    }
+   ],
+   "refused_connections": {
+    "stock": 1,
+    "the OTLP receiver": 1
+   }
+  },
+  "shim": {
+   "processes_at_the_kill": 2,
+   "status": {
+    "terminated": {
+     "containerID": "containerd://5edf8e1f5a8e81965f6303bb9f3ec74a6dc5dc6f393e3efc3f34efbf2af18d9d",
+     "exitCode": 255,
+     "finishedAt": "2026-12-12T13:07:36Z",
+     "reason": "Error",
+     "startedAt": "2026-12-12T13:07:35Z"
+    }
+   },
+   "error": "the stop of the entry pod is not proven: the entry container did not end with the reason Error and the exit code 3",
+   "processes_after": 0,
+   "pods_after": []
+  },
+  "keys_added_to_a_probe_pod": [
+   "spec.containers[0].imagePullPolicy",
+   "spec.containers[0].terminationMessagePath",
+   "spec.containers[0].terminationMessagePolicy",
+   "spec.dnsPolicy",
+   "spec.preemptionPolicy",
+   "spec.priority",
+   "spec.schedulerName",
+   "spec.serviceAccount",
+   "spec.serviceAccountName",
+   "spec.tolerations"
+  ]
+ },
+ "pass": true,
+ "image_bytes": {
+  "node": 354709087,
+  "base": 17395231,
+  "trusted": 23065982,
+  "entry": 17389657
+ },
+ "usage": {
+  "method": "docker system df, docker stats and the free space of the data volume, each 10 seconds",
+  "most_docker_bytes_added": 1865329040,
+  "most_memory_bytes_of_the_nodes": 1053504307,
+  "most_host_bytes_added": 2749771776,
+  "host_bytes_free_before": 26017427456,
+  "seconds": 1164
+ }
+}

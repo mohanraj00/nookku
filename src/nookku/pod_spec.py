@@ -18,7 +18,7 @@ OTHER_OWNERS = "the pod does not have the owner references and the finalizers of
 OTHER_SPEC = "the pod spec is not the spec of the request: "
 
 # The keys that the cluster API sets when a request does not have them. The lists are fixed, from
-# the default values of the cluster API, with no measurement on a cluster.
+# the default values of the cluster API, and the kind cluster of the proof added no other key.
 ADDED_SPEC = frozenset(
     {
         "dnsPolicy",

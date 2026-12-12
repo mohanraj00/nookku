@@ -1,6 +1,6 @@
 # The pod starter of Nookku and the namespace of the entry pods (SPEC.md section 7.15, "A run
-# with the pod runner"). This file is an example for a toy shop. No proof in a cluster exists
-# for it at this time.
+# with the pod runner"). This file is an example for a toy shop. Its proof ran in a
+# kind cluster (docs/results.md of Nookku).
 #
 # Before you apply the file:
 # 1. Replace the 2 images. Each image needs its sha256 digest. The image of the pod starter
@@ -18,7 +18,8 @@
 # Limits of each network policy of this file:
 # - A network policy does not reliably stop a connection of a pod to its own node: to the kubelet,
 #   to a service in the host network, to a DNS cache of the node, or to the metadata address of a
-#   cloud. This is not measured.
+#   cloud. In the kind cluster of the proof, the policy stopped these connections. Another network
+#   can be different (docs/results.md of Nookku).
 # - A cluster can enforce a policy late for a new pod. The init container of an entry pod waits
 #   until the pod cannot connect to the cluster API, and the entry starts only after this wait. The
 #   wait checks 1 address: a policy that is late only for another address is not detected.
@@ -133,7 +134,9 @@ spec:
 # static policy cannot name the API server, so you must replace the address and the port below.
 # Many networks compare the address after the translation of the Service, so use the address of
 # the endpoint (kubectl get endpointslices -n default), not the address of the Service. With a
-# wrong address, the pod starter cannot make a pod, and the run refuses. This is not measured.
+# wrong address, the pod starter cannot make a pod, and the run refuses.
+# In the kind cluster of the proof, a policy with the address of the Service stopped the connection,
+# and a policy with the address of the endpoint did not (docs/results.md of Nookku).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
