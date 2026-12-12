@@ -73,7 +73,7 @@ def _loopback(host: str) -> bool:
 
 
 def _resolve(host: str, port: int) -> tuple[str, int]:
-    """The address of the cluster API, for the probe pod: that pod has no DNS."""
+    """The address of the cluster API, for the pods: a pod has no DNS."""
     try:
         return str(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]), port
     except (OSError, UnicodeError):
@@ -447,10 +447,10 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     cmd.add_argument("--namespace", required=True, metavar="NAME", help="the entry namespace")
     cmd.add_argument("--image", required=True, help="the image of an entry pod, with a digest")
     cmd.add_argument(
-        "--probe-image",
+        "--trusted-image",
         required=True,
         metavar="IMAGE",
-        help="the trusted image of the probe pod, with a digest",
+        help="the image of the init container and of the probe pod, with a digest",
     )
     cmd.add_argument(
         "--token-file", required=True, type=Path, metavar="FILE", help="the Workspace token"

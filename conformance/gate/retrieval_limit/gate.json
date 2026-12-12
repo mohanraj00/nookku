@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "hosted",
+   "script": "scripts/help.jsonl",
+   "entry": "hosted",
+   "limits": {
+    "retrieval_miss": 0
+   }
+  },
+  {
+   "name": "offline",
+   "script": "scripts/help.jsonl",
+   "entry": "offline",
+   "limits": {
+    "retrieval_miss": 0
+   }
+  }
+ ],
+ "totals": [
+  {
+   "check": "retrieval_miss",
+   "most": 1
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "faults": [
+  {
+   "check": "retrieval_miss",
+   "turn": 2
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 3
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 4
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 5
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 6
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 8
+  },
+  {
+   "check": "retrieval_miss",
+   "turn": 10
+  }
+ ]
+}

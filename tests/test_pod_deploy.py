@@ -230,5 +230,5 @@ def test_the_command_of_the_deployment_is_a_valid_command_of_nookku() -> None:
     assert args.listen == ("0.0.0.0", 8080)
     config = {key: getattr(args, key) for key in pod_template.CONFIG}
     # The probe runs the trusted image of the pod starter, not the image of the entry.
-    assert config["probe_image"] == container["image"] != config["image"]
+    assert config["trusted_image"] == container["image"] != config["image"]
     assert pod_template.config_problem(config) is None

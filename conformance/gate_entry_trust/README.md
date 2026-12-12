@@ -1,6 +1,6 @@
 # Cases of the untrusted entry mode
 
-These files give the cases of the untrusted entry mode of a gate run (SPEC.md section 7.15). I wrote each case and each expected value by hand. `tests/test_gate.py` runs the cases of `verify.json` and `evidence.json`, and `tests/test_pod_stop.py` runs the cases of `pod_stop.json`. `tests/test_pod_cases.py` runs the cases of `pod_spec.json`, `pod_frames.json`, `pod_copy.json` and `pod_files.json`. `tests/test_pod_starter_cases.py` runs the cases of `pod_template.json`, `pod_peers.json` and `pod_probe.json`.
+These files give the cases of the untrusted entry mode of a gate run (SPEC.md section 7.15). I wrote each case and each expected value by hand. `tests/test_gate.py` runs the cases of `verify.json` and `evidence.json`, and `tests/test_pod_stop.py` runs the cases of `pod_stop.json`. `tests/test_pod_cases.py` runs the cases of `pod_spec.json`, `pod_frames.json`, `pod_copy.json` and `pod_files.json`. `tests/test_pod_starter_cases.py` runs the cases of `pod_template.json`, `pod_peers.json`, `pod_probe.json` and `pod_init.json`.
 
 ## `verify.json`
 
@@ -76,3 +76,7 @@ The cases of the peer address check (SPEC.md section 7.15, "A run with the pod r
 ## `pod_probe.json`
 
 The cases of the result of the probe pod (SPEC.md section 7.15, "A run with the pod runner"). `created` is the pod object of the create answer, and `read` is the pod object of a read. With no change, the result has no reason. Each case has `changes`, as in `pod_stop.json`, with `in` (`created` or `read`), and `expect`: the reason after the changes, or `null`. With the reason `the probe pod did not end`, the bridge reads the pod again until its time limit.
+
+## `pod_init.json`
+
+The cases of the init container of an entry pod before the start of the entry (SPEC.md section 7.15, "The wait for the network policy"). `created` is the pod object of the create answer, and `read` is the pod object of a read. With no change, the init container runs. Each case has `changes` and `expect`, as in `pod_probe.json`. With the result `null`, the bridge waits for the connection of the runner until its time limit.

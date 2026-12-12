@@ -1,0 +1,56 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "tests": {
+  "hosted": {
+   "messages": [
+    "Can I return an opened box?",
+    "How long is the warranty?"
+   ],
+   "replies": [
+    true,
+    true
+   ],
+   "entry": [
+    "python",
+    "hosted/agent.py"
+   ],
+   "entry_name": "hosted",
+   "limits": {},
+   "counts": {
+    "agent_error": 0,
+    "retrieval_miss": 0
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   }
+  },
+  "offline": {
+   "messages": [
+    "Can I return an opened box?",
+    "How long is the warranty?"
+   ],
+   "replies": [
+    true,
+    true
+   ],
+   "entry": [
+    "python",
+    "offline/agent.py"
+   ],
+   "entry_name": "offline",
+   "limits": {},
+   "counts": {
+    "agent_error": 0,
+    "retrieval_miss": 1
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   }
+  }
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "test": "20261211-100000-rt01",
+ "model_sessions": [],
+ "answer_key": {
+  "file": "keys/help.json",
+  "sha256": "4faa3ef4593bd1bb5e7502b4d17fdf7e437d53c7128627b35b8179c7fa6c6457",
+  "source": "the help articles of the toy shop, 2026-12-01",
+  "version": "2",
+  "field": "",
+  "match": "exact",
+  "tolerance": null
+ },
+ "retrieval": {
+  "search": "help POST /search",
+  "source": "backend",
+  "results": "output.hits",
+  "id": "id"
+ }
+}

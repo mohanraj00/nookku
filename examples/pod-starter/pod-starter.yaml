@@ -4,8 +4,9 @@
 #
 # Before you apply the file:
 # 1. Replace the 2 images. Each image needs its sha256 digest. The image of the pod starter
-#    occurs 2 times: it is also the image of the probe pod (--probe-image). Do not use the image
-#    of the entry for the probe: that image can have tested code.
+#    occurs 2 times: it is also the trusted image (--trusted-image), for the probe pod and for
+#    the init container of each entry pod. Do not use the image of the entry as the trusted image:
+#    that image can have tested code.
 # 2. Replace the labels of the Workspace pod and of its namespace in the 2 network policies
 #    that name them.
 # 3. Replace the address of the cluster API in the policy pod-starter-to-cluster-api.
@@ -18,7 +19,10 @@
 # - A network policy does not reliably stop a connection of a pod to its own node: to the kubelet,
 #   to a service in the host network, to a DNS cache of the node, or to the metadata address of a
 #   cloud. This is not measured.
-# - A cluster can apply a policy to a new pod with a delay. This is not measured.
+# - A cluster can enforce a policy late for a new pod. The init container of an entry pod waits
+#   until the pod cannot connect to the cluster API, and the entry starts only after this wait. The
+#   wait checks 1 address: a policy that is late only for another address is not detected.
+# - Nookku does not detect a policy that a person removes or changes during a run.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -184,7 +188,7 @@ spec:
             - pod-starter
             - "--namespace=nookku-entries"
             - "--image=registry.example/toy-shop-entry@sha256:0000000000000000000000000000000000000000000000000000000000000000"
-            - "--probe-image=registry.example/nookku@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            - "--trusted-image=registry.example/nookku@sha256:0000000000000000000000000000000000000000000000000000000000000000"
             - "--token-file=/var/run/nookku/token"
             - "--listen=0.0.0.0:8080"
           ports:

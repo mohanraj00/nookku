@@ -3,7 +3,7 @@
  "config": {
   "namespace": "toy-shop-entries",
   "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
-  "probe_image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012",
+  "trusted_image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012",
   "cpu": "1",
   "memory": "1Gi",
   "storage": "2Gi",
@@ -45,14 +45,16 @@
    "initContainers": [
     {
      "name": "project",
-     "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012",
      "command": ["python3", "-I", "-S", "-c", "print('toy shop runner')", "project"],
      "env": [
       {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.5"},
       {"name": "NOOKKU_RUNNER_PORT", "value": "40001"},
       {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-0123456789abcdefghijklmnopqr"},
       {"name": "NOOKKU_RUNNER_PROJECT", "value": "/nookku/project"},
-      {"name": "NOOKKU_RUNNER_SCRATCH", "value": "/nookku/scratch"}
+      {"name": "NOOKKU_RUNNER_SCRATCH", "value": "/nookku/scratch"},
+      {"name": "NOOKKU_RUNNER_API_HOST", "value": "10.96.0.1"},
+      {"name": "NOOKKU_RUNNER_API_PORT", "value": "443"}
      ],
      "resources": {
       "limits": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"},
@@ -125,9 +127,8 @@
      "env": [
       {"name": "NOOKKU_RUNNER_HOST", "value": "10.244.1.5"},
       {"name": "NOOKKU_RUNNER_PORT", "value": "40001"},
-      {"name": "NOOKKU_RUNNER_TOKEN", "value": "toy-shop-token-0123456789abcdefghijklmnopqr"},
-      {"name": "NOOKKU_PROBE_API_HOST", "value": "10.96.0.1"},
-      {"name": "NOOKKU_PROBE_API_PORT", "value": "443"}
+      {"name": "NOOKKU_RUNNER_API_HOST", "value": "10.96.0.1"},
+      {"name": "NOOKKU_RUNNER_API_PORT", "value": "443"}
      ],
      "resources": {
       "limits": {"cpu": "1", "memory": "1Gi", "ephemeral-storage": "2Gi"},
@@ -153,10 +154,10 @@
   {"name": "image_with_space", "change": {"image": "registry.example/toy shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}, "expect": "the config value image is not valid"},
   {"name": "image_with_line_break", "change": {"image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e\n"}, "expect": "the config value image is not valid"},
   {"name": "image_is_a_number", "change": {"image": 1}, "expect": "the config value image is not valid"},
-  {"name": "probe_image_with_tag_and_digest", "change": {"probe_image": "registry.example:5000/nookku:1.4@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"}, "expect": null},
-  {"name": "probe_image_with_tag_only", "change": {"probe_image": "registry.example/nookku:1.4"}, "expect": "the config value probe_image is not valid"},
-  {"name": "probe_image_empty", "change": {"probe_image": ""}, "expect": "the config value probe_image is not valid"},
-  {"name": "probe_image_is_null", "about": "The config has no default for this value.", "change": {"probe_image": null}, "expect": "the config value probe_image is not valid"},
+  {"name": "trusted_image_with_tag_and_digest", "change": {"trusted_image": "registry.example:5000/nookku:1.4@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"}, "expect": null},
+  {"name": "trusted_image_with_tag_only", "change": {"trusted_image": "registry.example/nookku:1.4"}, "expect": "the config value trusted_image is not valid"},
+  {"name": "trusted_image_empty", "change": {"trusted_image": ""}, "expect": "the config value trusted_image is not valid"},
+  {"name": "trusted_image_is_null", "about": "The config has no default for this value.", "change": {"trusted_image": null}, "expect": "the config value trusted_image is not valid"},
   {"name": "namespace_with_capital", "change": {"namespace": "Toy-Shop"}, "expect": "the config value namespace is not valid"},
   {"name": "namespace_with_slash", "change": {"namespace": "toy-shop/pods"}, "expect": "the config value namespace is not valid"},
   {"name": "namespace_empty", "change": {"namespace": ""}, "expect": "the config value namespace is not valid"},

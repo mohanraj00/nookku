@@ -109,6 +109,7 @@ CHECKS = (
     "citation_missing",
     "answer_key_mismatch",
     "answer_key_missing",
+    "retrieval_miss",
     "tool_error",
     "command_failed",
     "span_error",
@@ -1312,6 +1313,12 @@ def build(folder: Path) -> dict[str, Any]:
     from nookku import replay
 
     findings += replay.findings(folder, manifest, lambda ts: _turn(ts, spans))
+    # The retrieval check of a key with a retrieval rule (SPEC.md section 7.17).
+    from nookku import retrieval
+
+    searched = retrieval.of_trace(manifest, key, exchanges, items, _succeeded)
+    if searched is not None:
+        findings += searched[0]
     order = {c: n for n, c in enumerate(CHECKS)}
     big = len(exchanges) + 1
     findings.sort(key=lambda f: (order[f["check"]], f["turn"] if f["turn"] is not None else big))
@@ -1341,6 +1348,9 @@ def build(folder: Path) -> dict[str, Any]:
     if key is not None:
         # Only a test with an answer key has the key (SPEC.md section 7.17).
         report["answers"] = answer_results(exchanges, key)
+    if searched is not None:
+        # Only a test whose key has a retrieval rule has the key (SPEC.md section 7.17).
+        report[retrieval.KEY] = searched[1]
     if approved or approved is None:
         # Only a test with approvals has the key (SPEC.md section 7.18).
         report["approvals"] = (

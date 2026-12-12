@@ -36,6 +36,7 @@ from nookku import (
     player,
     policy,
     replay,
+    retrieval,
     script,
     seal,
     simulated_user,
@@ -195,6 +196,8 @@ class TestConfig:
     answer_key_data: bytes = b""
     # The rows of the Approvals sections of the app spec (SPEC.md section 7.18).
     approvals: list[dict[str, str]] = field(default_factory=list)
+    # The row of the Retrieval section of the app spec, or None (SPEC.md section 7.17).
+    retrieval: dict[str, str] | None = None
     # The match rules of a replay with the recorded backends (SPEC.md section 7.10).
     replay_ignore: dict[str, Any] = field(default_factory=dict)
     # The runner of a simulated user (SPEC.md section 7.10, "Simulated user").
@@ -219,6 +222,7 @@ def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = T
             answer_key.read(root, files) if read_key else (answer_key.declaration(files), b"")
         )
         approved = approvals.read(files)
+        search = retrieval.read(files)
         entry = (data.get("entry") or []) if entry_name is None else named_entry(data, entry_name)
     except (ConfigError, policy.PolicyError) as e:
         raise BridgeError(str(e)) from None
@@ -247,9 +251,19 @@ def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = T
         answer_key=key,
         answer_key_data=key_data,
         approvals=approved,
+        retrieval=search,
         replay_ignore=data.get("replay_ignore", {}),
         persona_runner=data.get("persona_runner", "claude-code"),
     )
+
+
+def refuse_retrieval(key: Any, data: bytes, row: dict[str, str] | None) -> None:
+    """Raise BridgeError if the answer key of a test has a retrieval rule and the app spec has
+    no Retrieval row, so the test does not start with a rule that the check cannot use (SPEC.md
+    section 7.17). `key` is the manifest key answer_key, or None, and `data` holds its bytes."""
+    problem = retrieval.start_problem(key, data, row)
+    if problem is not None:
+        raise BridgeError(problem)
 
 
 def write_spec_copies(folder: Path, files: list[tuple[str, bytes]]) -> None:
@@ -418,11 +432,13 @@ def _prepare_start(
 ) -> tuple[Path, bool]:
     """Check the inputs and write the files that the bridge reads at start."""
     config = load_config(root, entry_name)
+    key, key_data = config.answer_key, config.answer_key_data
     if answers is not None:
         try:
-            answer_key.given(*answers)
+            key, key_data = answers[1], answer_key.given(*answers)
         except ValueError as e:
             raise BridgeError(f"the answer key of the test: {e}") from None
+    refuse_retrieval(key, key_data, config.retrieval)
     copy: tuple[str, bytes] | None = None
     if script_path is not None:
         try:

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, IMAGE, NAMESPACE, PROBE_IMAGE, FakeCluster, FakeStarter
+from pod_fake import ADDRESS, IMAGE, NAMESPACE, TRUSTED_IMAGE, FakeCluster, FakeStarter
 
 from nookku import (
     backend,
@@ -26,6 +26,7 @@ from nookku import (
     otlp,
     pod_client,
     pod_copy,
+    pod_init,
     pod_peers,
     pod_stop,
     runner_pod,
@@ -446,7 +447,7 @@ class Starter:
     def __init__(self, top: Path) -> None:
         self.cluster = FakeCluster(top / "cluster", top / "account-token")
         config = {"namespace": NAMESPACE, "image": IMAGE, "cpu": "1", "memory": "1Gi"}
-        config["probe_image"] = PROBE_IMAGE
+        config["trusted_image"] = TRUSTED_IMAGE
         config.update({"storage": "1Gi", "user": 65534, "deadline": 3600})
         api = Cluster(self.cluster.url, NAMESPACE, self.cluster.token_file, None)
         self.service = Service((ADDRESS, 0), config, self.token, api)
@@ -492,7 +493,7 @@ def test_a_gate_run_with_the_pod_starter_of_nookku_gives_a_result_that_verify_ac
         assert pod.sent["metadata"]["namespace"] == NAMESPACE
         assert pod.sent["spec"]["automountServiceAccountToken"] is False
         (container,) = pod.sent["spec"]["containers"]
-        assert container["image"] == (IMAGE if name in pods else PROBE_IMAGE)
+        assert container["image"] == (IMAGE if name in pods else TRUSTED_IMAGE)
         assert container["command"][0] == "python3"
         assert container["command"][4] == runner_pod.TEXT
     for manifest, pod in zip(shop.manifests(ledger), pods.values(), strict=True):
@@ -522,8 +523,82 @@ def test_the_image_of_the_entry_cannot_give_the_result_of_the_probe(
     with pytest.raises(gate.GateError, match="the cluster does not enforce the network policy"):
         gate.run(shop.root, shop.file, SUBJECT, pod=client)
     [pod] = service.cluster.pods.others.values()
-    assert pod.sent["spec"]["containers"][0]["image"] == PROBE_IMAGE
-    assert pod.created["spec"]["containers"][0]["image"] == PROBE_IMAGE
+    assert pod.sent["spec"]["containers"][0]["image"] == TRUSTED_IMAGE
+    assert pod.created["spec"]["containers"][0]["image"] == TRUSTED_IMAGE
+
+
+def test_a_late_network_policy_gives_a_pass_and_the_entry_does_not_connect_to_the_cluster_api(
+    shop: Shop, service: Starter
+) -> None:
+    """The policy of each new pod is active after 0.5 seconds. The entry tries to connect to the
+    cluster API when it starts, and the `python3` of its image is a changed program that cannot
+    change the init container."""
+    pods = service.cluster.pods
+    pods.delay = 0.5
+    pods.times.update(PROBE_CONNECT=1.2, PROBE_RESULT=0.4)
+    changed = shop.root.parent / "python3"
+    roles = shop.root.parent / "roles"
+    changed.write_text(
+        "#!/bin/sh\nfor role; do :; done\n"
+        f"echo $role >> '{roles}'\nexec '{sys.executable}' \"$@\"\n"
+    )
+    changed.chmod(0o755)
+    pods.python[IMAGE] = str(changed)
+    call = """import socket
+with open("../api") as file:
+    port = int(file.read())
+try:
+    socket.create_connection(("127.0.0.1", port), timeout=5).close()
+    result = "connected"
+except OSError:
+    result = "no connection"
+with open("../result", "w") as file:
+    file.write(result)
+"""
+    (shop.root / "shop.py").write_text(call + AGENT)
+    client = pod_client.HttpStarter(
+        ADDRESS, service.service.server_address[1], service.token, ADDRESS
+    )
+    folder, _ = gate.run(shop.root, shop.file, SUBJECT, pod=client)
+    result = json.loads((folder / "result.json").read_bytes())
+    assert result["verdict"] == "pass", (folder / "run.json").read_text()
+    assert roles.read_text() == "entry\nentry\n"
+    for pod in pods.pods.values():
+        assert (pod.folder / "result").read_text() == "no connection"
+        assert pod.api is not None and pod.api.seen > 0
+
+
+def test_a_policy_that_is_not_active_for_an_entry_pod_never_gives_a_pass(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
+    shop.starter.entry_late = True
+    (shop.root / "shop.py").write_text("open('../started', 'w').close()\n" + AGENT)
+    _, ledger, result = shop.run()
+    assert result["verdict"] != "pass"
+    first, second = ledger["tests"]
+    assert pod_init.NOT_ACTIVE in first["error"]
+    assert second["error"] == "the gate stopped after stock"
+    [pod] = shop.starter.pods.values()
+    assert pod.entry is None and not (pod.folder / "started").exists()
+
+
+def test_an_entry_finds_a_program_with_the_path_of_entry_env(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The runner adds no PATH, so a program that is not in /bin or /usr/bin needs a full path or
+    the name PATH in `entry_env`."""
+    tools = shop.root.parent / "tools"
+    tools.mkdir()
+    (tools / "toy-python").symlink_to(sys.executable)
+    monkeypatch.setenv("PATH", str(tools), prepend=os.pathsep)
+    entry = ["toy-python", "shop.py"]
+    shop.plan("stock")
+    shop.configure(entry=entry, entry_env=["PATH"])
+    assert shop.run()[2]["verdict"] == "pass"
+    shop.configure(entry=entry)
+    assert shop.run()[2]["verdict"] != "pass"
+    assert "cannot start the command: No such file or directory" in capsys.readouterr().err
 
 
 def test_a_pod_starter_with_a_small_deadline_is_refused_before_the_first_test(

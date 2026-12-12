@@ -20,7 +20,7 @@ DATA = 1024**2
 SMALL = 1024
 RUNNER = "runner"
 BRIDGE = "bridge"
-ROLES = ("project", "entry", "probe")
+ROLES = ("project", "entry")
 # The kinds of each sender, with the most bytes of the payload.
 KINDS: dict[str, dict[bytes, int]] = {
     RUNNER: {

@@ -8,7 +8,6 @@ import http.client
 import json
 import socket
 import struct
-import subprocess
 import sys
 import threading
 import time
@@ -18,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, COMPONENT, PROBE_IMAGE, FakeStarter, closed_port
+from pod_fake import ADDRESS, COMPONENT, IMAGE, TRUSTED_IMAGE, FakeStarter
 
 from nookku import (
     backend,
@@ -27,7 +26,7 @@ from nookku import (
     model_api,
     otlp,
     pod_entry,
-    pod_frames,
+    pod_init,
     pod_peers,
     pod_probe,
     runner_pod,
@@ -107,34 +106,17 @@ def test_the_probe_refuses_a_cluster_that_does_not_enforce_the_network_policy(
     assert pod.deleted and pod.entry is not None and pod.entry.returncode == 0
 
 
-def test_a_probe_tries_again_until_the_end_of_its_time() -> None:
-    """The network of a new pod can be late. A failed connect at the start is not a result."""
-    with socket.socket() as late:
-        late.bind((ADDRESS, 0))
-        variables = {
-            pod_entry.HOST: ADDRESS,
-            pod_entry.PORT: str(late.getsockname()[1]),
-            pod_entry.TOKEN: "toy-shop-token",
-            pod_entry.API_HOST: ADDRESS,
-            pod_entry.API_PORT: str(closed_port()),
-        }
-        command = [sys.executable, "-I", "-S", "-c", runner_pod.TEXT, "probe"]
-        probe = subprocess.Popen(command, env=variables)
-        try:
-            # With no listener, the connection is refused, and the probe does not end.
-            with pytest.raises(subprocess.TimeoutExpired):
-                probe.wait(timeout=1.5)
-            late.listen()
-            late.settimeout(10)
-            sock, _ = late.accept()
-            with sock:
-                sock.settimeout(10)
-                assert b'"role": "probe"' in sock.recv(4096)
-            assert probe.wait(timeout=10) == 0
-        finally:
-            probe.kill()
-            probe.wait()
-    assert pod_entry.PROBE_CONNECT == pod_entry.CONNECT
+def test_the_probe_permits_a_policy_that_is_late_for_a_new_pod(starter: FakeStarter) -> None:
+    starter.delay = 0.5
+    starter.times.update(PROBE_CONNECT=1.2, PROBE_RESULT=0.4)
+    with PodRunner(starter) as runner:
+        runner.probe()
+    [pod] = starter.others.values()
+    assert pod.api is not None and pod.api.seen > 0
+    assert pod.entry is not None and pod.entry.returncode == pod_probe.BLOCKED_EXIT
+    # The probe pod has no token, because it sends no hello.
+    [container] = pod.sent["spec"]["containers"]
+    assert pod_entry.TOKEN not in {item["name"] for item in container["env"]}
     assert runner_pod.PROBE_LIMIT == runner_pod.START_LIMIT + pod_entry.PROBE_CONNECT
 
 
@@ -144,10 +126,8 @@ def test_the_probe_refuses_a_cluster_that_permits_a_connection_to_the_cluster_ap
     """A policy of the Workspace namespace for incoming connections stops the connection to the
     bridge. It does not limit the other connections of an entry pod."""
     starter.api_open = True
-    with socket.create_server((ADDRESS, 0)) as api:
-        starter.api = api.getsockname()
-        with PodRunner(starter) as runner, pytest.raises(PodError) as error:
-            runner.probe()
+    with PodRunner(starter) as runner, pytest.raises(PodError) as error:
+        runner.probe()
     assert str(error.value) == (
         "the probe of the network policy did not pass: a pod with no entry label connected to "
         "the cluster API, so the cluster does not enforce the network policy"
@@ -166,49 +146,90 @@ def _ended(code: int, reason: str = "Error") -> Callable[[dict[str, Any]], None]
     return change
 
 
-def test_a_hello_of_the_probe_refuses_the_run_for_each_status_of_the_pod(
+def test_the_queue_of_the_listener_does_not_stop_the_connections_of_a_probe(
     starter: FakeStarter,
 ) -> None:
-    """The pod connected, but its status gives the exit code of a pod that did not connect."""
+    """The kernel stops a connection if the queue of the listener is full, as a policy does. The
+    probe starts more tries than the queue can hold."""
     starter.policy = False
-    starter.other_change = _ended(pod_probe.BLOCKED_EXIT)
-    with PodRunner(starter) as runner, pytest.raises(PodError, match="connected to the bridge"):
-        runner.probe()
-
-
-def test_a_late_hello_of_the_probe_is_not_lost(starter: FakeStarter) -> None:
-    """The connection comes at the end of a wait of the bridge, after 2 other connections, and
-    its hello comes later than that wait."""
-    token = "toy-shop-token"
-    hello = json.dumps({"v": 1, "role": "probe", "token": token}).encode()
+    starter.times.update(TRY=0.002, PROBE_CONNECT=1.5, PROBE_RESULT=0.1)
     with PodRunner(starter) as runner:
         assert runner._listener is not None
-        address = runner._listener.getsockname()
-        others = [socket.create_connection(address) for _ in range(2)]
-        for other in others:
-            other.sendall(b"GET / HTTP/1.1\r\n\r\n")
-        with socket.create_connection(address) as late:
-            data = pod_frames.frame(b"H", hello)
-            timer = threading.Timer(10 * runner_pod.POLL, late.sendall, (data,))
-            timer.start()
-            assert runner._hello(token, time.monotonic() + 10)
-            timer.join()
-        assert not runner._hello(token, time.monotonic() + 10)
-        for other in others:
-            other.close()
+        runner._listener.listen(1)
+        with pytest.raises(PodError, match="connected to the bridge"):
+            runner.probe()
 
 
-def test_connections_that_do_not_end_refuse_the_probe(
+def test_a_listener_that_cannot_accept_refuses_the_probe(
     starter: FakeStarter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(runner_pod, "HELLO_WAIT", 0.05)
+    class Broken:
+        def __init__(self, sock: socket.socket) -> None:
+            self.getsockname, self.settimeout = sock.getsockname, sock.settimeout
+            self.close = sock.close
+
+        def accept(self) -> Any:
+            raise OSError("too many open files")
+
     with PodRunner(starter) as runner:
-        assert runner._listener is not None
-        with (
-            socket.create_connection(runner._listener.getsockname()),
-            pytest.raises(PodError, match="other connections to the bridge did not end"),
-        ):
-            runner._hello("toy-shop-token", time.monotonic())
+        monkeypatch.setattr(runner, "_listener", Broken(runner._listener))  # type: ignore[arg-type]
+        with pytest.raises(PodError, match="did not pass: the bridge cannot accept a connection"):
+            runner.probe()
+    assert [pod.deleted for pod in starter.others.values()] == [True]
+
+
+# The wait for the network policy.
+
+
+def test_the_entry_starts_only_after_the_policy_is_active_for_its_pod(
+    starter: FakeStarter, shop: Path
+) -> None:
+    starter.delay = 0.5
+    with PodRunner(starter) as runner:
+        runner.project(shop, [], [])
+        proc = _start(runner, shop)
+        [pod] = starter.pods.values()
+        assert pod.api is not None and pod.api.seen > 0
+        with pytest.raises(OSError):
+            socket.create_connection((ADDRESS, pod.api.port), timeout=5)
+        runner.stop(proc, 5)
+        assert runner.record is not None
+        assert runner.record["image"] == IMAGE
+    [first] = pod.sent["spec"]["initContainers"]
+    assert first["image"] == TRUSTED_IMAGE
+
+
+def test_a_policy_that_is_not_active_for_an_entry_pod_fails_the_start(
+    starter: FakeStarter, shop: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
+    starter.entry_late = True
+    (shop / "agent.py").write_text("open('../started', 'w').close()\n" + AGENT)
+    with PodRunner(starter) as runner:
+        runner.probe()
+        runner.project(shop, [], [])
+        start = time.monotonic()
+        with pytest.raises(PodError) as error:
+            _start(runner, shop)
+        assert time.monotonic() - start < 30
+    assert str(error.value).startswith(f"cannot start the entry pod: {pod_init.NOT_ACTIVE}. ")
+    [pod] = starter.pods.values()
+    assert pod.init is not None and pod.init.returncode == pod_entry.NOT_ACTIVE
+    assert pod.entry is None and pod.deleted and not (pod.folder / "started").exists()
+
+
+def test_another_image_of_the_init_container_fails_the_start(
+    starter: FakeStarter, shop: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def other(pod: dict[str, Any]) -> None:
+        pod["spec"]["initContainers"][0]["image"] = IMAGE
+
+    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
+    starter.change = other
+    with PodRunner(starter) as runner:
+        runner.project(shop, [], [])
+        with pytest.raises(PodError, match=f"cannot start the entry pod: {pod_init.OTHER_IMAGE}"):
+            _start(runner, shop)
 
 
 def _restarted(pod: dict[str, Any]) -> None:
@@ -220,7 +241,7 @@ def _other_uid(pod: dict[str, Any]) -> None:
 
 
 def _other_image(pod: dict[str, Any]) -> None:
-    assert pod["spec"]["containers"][0]["image"] == PROBE_IMAGE
+    assert pod["spec"]["containers"][0]["image"] == TRUSTED_IMAGE
     pod["spec"]["containers"][0]["image"] = "registry.example/toy-shop:1"
 
 
