@@ -16,11 +16,12 @@ import contextlib
 import gzip
 import hmac
 import json
+import re
 import socket
 import struct
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -388,6 +389,7 @@ def parse(path: str, ctype: str, encoding: str, raw: bytes) -> dict[str, Any] | 
 
 # The header with the token of the test, in a test of the pod runner.
 TOKEN_HEADER = "x-nookku-token"
+_SIGNAL = re.compile(r"OTEL_EXPORTER_OTLP_.+_(?:HEADERS|ENDPOINT)")
 
 
 class Receiver(ThreadingHTTPServer):
@@ -406,6 +408,8 @@ class Receiver(ThreadingHTTPServer):
         # In a test of the pod runner, the receiver accepts only the entry pod, and each request
         # needs the token of the test (SPEC.md section 7.15, "A run with the pod runner").
         self.peers, self.token = peers, token
+        # The connections that the peer address check refused.
+        self.refused = 0
         super().__init__(listen, Handler)
         self.record = record
         self.lock = threading.Lock()
@@ -425,7 +429,9 @@ class Receiver(ThreadingHTTPServer):
         super().close_request(request)
 
     def verify_request(self, request: Any, client_address: Any) -> bool:
-        return self.peers is None or self.peers(client_address)
+        permitted = self.peers is None or self.peers(client_address)
+        self.refused += not permitted
+        return permitted
 
     def cut_requests(self) -> None:
         """After shutdown, close the connections that a failed entry stop left open."""
@@ -514,6 +520,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
+
+
+def signal_variables(names: Iterable[str]) -> list[str]:
+    """The variables that send one signal to another address or with other headers. An SDK
+    prefers them to the general variables of `environment`."""
+    return sorted(name for name in names if _SIGNAL.fullmatch(name))
 
 
 def environment(url: str, token: str | None = None) -> dict[str, str]:

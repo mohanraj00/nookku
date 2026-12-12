@@ -27,6 +27,7 @@ from typing import Any
 from nookku import pod_entry
 
 IMAGE = "registry.example/toy-shop@sha256:" + "9f2b6c1d" * 8
+PROBE_IMAGE = "registry.example/nookku@sha256:" + "2c4e6a80" * 8
 NAMESPACE = "toy-shop-entries"
 TIME = "2026-12-11T10:15:00Z"
 ADDRESS = "127.0.0.1"
@@ -64,7 +65,8 @@ class Pods:
     `other_admit` and `other_change` do the same for each other pod. `policy` says if the
     cluster enforces the network policy. With the policy, a pod with no entry label gets a port
     with no listener in place of the port of the bridge, and `probe_connect` seconds for its
-    connect."""
+    connect. The same is true for the port of the cluster API, but not if `api_open` is true.
+    `python` gives the program `python3` of an image."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -76,6 +78,8 @@ class Pods:
         self.other_change: Callable[[dict[str, Any]], Any] = lambda pod: pod
         self.policy = True
         self.probe_connect = 0.1
+        self.api_open = False
+        self.python: dict[str, str] = {}
 
     @staticmethod
     def _entry(sent: dict[str, Any]) -> bool:
@@ -112,6 +116,8 @@ class Pods:
             env.update({name: str(pod.folder / part) for name, part in MOUNTS.items()})
             if self.policy and not entry:
                 env["NOOKKU_RUNNER_PORT"] = str(closed_port())
+                if not self.api_open:
+                    env["NOOKKU_PROBE_API_PORT"] = str(closed_port())
             command = list(container["command"])
             if not entry:
                 # The probe tries to connect for a fixed time, which is too long for each test.
@@ -119,7 +125,7 @@ class Pods:
                 short = f"PROBE_CONNECT = {self.probe_connect}\nPROBE_WAIT = 0.05  # "
                 command = [part.replace(long, short) for part in command]
             if command[0] == "python3":
-                command[0] = sys.executable
+                command[0] = self.python.get(container["image"], sys.executable)
             proc = subprocess.Popen(
                 command, env=env, cwd=pod.folder, stdin=subprocess.DEVNULL, start_new_session=True
             )
@@ -194,7 +200,7 @@ class FakeStarter(Pods):
     `before` runs with the address of the bridge before the runner of an entry pod starts, and
     `fail` has the operations that raise OSError: `create`, `read` and `delete` for an entry
     pod, and `probe`, `probe_read` and `probe_delete` for a probe pod. `label` gives the label
-    of each kind of pod."""
+    of each kind of pod, and `api` is the address of the cluster API."""
 
     host = ADDRESS
 
@@ -206,6 +212,7 @@ class FakeStarter(Pods):
         self.before: Callable[[dict[str, Any]], None] = lambda address: None
         self.fail: set[str] = set()
         self.label = {"entry": "entry", "probe": "probe"}
+        self.api = (ADDRESS, closed_port())
 
     def _container(self, role: str, request: dict[str, Any]) -> dict[str, Any]:
         address = request["address"]
@@ -214,10 +221,13 @@ class FakeStarter(Pods):
             "NOOKKU_RUNNER_PORT": str(address["port"]),
             "NOOKKU_RUNNER_TOKEN": address["token"],
         }
+        if role == "probe":
+            variables["NOOKKU_PROBE_API_HOST"], port = self.api
+            variables["NOOKKU_PROBE_API_PORT"] = str(port)
         text = request["runner"] if role == "probe" else self.text(request["runner"])
         return {
             "name": role,
-            "image": IMAGE,
+            "image": PROBE_IMAGE if role == "probe" else IMAGE,
             "command": [sys.executable, "-I", "-S", "-c", text, role],
             "env": [{"name": name, "value": value} for name, value in variables.items()],
             "securityContext": {"allowPrivilegeEscalation": False},

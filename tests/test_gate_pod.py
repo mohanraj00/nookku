@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import socket
 import sys
 import threading
 from collections.abc import Iterator
@@ -14,9 +15,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, IMAGE, NAMESPACE, FakeCluster, FakeStarter
+from pod_fake import ADDRESS, IMAGE, NAMESPACE, PROBE_IMAGE, FakeCluster, FakeStarter
 
 from nookku import (
+    backend,
     discovery,
     entry_log,
     gate,
@@ -24,6 +26,7 @@ from nookku import (
     otlp,
     pod_client,
     pod_copy,
+    pod_peers,
     pod_stop,
     runner_pod,
 )
@@ -304,6 +307,116 @@ def test_the_entry_of_a_pod_calls_a_backend_and_the_receiver_on_the_pod_address(
     assert otlp.TOKEN_HEADER not in json.dumps(manifest)
 
 
+def _egress(shop: Shop, stock: str, *names: str, **config: Any) -> None:
+    """A toy shop with the backend stock and a limit of 0 backend errors for each test."""
+    (shop.root / "shop.py").write_text(EGRESS_AGENT)
+    shop.configure(**config)
+    limits = {"backend_error": 0}
+    tests = [{"name": name, "script": "shop.jsonl", "limits": limits} for name in names]
+    shop.file.write_text(json.dumps({"v": 1, "tests": tests, "entry_trust": "untrusted"}))
+    backends = [{"name": "stock", "env": "SHOP_STOCK_URL", "url": stock}]
+    discovery.register(shop.root, discovery.make(backends=backends))
+
+
+def test_a_network_that_changes_the_source_address_never_gives_a_pass(
+    shop: Shop, stock: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proxy refuses each call of the entry, so no record of a backend call comes. The limit
+    of 0 backend errors is then not a proof."""
+
+    def other(pod: dict[str, Any]) -> None:
+        pod["status"].update(podIP="10.244.1.7", podIPs=[{"ip": "10.244.1.7"}])
+
+    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
+    _egress(shop, stock, "stock", "mug")
+    shop.starter.change = other
+    _, ledger, result = shop.run()
+    assert result["verdict"] != "pass"
+    first, second = ledger["tests"]
+    assert "did not come from an address of the entry pod" in first["error"]
+    assert second["error"] == "the gate stopped after stock" and len(shop.starter.pods) == 1
+
+
+@pytest.mark.parametrize("otel", [False, True], ids=["proxy", "receiver"])
+def test_a_refused_connection_during_a_test_fails_the_test(
+    otel: bool, shop: Shop, stock: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another pod connects to a proxy or to the receiver while the test runs."""
+    _egress(shop, stock, "stock", "mug", otel=otel)
+    kind = otlp.Receiver if otel else backend.Proxy
+    real, seen = kind.verify_request, []
+
+    def verify(self: Any, request: Any, address: Any) -> bool:
+        seen.append(address)
+        # The first connection has the address of another pod.
+        return real(self, request, ("10.244.1.8", 40001) if len(seen) == 1 else address)
+
+    def call(address: dict[str, Any]) -> None:
+        if not seen:
+            [log] = shop.tests.glob("*/bridge.log")
+            mark = "OTLP receiver on http://" if otel else "backend stock: SHOP_STOCK_URL=http://"
+            port = int(log.read_text().split(mark, 1)[1].split()[0].rsplit(":", 1)[1])
+            with socket.create_connection((ADDRESS, port), timeout=10) as sock:
+                assert sock.recv(1) == b""
+
+    monkeypatch.setattr(kind, "verify_request", verify)
+    shop.starter.before = call
+    _, ledger, result = shop.run()
+    assert result["verdict"] != "pass"
+    first, second = ledger["tests"]
+    name = "the OTLP receiver" if otel else "stock"
+    assert first["error"] == (
+        "a connection did not come from an address of the entry pod, so a record of the test can "
+        f"miss a call: {name}"
+    )
+    assert second["error"] == "the gate stopped after stock"
+    [log] = shop.tests.glob("*/bridge.log")
+    text = log.read_text()
+    assert f"the peer address check of {name} refused 1 connections" in text
+    assert otel is ("the peer address check of stock refused 0 connections" in text)
+    [manifest] = [json.loads(path.read_bytes()) for path in shop.tests.glob("*/manifest.json")]
+    assert manifest["entry_stopped"] is True and manifest["ended"] is not None
+
+
+def test_the_variables_of_one_signal_do_not_go_to_the_entry(
+    shop: Shop, stock: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An SDK prefers them to the address and the token of the receiver."""
+    signals = [
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+        "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+        "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+    ]
+    other = ["OTEL_EXPORTER_OTLP_TIMEOUT", "OTEL_EXPORTER_OTLP_HEADERS"]
+    assert otlp.signal_variables([*signals, *other, "SHOP_MODE"]) == sorted(signals)
+    for name in [*signals, *other]:
+        monkeypatch.setenv(name, "toy-shop-value")
+    _egress(shop, stock, "stock", otel=True, entry_env=[*signals, *other])
+    agent = EGRESS_AGENT.replace('"otlp": []}', '"otlp": [], "env": dict(os.environ)}')
+    (shop.root / "shop.py").write_text(agent)
+    _, ledger, result = shop.run()
+    assert result["verdict"] == "pass", ledger
+    test = shop.tests / ledger["tests"][0]["test"]
+    seen = json.loads((test / "app-state" / "seen.json").read_text())
+    assert seen["otlp"] == [401, 200]
+    assert not set(signals) & set(seen["env"])
+    assert seen["env"]["OTEL_EXPORTER_OTLP_TIMEOUT"] == "toy-shop-value"
+    assert seen["env"]["OTEL_EXPORTER_OTLP_HEADERS"] != "toy-shop-value"
+    log = (test / "bridge.log").read_text()
+    assert all(f"removed the variable {name} of entry_env" in log for name in signals)
+    assert "toy-shop-value" not in log
+
+
+def test_a_variable_of_entry_env_that_is_not_set_is_refused_before_the_probe(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SHOP_MODE", raising=False)
+    shop.configure(entry_env=["SHOP_MODE"])
+    shop.refuses("the variable SHOP_MODE of entry_env is not set")
+    assert shop.starter.probe_requests == []
+
+
 def test_a_cluster_that_does_not_enforce_the_network_policy_is_refused_before_the_first_test(
     shop: Shop,
 ) -> None:
@@ -333,6 +446,7 @@ class Starter:
     def __init__(self, top: Path) -> None:
         self.cluster = FakeCluster(top / "cluster", top / "account-token")
         config = {"namespace": NAMESPACE, "image": IMAGE, "cpu": "1", "memory": "1Gi"}
+        config["probe_image"] = PROBE_IMAGE
         config.update({"storage": "1Gi", "user": 65534, "deadline": 3600})
         api = Cluster(self.cluster.url, NAMESPACE, self.cluster.token_file, None)
         self.service = Service((ADDRESS, 0), config, self.token, api)
@@ -360,6 +474,8 @@ def test_a_gate_run_with_the_pod_starter_of_nookku_gives_a_result_that_verify_ac
     monkeypatch.setenv(pod_client.URL, service.url)
     monkeypatch.setenv(pod_client.TOKEN_FILE, str(service.token_file))
     monkeypatch.delenv(pod_client.ADDRESS, raising=False)
+    # The toy pod starter is on the loopback address, which a real run refuses.
+    monkeypatch.setattr(pod_peers, "bridge_address", lambda address: True)
     args = ["gate", "run", str(shop.file), "--subject", SUBJECT, "--root", str(shop.root)]
     assert main([*args, "--entry-pod", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
@@ -376,7 +492,8 @@ def test_a_gate_run_with_the_pod_starter_of_nookku_gives_a_result_that_verify_ac
         assert pod.sent["metadata"]["namespace"] == NAMESPACE
         assert pod.sent["spec"]["automountServiceAccountToken"] is False
         (container,) = pod.sent["spec"]["containers"]
-        assert container["image"] == IMAGE and container["command"][0] == "python3"
+        assert container["image"] == (IMAGE if name in pods else PROBE_IMAGE)
+        assert container["command"][0] == "python3"
         assert container["command"][4] == runner_pod.TEXT
     for manifest, pod in zip(shop.manifests(ledger), pods.values(), strict=True):
         assert manifest["entry_stopped"] is True
@@ -387,6 +504,62 @@ def test_a_gate_run_with_the_pod_starter_of_nookku_gives_a_result_that_verify_ac
     # Each call of the cluster API was in the namespace of the service.
     prefix = f"/api/v1/namespaces/{NAMESPACE}/pods"
     assert all(path.startswith(prefix) for _, path in service.cluster.calls)
+
+
+def test_the_image_of_the_entry_cannot_give_the_result_of_the_probe(
+    shop: Shop, service: Starter, tmp_path: Path
+) -> None:
+    """The `python3` of the entry image always gives the exit code of a probe that cannot
+    connect. The cluster does not enforce the network policy."""
+    changed = tmp_path / "python3"
+    changed.write_text("#!/bin/sh\nexit 4\n")
+    changed.chmod(0o755)
+    service.cluster.pods.python[IMAGE] = str(changed)
+    service.cluster.pods.policy = False
+    client = pod_client.HttpStarter(
+        ADDRESS, service.service.server_address[1], service.token, ADDRESS
+    )
+    with pytest.raises(gate.GateError, match="the cluster does not enforce the network policy"):
+        gate.run(shop.root, shop.file, SUBJECT, pod=client)
+    [pod] = service.cluster.pods.others.values()
+    assert pod.sent["spec"]["containers"][0]["image"] == PROBE_IMAGE
+    assert pod.created["spec"]["containers"][0]["image"] == PROBE_IMAGE
+
+
+def test_a_pod_starter_with_a_small_deadline_is_refused_before_the_first_test(
+    shop: Shop, service: Starter
+) -> None:
+    service.service.config["deadline"] = runner_pod.DEADLINE - 1
+    client = pod_client.HttpStarter(
+        ADDRESS, service.service.server_address[1], service.token, ADDRESS
+    )
+    with pytest.raises(gate.GateError, match="status 400: the limits are not a deadline"):
+        gate.run(shop.root, shop.file, SUBJECT, pod=client)
+    assert service.cluster.calls == [] and not shop.tests.exists()
+
+
+@pytest.mark.parametrize("address", [None, "127.0.0.1", "0.0.0.0", "169.254.1.1", "224.0.0.1"])
+def test_a_pod_address_that_no_pod_can_connect_to_starts_no_test(
+    address: str | None,
+    shop: Shop,
+    service: Starter,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pod that connects to a loopback address connects to itself. The probe would pass in a
+    cluster with no policy."""
+    service.cluster.pods.policy = False
+    monkeypatch.setenv(pod_client.URL, service.url)
+    monkeypatch.setenv(pod_client.TOKEN_FILE, str(service.token_file))
+    if address is None:
+        monkeypatch.delenv(pod_client.ADDRESS, raising=False)
+    else:
+        monkeypatch.setenv(pod_client.ADDRESS, address)
+    args = ["gate", "run", str(shop.file), "--subject", SUBJECT, "--root", str(shop.root)]
+    assert main([*args, "--entry-pod", "--json"]) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error.startswith("no test started: the pod runner needs an IPv4 address")
+    assert service.cluster.calls == [] and not shop.tests.exists()
 
 
 def test_the_entry_gets_no_token_of_the_pod_starter(

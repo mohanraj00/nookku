@@ -44,6 +44,29 @@ def allowed(peer: Any, permitted: Iterable[Any]) -> bool:
     return address is not None and any(_ip(one) == address for one in permitted)
 
 
+def runner_allowed(peers: Iterable[Any], status: Any) -> bool:
+    """True if each connection of the runner came from an address of its pod. If the network
+    changes the source address, the check of a proxy refuses each connection of the entry."""
+    found, given = addresses(status), list(peers)
+    return bool(given) and all(allowed(peer, found) for peer in given)
+
+
+def bridge_address(value: str) -> bool:
+    """True if pods can connect to this pod address of the bridge: an IPv4 address in its usual
+    text form. With a loopback, link-local or unspecified address, a pod connects to itself or
+    to its node, so the probe shows nothing."""
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ValueError:
+        return False
+    return str(address) == value and not (
+        address.is_loopback
+        or address.is_link_local
+        or address.is_unspecified
+        or address.is_multicast
+    )
+
+
 class Guard:
     """The addresses of the entry pod of the current test. With no address, the guard refuses
     each connection."""

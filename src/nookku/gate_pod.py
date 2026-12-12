@@ -62,13 +62,14 @@ def _prepare(
     token_file = os.environ.get(pod_client.TOKEN_FILE)
     keys += _inside(root, Path(token_file)) if token_file else []
     keys = list(dict.fromkeys(keys))
+    variables = gate_account.entry_variables(root)
     try:
         runner.project(root, list(dict.fromkeys(private + keys)), keys)
         # The probe is the last check: it is the only one that makes a pod.
         runner.probe()
     except PodError as error:
         raise GateError(str(error)) from None
-    return gate_account.entry_variables(root)
+    return variables
 
 
 def prepare(

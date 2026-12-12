@@ -29,6 +29,49 @@ def value(data: bytes) -> Any:
     return loads(data.decode("utf-8"), object_pairs_hook=_unique)
 
 
+class _Call(threading.Thread):
+    """One call in its own thread, because a name lookup has no time limit of its own."""
+
+    def __init__(
+        self, connection: http.client.HTTPConnection, request: tuple[Any, ...], most: int
+    ) -> None:
+        super().__init__(daemon=True)
+        self.connection, self.request, self.most = connection, request, most
+        self.late = threading.Event()
+        self.sock: socket.socket | None = None
+        self.answer: tuple[int, bytes] | None = None
+        self.error: Exception | None = None
+
+    def run(self) -> None:
+        try:
+            self.connection.connect()
+            # The connection forgets its socket when the server closes after the answer.
+            self.sock = self.connection.sock
+            if self.late.is_set():
+                # The caller has its error. A late request could make a pod that nobody stops.
+                return
+            method, path, body, headers = self.request
+            self.connection.request(method, path, body=body, headers=headers)
+            answer = self.connection.getresponse()
+            data = answer.read(self.most + 1)
+            if len(data) > self.most:
+                raise TooLarge("the answer is above the limit of bytes")
+            if answer.length:
+                raise OSError("the answer is not complete")
+            self.answer = answer.status, data
+        except Exception as error:
+            self.error = error
+        finally:
+            self.connection.close()
+
+    def cut(self) -> None:
+        self.late.set()
+        sock = self.sock or self.connection.sock
+        if sock is not None:
+            with suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+
+
 def call(
     connection: http.client.HTTPConnection,
     method: str,
@@ -38,36 +81,22 @@ def call(
     seconds: float,
     most: int,
 ) -> tuple[int, bytes]:
-    """The status and the body of the answer. The request and its answer have one time limit, also
-    for a server that sends 1 byte at a time. Raise TooLarge for a body above `most` bytes, and
-    OSError for each other failure."""
-    late = threading.Event()
+    """The status and the body of the answer. The name lookup, the connect, the TLS handshake,
+    the request and its answer have one time limit, also for a server that sends 1 byte at a
+    time. Raise TooLarge for a body above `most` bytes, and OSError for each other failure."""
     connection.timeout = seconds
-
-    def cut(sock: socket.socket) -> None:
-        late.set()
-        with suppress(OSError):
-            sock.shutdown(socket.SHUT_RDWR)
-
-    timer: threading.Timer | None = None
+    work = _Call(connection, (method, path, body, headers), most)
+    work.start()
     try:
-        connection.connect()
-        # The connection forgets its socket when the server closes after the answer.
-        timer = threading.Timer(seconds, cut, (connection.sock,))
-        timer.daemon = True
-        timer.start()
-        connection.request(method, path, body=body, headers=headers)
-        answer = connection.getresponse()
-        data = answer.read(most + 1)
-        if len(data) > most:
-            raise TooLarge("the answer is above the limit of bytes")
-        if late.is_set() or answer.length:
-            raise OSError("the answer is not complete")
-        return answer.status, data
-    except (http.client.HTTPException, ValueError) as error:
-        # A header value that is not valid is a ValueError.
-        raise OSError(f"the HTTP call failed: {type(error).__name__}") from None
+        work.join(seconds)
+        if work.is_alive():
+            raise OSError(f"no full answer came in {seconds:g} seconds")
     finally:
-        if timer is not None:
-            timer.cancel()
-        connection.close()
+        if work.is_alive():
+            work.cut()
+    if work.answer is not None:
+        return work.answer
+    if isinstance(work.error, OSError):
+        raise work.error
+    # A header value that is not valid is a ValueError.
+    raise OSError(f"the HTTP call failed: {type(work.error).__name__}")

@@ -54,7 +54,7 @@ The cases of the file stream of the entry (SPEC.md section 7.15, "A run with the
 
 ## `pod_template.json`
 
-The cases of the pod starter (SPEC.md section 7.15, "A run with the pod runner"). `config` is the config of the pod starter of a toy shop, and `request` is a request of the bridge. `entry` is the exact pod object that the pod starter sends to the cluster API for a create with the name `entry_name`. `probe` is the exact pod object for a probe with the name `probe_name`.
+The cases of the pod starter (SPEC.md section 7.15, "A run with the pod runner"). `config` is the config of the pod starter of a toy shop, `api` is the address of its cluster API, and `request` is a request of the bridge. `entry` is the exact pod object that the pod starter sends to the cluster API for a create with the name `entry_name`. `probe` is the exact pod object for a probe with the name `probe_name`.
 
 | List | A case gives | Expected value |
 |---|---|---|
@@ -69,6 +69,8 @@ The cases of the peer address check (SPEC.md section 7.15, "A run with the pod r
 | List | A case gives | Expected value |
 |---|---|---|
 | `pods` | `status`, the status of the pod object of a read. | The sorted list of the addresses of the pod. |
+| `runners` | `status`, the status of the pod object of a read, and `peers`, the peer addresses of the connections of the runner. | `true` if the test starts. |
+| `bridges` | `address`, the pod address of the bridge. | `true` if the run accepts the address. |
 | `peers` | `addresses`, a list of addresses, and `peer`, the peer address of a connection. | `true` if the proxy or the receiver accepts the connection. |
 
 ## `pod_probe.json`

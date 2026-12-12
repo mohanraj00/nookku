@@ -106,6 +106,7 @@ def test_the_file_has_exactly_the_objects_of_the_design() -> None:
         ("Namespace", STARTER),
         ("NetworkPolicy", "default-deny"),
         ("NetworkPolicy", "entry-to-workspace"),
+        ("NetworkPolicy", "pod-starter-to-cluster-api"),
         ("NetworkPolicy", "workspace-to-pod-starter"),
         ("Role", STARTER),
         ("RoleBinding", STARTER),
@@ -160,6 +161,7 @@ def test_the_network_policies_permit_only_the_connections_of_the_design() -> Non
             "address": {"host": "x", "port": 1, "token": "x"},
             "limits": {"deadline": 1},
         },
+        ("10.96.0.1", 443),
     )["metadata"]["labels"]
     assert entry["spec"] == {
         "podSelector": {"matchLabels": labels},
@@ -174,6 +176,19 @@ def test_the_network_policies_permit_only_the_connections_of_the_design() -> Non
         "policyTypes": ["Ingress"],
         "ingress": [{"from": [WORKSPACE], "ports": [{"protocol": "TCP", "port": 8080}]}],
     }
+
+
+def test_the_namespace_of_the_pod_starter_connects_only_to_the_cluster_api() -> None:
+    policy = _one("NetworkPolicy", "pod-starter-to-cluster-api")
+    assert policy["metadata"]["namespace"] == STARTER
+    # An address of the documentation range: the person who applies the file must replace it.
+    api = {"to": [{"ipBlock": {"cidr": "192.0.2.1/32"}}]}
+    assert policy["spec"] == {
+        "podSelector": {},
+        "policyTypes": ["Egress"],
+        "egress": [{**api, "ports": [{"protocol": "TCP", "port": 6443}]}],
+    }
+    assert FILE.read_text("utf-8").count("# REPLACE: ") == 2
 
 
 def test_the_deployment_runs_the_pod_starter_with_the_restricted_values() -> None:
@@ -214,4 +229,6 @@ def test_the_command_of_the_deployment_is_a_valid_command_of_nookku() -> None:
     assert args.token_file == Path("/var/run/nookku/token")
     assert args.listen == ("0.0.0.0", 8080)
     config = {key: getattr(args, key) for key in pod_template.CONFIG}
+    # The probe runs the trusted image of the pod starter, not the image of the entry.
+    assert config["probe_image"] == container["image"] != config["image"]
     assert pod_template.config_problem(config) is None

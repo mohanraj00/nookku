@@ -23,6 +23,7 @@ TEMPLATE = _given("pod_template.json")
 PEERS = _given("pod_peers.json")
 PROBE = _given("pod_probe.json")
 CONFIG = TEMPLATE["config"]
+API = (TEMPLATE["api"]["host"], TEMPLATE["api"]["port"])
 
 
 def _ids(cases: list[dict[str, Any]]) -> list[str]:
@@ -55,7 +56,7 @@ def test_the_template_gives_the_exact_pod_object_of_the_case_file(kind: str) -> 
     assert pod_template.config_problem(CONFIG) is None
     assert pod_template.request_problem(TEMPLATE["request"], CONFIG["deadline"]) is None
     name = TEMPLATE[f"{kind}_name"]
-    pod = pod_template.pod(CONFIG, kind, name, TEMPLATE["request"])
+    pod = pod_template.pod(CONFIG, kind, name, TEMPLATE["request"], API)
     # The text compare also checks the order of the keys and the type of each value.
     assert json.dumps(pod) == json.dumps(TEMPLATE[kind])
     assert pod_template.is_name(name)
@@ -103,6 +104,8 @@ def test_the_template_has_the_rules_of_the_design() -> None:
     assert entry["containers"][0]["volumeMounts"][0]["readOnly"] is True
     assert all("sizeLimit" in volume["emptyDir"] for volume in entry["volumes"])
     probe = TEMPLATE["probe"]["spec"]
+    assert probe["containers"][0]["image"] == CONFIG["probe_image"] != CONFIG["image"]
+    assert probe["activeDeadlineSeconds"] == pod_template.PROBE_DEADLINE
     assert [c["name"] for c in probe["containers"]] == [pod_probe.PROBE]
     assert "volumes" not in probe and "initContainers" not in probe
 
@@ -159,6 +162,18 @@ def test_a_peer_address_is_permitted_or_not(case: dict[str, Any]) -> None:
     assert guard((case["peer"], 40001)) is False
 
 
+@pytest.mark.parametrize("case", PEERS["runners"], ids=_ids(PEERS["runners"]))
+def test_the_connections_of_the_runner_come_from_the_entry_pod_or_not(
+    case: dict[str, Any],
+) -> None:
+    assert pod_peers.runner_allowed(case["peers"], case["status"]) is case["expect"]
+
+
+@pytest.mark.parametrize("case", PEERS["bridges"], ids=_ids(PEERS["bridges"]))
+def test_the_run_accepts_a_pod_address_of_the_bridge_or_not(case: dict[str, Any]) -> None:
+    assert pod_peers.bridge_address(case["address"]) is case["expect"]
+
+
 def test_a_guard_refuses_a_peer_that_is_not_an_address() -> None:
     guard = pod_peers.Guard()
     guard.permit(["10.244.1.7"])
@@ -180,6 +195,8 @@ def test_the_cases_of_the_probe_cover_each_reason() -> None:
         pod_probe.NOT_CREATED,
         pod_probe.NOT_READ,
         pod_probe.OTHER_POD,
+        pod_probe.OTHER_IMAGE,
+        pod_probe.API_CONNECTED,
         pod_probe.NOT_ENDED,
         pod_probe.NO_PROBE_STATUS,
         pod_probe.RESTARTED,

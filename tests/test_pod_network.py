@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, COMPONENT, FakeStarter
+from pod_fake import ADDRESS, COMPONENT, PROBE_IMAGE, FakeStarter, closed_port
 
 from nookku import (
     backend,
@@ -75,7 +75,7 @@ def test_the_probe_passes_when_the_cluster_stops_a_pod_with_no_entry_label(
         [request] = starter.probe_requests
         assert set(request) == {"runner", "address", "limits"}
         assert request["runner"] == runner_pod.TEXT
-        assert request["limits"] == {"deadline": runner_pod.PROBE_DEADLINE}
+        assert request["limits"] == {"deadline": runner_pod.DEADLINE}
         [pod] = starter.others.values()
         assert pod.deleted and pod.entry is not None
         assert pod.entry.returncode == pod_entry.BLOCKED == pod_probe.BLOCKED_EXIT
@@ -115,6 +115,8 @@ def test_a_probe_tries_again_until_the_end_of_its_time() -> None:
             pod_entry.HOST: ADDRESS,
             pod_entry.PORT: str(late.getsockname()[1]),
             pod_entry.TOKEN: "toy-shop-token",
+            pod_entry.API_HOST: ADDRESS,
+            pod_entry.API_PORT: str(closed_port()),
         }
         command = [sys.executable, "-I", "-S", "-c", runner_pod.TEXT, "probe"]
         probe = subprocess.Popen(command, env=variables)
@@ -133,7 +135,26 @@ def test_a_probe_tries_again_until_the_end_of_its_time() -> None:
             probe.kill()
             probe.wait()
     assert pod_entry.PROBE_CONNECT == pod_entry.CONNECT
-    assert runner_pod.PROBE_LIMIT == runner_pod.PROBE_DEADLINE
+    assert runner_pod.PROBE_LIMIT == runner_pod.START_LIMIT + pod_entry.PROBE_CONNECT
+
+
+def test_the_probe_refuses_a_cluster_that_permits_a_connection_to_the_cluster_api(
+    starter: FakeStarter,
+) -> None:
+    """A policy of the Workspace namespace for incoming connections stops the connection to the
+    bridge. It does not limit the other connections of an entry pod."""
+    starter.api_open = True
+    with socket.create_server((ADDRESS, 0)) as api:
+        starter.api = api.getsockname()
+        with PodRunner(starter) as runner, pytest.raises(PodError) as error:
+            runner.probe()
+    assert str(error.value) == (
+        "the probe of the network policy did not pass: a pod with no entry label connected to "
+        "the cluster API, so the cluster does not enforce the network policy"
+    )
+    [pod] = starter.others.values()
+    assert pod.entry is not None
+    assert pod.entry.returncode == pod_entry.REACHED == pod_probe.API_EXIT
 
 
 def _ended(code: int, reason: str = "Error") -> Callable[[dict[str, Any]], None]:
@@ -198,6 +219,11 @@ def _other_uid(pod: dict[str, Any]) -> None:
     pod["metadata"]["uid"] = "0d7c3b1e-52a9-4f0b-8f6e-91c2a7d4e3b5"
 
 
+def _other_image(pod: dict[str, Any]) -> None:
+    assert pod["spec"]["containers"][0]["image"] == PROBE_IMAGE
+    pod["spec"]["containers"][0]["image"] = "registry.example/toy-shop:1"
+
+
 def _second_container(pod: dict[str, Any]) -> None:
     pod["status"]["containerStatuses"].append({"name": "proxy", "restartCount": 0})
 
@@ -211,10 +237,11 @@ def _second_container(pod: dict[str, Any]) -> None:
         (_ended(pod_probe.BLOCKED_EXIT, "Completed"), pod_probe.OTHER_EXIT),
         (_restarted, pod_probe.RESTARTED),
         (_other_uid, pod_probe.OTHER_POD),
+        (_other_image, pod_probe.OTHER_IMAGE),
         (_second_container, pod_probe.NO_PROBE_STATUS),
         (lambda pod: {"kind": "Status", "code": 404}, pod_probe.NOT_READ),
     ],
-    ids=["exit_1", "exit_3", "killed", "reason", "restart", "uid", "container", "gone"],
+    ids=["exit_1", "exit_3", "killed", "reason", "restart", "uid", "image", "container", "gone"],
 )
 def test_a_probe_pod_with_another_result_refuses_the_run(
     change: Callable[[dict[str, Any]], Any], reason: str, starter: FakeStarter
@@ -336,7 +363,9 @@ def test_the_addresses_of_the_entry_pod_come_from_the_pod_object(
     starter: FakeStarter, shop: Path
 ) -> None:
     def other(pod: dict[str, Any]) -> None:
-        pod["status"].update(podIP=OTHER, podIPs=[{"ip": OTHER}, {"ip": "fd00:10:244:1::7"}])
+        # The runner of the toy cluster connects from the loopback address.
+        more = [{"ip": OTHER}, {"ip": "fd00:10:244:1::7"}, {"ip": ADDRESS}]
+        pod["status"].update(podIP=OTHER, podIPs=more)
 
     starter.change = other
     with PodRunner(starter) as runner:
@@ -345,8 +374,25 @@ def test_the_addresses_of_the_entry_pod_come_from_the_pod_object(
         peers = runner.listen.peers
         assert peers is not None
         assert peers((OTHER, 40001)) and peers(("fd00:10:244:1::7", 40001, 0, 0))
-        assert not peers((ADDRESS, 40001))
+        assert peers((ADDRESS, 40001)) and not peers(("10.244.1.8", 40001))
         runner.stop(proc, 5)
+
+
+def test_a_network_that_changes_the_source_address_fails_the_start(
+    starter: FakeStarter, shop: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def other(pod: dict[str, Any]) -> None:
+        pod["status"].update(podIP=OTHER, podIPs=[{"ip": OTHER}])
+
+    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
+    starter.change = other
+    with PodRunner(starter) as runner:
+        runner.project(shop, [], [])
+        with pytest.raises(PodError, match="did not come from an address of the entry pod"):
+            _start(runner, shop)
+        assert runner.listen.peers is not None
+        assert not runner.listen.peers((OTHER, 40001)) and not runner.listen.peers((ADDRESS, 1))
+    assert [pod.deleted for pod in starter.pods.values()] == [True]
 
 
 def test_an_entry_pod_with_no_address_does_not_start(
@@ -427,6 +473,7 @@ def test_an_http_proxy_reads_no_byte_of_a_pod_that_is_not_the_entry_pod(
         guard.clear()
         assert _closed(port, request)
         assert not record.exists() and not proxy.open
+        assert proxy.refused == 2
         guard.permit([ADDRESS])
         connection = http.client.HTTPConnection(ADDRESS, port, timeout=10)
         connection.request("GET", "/stock/mug")
@@ -437,7 +484,7 @@ def test_an_http_proxy_reads_no_byte_of_a_pod_that_is_not_the_entry_pod(
     finally:
         proxies.stop()
     [row] = map(json.loads, record.read_text().splitlines())
-    assert row["status"] == 200
+    assert row["status"] == 200 and proxy.refused == 2
 
 
 def test_a_proxy_of_the_default_mode_has_no_peer_check(stock: str, tmp_path: Path) -> None:
@@ -472,7 +519,7 @@ def test_a_postgres_proxy_reads_no_byte_of_a_pod_that_is_not_the_entry_pod(
             assert _closed(port, tls_request)
             with pytest.raises(TimeoutError):
                 database.accept()
-            assert not record.exists()
+            assert not record.exists() and proxy.refused == 1
             guard.permit([ADDRESS])
             database.settimeout(10)
             with socket.create_connection((ADDRESS, port), timeout=10) as sock:
@@ -511,7 +558,7 @@ def test_the_receiver_needs_the_entry_pod_and_the_token_of_the_test(tmp_path: Pa
         assert "OTEL_EXPORTER_OTLP_HEADERS" not in otlp.environment(receiver.url)
         request = b"POST /v1/traces HTTP/1.1\r\nContent-Length: 0\r\n\r\n"
         guard.permit([OTHER])
-        assert _closed(port, request)
+        assert _closed(port, request) and receiver.refused == 1
         guard.permit([ADDRESS])
         wrong = token[:-1] + "X"
         for headers in (

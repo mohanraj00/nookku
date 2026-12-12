@@ -27,13 +27,16 @@ USER = 65534
 # The seconds from the delete of a pod to the SIGKILL of its containers. A chosen value.
 GRACE = 5
 MOST_DEADLINE = 86400
+# The most seconds of a probe pod: the limit for the start of an entry pod (120 seconds) and the
+# time in which the probe tries to connect. A chosen value.
+PROBE_DEADLINE = 150
 
 NOT_OBJECT = "the request is not an object with the keys runner, address and limits"
 BAD_RUNNER = "the runner text is not valid"
 BAD_ADDRESS = "the address is not an IPv4 address, a port and a token"
 BAD_LIMITS = "the limits are not a deadline from 1 to the most deadline of the config"
 
-CONFIG = ("namespace", "image", "cpu", "memory", "storage", "user", "deadline")
+CONFIG = ("namespace", "image", "probe_image", "cpu", "memory", "storage", "user", "deadline")
 _NAME = re.compile(r"nookku-(?:entry|probe)-[0-9a-f]{16}")
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}")
 _NAMESPACE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -71,6 +74,7 @@ def config_problem(config: dict[str, Any]) -> str | None:
     rules: dict[str, Callable[[Any], bool]] = {
         "namespace": lambda v: isinstance(v, str) and _NAMESPACE.fullmatch(v) is not None,
         "image": lambda v: isinstance(v, str) and _IMAGE.fullmatch(v) is not None,
+        "probe_image": lambda v: isinstance(v, str) and _IMAGE.fullmatch(v) is not None,
         "cpu": lambda v: isinstance(v, str) and _cpu(v),
         "memory": lambda v: isinstance(v, str) and _size(v),
         "storage": lambda v: isinstance(v, str) and _size(v),
@@ -146,7 +150,9 @@ def _container(
     }
     container: dict[str, Any] = {
         "name": role,
-        "image": config["image"],
+        # The image of the entry can have tested code, and the exit code of `python3` is the
+        # result of the probe. Thus the probe has its own image.
+        "image": config["probe_image" if role == PROBE else "image"],
         # The command is the first process of the container, so the runner is process 1.
         "command": ["python3", "-I", "-S", "-c", request["runner"], role],
         "env": [{"name": name, "value": value} for name, value in variables.items()],
@@ -162,16 +168,23 @@ def _container(
     return container
 
 
-def pod(config: dict[str, Any], kind: str, name: str, request: dict[str, Any]) -> dict[str, Any]:
-    """The pod object of a create (`kind` is ENTRY) or of a probe (PROBE). The object has only
+def pod(
+    config: dict[str, Any],
+    kind: str,
+    name: str,
+    request: dict[str, Any],
+    api: tuple[str, int],
+) -> dict[str, Any]:
+    """The pod object of a create (`kind` is ENTRY) or of a probe (PROBE). `api` is the address of
+    the cluster API: the probe also tries to connect to it. The object has only
     keys that the cluster API gives back with the same value: no key has the value false, 0 or
     an empty value that the cluster API omits."""
-    user = config["user"]
+    user, deadline = config["user"], request["limits"]["deadline"]
     spec: dict[str, Any] = {
         "restartPolicy": "Never",
         "automountServiceAccountToken": False,
         "enableServiceLinks": False,
-        "activeDeadlineSeconds": request["limits"]["deadline"],
+        "activeDeadlineSeconds": deadline if kind == ENTRY else min(deadline, PROBE_DEADLINE),
         "terminationGracePeriodSeconds": GRACE,
         "securityContext": {
             "runAsNonRoot": True,
@@ -193,7 +206,10 @@ def pod(config: dict[str, Any], kind: str, name: str, request: dict[str, Any]) -
             _container(config, request, ENTRY, [{**project, "readOnly": True}, scratch])
         ]
     else:
-        spec["containers"] = [_container(config, request, PROBE, [])]
+        probe = _container(config, request, PROBE, [])
+        for variable, value in ((pod_entry.API_HOST, api[0]), (pod_entry.API_PORT, str(api[1]))):
+            probe["env"].append({"name": variable, "value": value})
+        spec["containers"] = [probe]
     return {
         "apiVersion": "v1",
         "kind": "Pod",

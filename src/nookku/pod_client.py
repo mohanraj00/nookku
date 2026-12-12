@@ -4,14 +4,13 @@ runner"). The connection is HTTP with the token of the Workspace, and it has no 
 from __future__ import annotations
 
 import http.client
-import ipaddress
 import json
 import socket
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from nookku import pod_http, pod_template
+from nookku import pod_http, pod_peers, pod_template
 
 # The variables of the client.
 URL = "NOOKKU_POD_STARTER"
@@ -26,16 +25,6 @@ REASON_CHARACTERS = 200
 
 class ClientError(ValueError):
     """The bridge cannot use the pod starter of its configuration."""
-
-
-def _pod_address(value: str) -> bool:
-    """True for an IPv4 address in its usual text form. With 0.0.0.0, the bridge listens on each
-    address and a pod connects to itself, so the probe shows nothing."""
-    try:
-        address = ipaddress.IPv4Address(value)
-    except ValueError:
-        return False
-    return str(address) == value and not address.is_unspecified and not address.is_multicast
 
 
 class HttpStarter:
@@ -129,7 +118,7 @@ def from_environment(environ: Any) -> HttpStarter:
             "characters or more"
         )
     address = environ.get(ADDRESS) or _local_address(host, port)
-    if not _pod_address(address):
+    if not pod_peers.bridge_address(address):
         raise ClientError(
             f"the pod runner needs an IPv4 address of the Workspace pod. Set {ADDRESS}"
         )

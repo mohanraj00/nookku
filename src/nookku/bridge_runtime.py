@@ -36,7 +36,7 @@ from nookku.bridge import BridgeError
 from nookku.proxy_socket import LOCAL
 from nookku.record import RecordError, loads, turns
 from nookku.runner_account import AccountError
-from nookku.runner_pod import EntryRunner, PodRunner, trust_of
+from nookku.runner_pod import EntryRunner, PodError, PodRunner, trust_of
 from nookku.state import TOKEN_KEY, lock_sends, process_start, state, tests_dir
 from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
 from nookku.stdio import Agent, StdioTap, start_in_thread
@@ -172,6 +172,10 @@ def running(
         )
         env = dict(entry_env or {})
         if receiver:
+            if otlp_token is not None:
+                for name in otlp.signal_variables(env):
+                    del env[name]
+                    log(f"removed the variable {name} of entry_env: the test has a receiver")
             env.update(otlp.environment(receiver.url, otlp_token))
         if receiver:
             start_in_thread(receiver)
@@ -434,6 +438,15 @@ def running(
                     for database in dbs:
                         database.stop()
                     listeners.pop_all()
+                    refused = []
+                    if isinstance(account, PodRunner):
+                        counts = [(p.backend.name, p.refused) for p in every]
+                        counts += [(d.database.name, d.refused) for d in dbs]
+                        if receiver:
+                            counts.append(("the OTLP receiver", receiver.refused))
+                        for name, count in counts:
+                            log(f"the peer address check of {name} refused {count} connections")
+                        refused = [name for name, count in counts if count]
                     if stop_error is not None:
                         manifest.update(ended=time.time())
                         bridge._write_json(folder / "manifest.json", manifest)
@@ -441,6 +454,14 @@ def running(
                             raise stop_error
                         runner = trust_of(account)["runner"] if account else "account"
                         raise AccountError(f"cannot prove the stop of the entry {runner}") from None
+                    if refused:
+                        # The records can miss a call, so this test cannot pass.
+                        manifest.update(ended=time.time())
+                        bridge._write_json(folder / "manifest.json", manifest)
+                        raise PodError(
+                            "a connection did not come from an address of the entry pod, so a "
+                            f"record of the test can miss a call: {', '.join(refused)}"
+                        )
                     if account is not None:
                         assert scratch is not None
                         try:

@@ -49,10 +49,8 @@ TEXT = inspect.getsource(pod_entry).replace('PROBE_SOURCE = ""', f"PROBE_SOURCE 
 SCRATCH = Path(pod_entry.SCRATCH[1])
 # The time limits, in seconds. Each limit is a chosen value, not a measurement.
 START_LIMIT = 120.0
-# The most seconds for the end of the probe pod, and the deadline of that pod: the time for the
-# start of an entry pod and the time in which the probe tries to connect.
-PROBE_LIMIT = START_LIMIT + pod_entry.PROBE_CONNECT
-PROBE_DEADLINE = 150
+# The most seconds for the end of the probe pod: the deadline of that pod.
+PROBE_LIMIT = float(pod_template.PROBE_DEADLINE)
 HELLO_WAIT = 10.0
 SEEN_LIMIT = 30.0
 COLLECT_LIMIT = 60.0
@@ -109,6 +107,8 @@ class _Link:
 
     def __init__(self, sock: socket.socket) -> None:
         self.sock = sock
+        # The source address of the connection, for the check of the addresses of the pod.
+        self.peer = ""
         # If the socket cannot have this mode, no limit applies: the caller gets the OSError.
         sock.setblocking(False)
         self._lock = threading.Lock()
@@ -544,7 +544,7 @@ class PodRunner:
                 raise PodError(f"the runner did not connect with the role {role}")
             self._listener.settimeout(left)
             try:
-                sock, _ = self._listener.accept()
+                sock, address = self._listener.accept()
             except TimeoutError:
                 continue
             except OSError:
@@ -552,7 +552,7 @@ class PodRunner:
                 continue
             link = self._greet(sock, role, token, min(deadline, time.monotonic() + HELLO_WAIT))
             if link is not None:
-                link.deadline = deadline
+                link.deadline, link.peer = deadline, str(address[0])
                 return link
 
     def _send_project(self, link: _Link) -> None:
@@ -568,10 +568,11 @@ class PodRunner:
         finally:
             link.close()
 
-    def _container_id(self, deadline: float) -> str:
+    def _container_id(self, deadline: float, peers: Sequence[str]) -> str:
         """The container ID of the container `entry`, from a read of the pod while it runs. The
         same read gives the addresses of the pod: from then, the proxies and the receiver accept
-        a connection from these addresses."""
+        a connection from these addresses. `peers` has the source address of each connection of
+        the runner, and each one must be an address of the pod."""
         assert self._name is not None
         while True:
             pod = self._call("read", self._name)
@@ -580,6 +581,11 @@ class PodRunner:
             running = isinstance(state, dict) and set(state) == {"running"}
             found = pod_peers.addresses(pod.get("status")) if running else []
             if found and isinstance(seen, str) and seen:
+                if not pod_peers.runner_allowed(peers, pod.get("status")):
+                    raise PodError(
+                        "the connection of the runner did not come from an address of the entry "
+                        "pod, so the peer address check of the proxies cannot work"
+                    )
                 self.peers.permit(found)
                 return seen
             if time.monotonic() >= deadline:
@@ -633,9 +639,11 @@ class PodRunner:
         self._unproven = False
         try:
             deadline = time.monotonic() + START_LIMIT
-            self._send_project(self._accept("project", token, deadline))
+            project = self._accept("project", token, deadline)
+            self._send_project(project)
             link = self._link = self._accept("entry", token, deadline)
-            self._seen = self._container_id(time.monotonic() + SEEN_LIMIT)
+            peers = (project.peer, link.peer)
+            self._seen = self._container_id(time.monotonic() + SEEN_LIMIT, peers)
             link.deadline = time.monotonic() + SEND_LIMIT
             link.send(b"S", payload)
             link.deadline = None
@@ -694,7 +702,8 @@ class PodRunner:
         request = {
             "runner": TEXT,
             "address": {"host": host, "port": port, "token": token},
-            "limits": {"deadline": PROBE_DEADLINE},
+            # The deadline of an entry pod: a pod starter that refuses it refuses the run here.
+            "limits": {"deadline": self.deadline},
         }
         self._kind = pod_template.PROBE
         named = reason = None

@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, IMAGE, NAMESPACE, FakeCluster, closed_port
+from pod_fake import ADDRESS, IMAGE, NAMESPACE, PROBE_IMAGE, FakeCluster, closed_port
 
-from nookku import pod_client, pod_http, pod_starter, pod_template
+from nookku import pod_client, pod_http, pod_peers, pod_starter, pod_template
 from nookku.cli import main
 from nookku.pod_client import ClientError, HttpStarter
 from nookku.pod_starter import Cluster, ConfigError, Service
@@ -27,12 +27,15 @@ RUNNER_TOKEN = "toy-shop-runner-token-0123456789abcdefghijk"
 CONFIG = {
     "namespace": NAMESPACE,
     "image": IMAGE,
+    "probe_image": PROBE_IMAGE,
     "cpu": "1",
     "memory": "1Gi",
     "storage": "1Gi",
     "user": 65534,
     "deadline": 3600,
 }
+# The address of the cluster API is only in a probe pod.
+API = ("192.0.2.1", 443)
 PODS = f"/api/v1/namespaces/{NAMESPACE}/pods"
 
 
@@ -103,7 +106,7 @@ def test_a_create_sends_the_pod_of_the_template_and_gives_the_bytes_of_the_clust
     name = answer["request"]["metadata"]["name"]
     assert pod_template.is_name(name) and name.startswith("nookku-entry-")
     # The pod has only values of the template, of the config and of the 3 keys of the request.
-    assert answer["request"] == pod_template.pod(CONFIG, pod_template.ENTRY, name, request)
+    assert answer["request"] == pod_template.pod(CONFIG, pod_template.ENTRY, name, request, API)
     assert cluster.calls == [("POST", PODS)]
     # The pod object of the cluster API comes with no change of a byte.
     assert body == b'{"request": ' + json.dumps(answer["request"]).encode() + (
@@ -130,7 +133,10 @@ def test_a_probe_makes_a_pod_with_no_entry_label(service: Service, cluster: Fake
     sent = json.loads(body)["request"]
     name = sent["metadata"]["name"]
     assert name.startswith("nookku-probe-")
-    assert sent == pod_template.pod(CONFIG, pod_template.PROBE, name, request)
+    assert sent == pod_template.pod(
+        CONFIG, pod_template.PROBE, name, request, cluster.server_address[:2]
+    )
+    assert sent["spec"]["containers"][0]["image"] == PROBE_IMAGE
     assert sent["metadata"]["labels"][pod_template.COMPONENT] == "probe"
     assert _call(service, "GET", f"/v1/pods/{name}")[0] == 200
 
@@ -358,7 +364,89 @@ def test_a_failed_create_gives_502_with_no_data_of_the_cluster(
     assert [method for method, _ in cluster.calls] == ["POST", "DELETE"]
     name = cluster.calls[1][1].rsplit("/", 1)[1]
     assert pod_template.is_name(name)
-    assert _call(service, "GET", f"/v1/pods/{name}")[0] == 404
+
+
+def _wait(done: Any) -> None:
+    end = time.monotonic() + 10
+    while not done():
+        assert time.monotonic() < end
+        time.sleep(0.02)
+
+
+def _deletes(cluster: FakeCluster) -> int:
+    return sum(method == "DELETE" for method, _ in cluster.calls)
+
+
+def test_a_failed_create_gets_a_second_delete(
+    service: Service, cluster: FakeCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cluster can make the pod after the first delete of the service."""
+    monkeypatch.setattr(pod_starter, "RETRY", 0.1)
+    cluster.fail = {"POST": 504}
+    assert _call(service, "POST", "/v1/pods", _request())[0] == 502
+    [name] = service._pods
+    _wait(lambda: not service._pods)
+    assert cluster.calls == [("POST", PODS)] + 2 * [("DELETE", f"{PODS}/{name}")]
+
+
+def test_a_failed_delete_is_tried_again_and_gives_a_log_line_with_no_secret(
+    service: Service,
+    cluster: FakeCluster,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(pod_starter, "RETRY", 0.1)
+    name = json.loads(_call(service, "POST", "/v1/pods", _request())[1])["pod"]["metadata"]["name"]
+    service.quiet = False
+    cluster.fail = {"DELETE": 500}
+    assert _call(service, "DELETE", f"/v1/pods/{name}")[0] == 502
+    _wait(lambda: _deletes(cluster) >= 3)
+    assert service.made(name) and not cluster.pods.pods[name].deleted
+    cluster.fail = {}
+    _wait(lambda: not service.made(name))
+    assert cluster.pods.pods[name].deleted
+    lines = capsys.readouterr().err
+    line = f"nookku pod-starter: cannot delete the pod {name}: the cluster API gave the status 500"
+    assert lines.splitlines().count(line) >= 3
+    for secret in (TOKEN, RUNNER_TOKEN, cluster.token, "a detail of the toy cluster"):
+        assert secret not in lines
+
+
+def test_the_service_deletes_a_pod_and_frees_its_name_after_the_deadline(
+    service: Service, cluster: FakeCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pod_starter, "PODS", 1)
+    monkeypatch.setattr(pod_starter, "MARGIN", 1.0)
+    request = _request(limits={"deadline": 1})
+    name = json.loads(_call(service, "POST", "/v1/pods", request)[1])["pod"]["metadata"]["name"]
+    assert _call(service, "POST", "/v1/pods", request)[0] == 503
+    assert _call(service, "GET", f"/v1/pods/{name}")[0] == 200
+    _wait(lambda: not service.made(name))
+    assert cluster.pods.pods[name].deleted
+    assert _call(service, "POST", "/v1/pods", request)[0] == 200
+    # At the end of a pod, the name is free also after a failed delete.
+    cluster.fail = {"DELETE": 500}
+    _wait(lambda: not service._pods)
+
+
+def test_a_request_with_no_token_holds_a_connection_only_for_the_header_limit(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pod_starter, "HEADER_LIMIT", 0.3)
+    address = (ADDRESS, service.server_address[1])
+    with socket.create_connection(address, timeout=10) as idle:
+        start = time.monotonic()
+        assert idle.recv(1) == b""
+        assert time.monotonic() - start < 5
+    # After the token check, the body has the longer limit.
+    body = json.dumps(_request()).encode()
+    with socket.create_connection(address, timeout=10) as sock:
+        head = f"POST /v1/pods HTTP/1.1\r\nAuthorization: Bearer {TOKEN}\r\n"
+        sock.sendall((head + f"Content-Length: {len(body)}\r\n\r\n").encode())
+        time.sleep(1.0)
+        sock.sendall(body)
+        assert sock.recv(4096).startswith(b"HTTP/1.0 200 ")
+    assert pod_starter.HEADER_LIMIT < pod_starter.REQUEST_LIMIT
 
 
 def test_a_create_answer_that_is_not_json_gives_502_and_deletes_the_pod(
@@ -447,7 +535,7 @@ def test_the_service_has_a_limit_of_connections_and_of_time(
     cluster: FakeCluster, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(Service, "connection_limit", 1)
-    monkeypatch.setattr(pod_starter, "REQUEST_LIMIT", 0.5)
+    monkeypatch.setattr(pod_starter, "HEADER_LIMIT", 0.5)
     api = Cluster(cluster.url, NAMESPACE, cluster.token_file, None)
     service = Service((ADDRESS, 0), CONFIG, TOKEN, api)
     threading.Thread(target=service.serve_forever, daemon=True).start()
@@ -493,6 +581,9 @@ def test_a_service_with_a_config_that_is_not_valid_does_not_start(cluster: FakeC
         ("https://10.96.0.1:port", "the URL of the cluster API is not valid"),
         ("https://", "the URL of the cluster API is not valid"),
         ("10.96.0.1:443", "the URL of the cluster API is not valid"),
+        ("https://127.0.0.1:6443", "the URL of the cluster API must not have a loopback address"),
+        ("https://localhost:6443", "the URL of the cluster API must not have a loopback address"),
+        ("https://api.toy-shop.invalid", "cannot find the address of the cluster API"),
     ],
 )
 def test_a_url_of_the_cluster_api_that_is_not_valid_is_refused(
@@ -524,6 +615,8 @@ def _args(*extra: str, token_file: Path) -> list[str]:
         NAMESPACE,
         "--image",
         IMAGE,
+        "--probe-image",
+        PROBE_IMAGE,
         "--token-file",
         str(token_file),
         "--listen",
@@ -542,6 +635,7 @@ def test_the_command_refuses_a_config_that_is_not_valid(
     for extra, reason in (
         ([], "give --api, or run the pod starter in a pod of the cluster"),
         ([*api, "--image", "registry.example/toy-shop:1"], "the config value image is not valid"),
+        ([*api, "--probe-image", "registry.example/nookku:1"], "the config value probe_image is"),
         ([*api, "--memory", "1024Mi"], "the config value memory is not valid"),
         ([*api, "--user", "0"], "the config value user is not valid"),
         ([*api, "--deadline", "86401"], "the config value deadline is not valid"),
@@ -615,7 +709,7 @@ def test_the_client_makes_the_4_operations(client: HttpStarter, cluster: FakeClu
     made = client.create(request)
     assert set(made) == {"request", "pod"}
     name = made["pod"]["metadata"]["name"]
-    assert made["request"] == pod_template.pod(CONFIG, pod_template.ENTRY, name, request)
+    assert made["request"] == pod_template.pod(CONFIG, pod_template.ENTRY, name, request, API)
     assert client.read(name)["metadata"]["uid"] == made["pod"]["metadata"]["uid"]
     probe = client.probe(request)["pod"]["metadata"]["name"]
     assert probe.startswith("nookku-probe-")
@@ -728,6 +822,43 @@ def test_an_answer_that_comes_1_byte_at_a_time_gets_no_more_time() -> None:
         listener.close()
 
 
+def test_the_time_limit_of_a_call_includes_the_name_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lookup ends after the limit. The call then sends no request: a late create could make
+    a pod that nobody stops."""
+    server = socket.create_server((ADDRESS, 0))
+    free = threading.Event()
+
+    def lookup(address: Any, *args: Any, **kwargs: Any) -> socket.socket:
+        free.wait(10)
+        return connect((ADDRESS, server.getsockname()[1]), *args, **kwargs)
+
+    connect = socket.create_connection
+    connection = http.client.HTTPConnection("pod-starter.toy-shop.svc", 8080)
+    monkeypatch.setattr(connection, "_create_connection", lookup)
+    start = time.monotonic()
+    with server:
+        with pytest.raises(OSError, match=r"no full answer came in 0\.3 seconds"):
+            pod_http.call(connection, "POST", "/v1/pods", {}, b"{}", 0.3, 4096)
+        assert time.monotonic() - start < 5
+        free.set()
+        server.settimeout(10)
+        sock, _ = server.accept()
+        with sock:
+            sock.settimeout(10)
+            assert sock.recv(4096) == b""
+
+
+def test_the_time_limit_of_a_call_includes_the_tls_handshake() -> None:
+    with socket.create_server((ADDRESS, 0)) as silent:
+        connection = http.client.HTTPSConnection(ADDRESS, silent.getsockname()[1])
+        start = time.monotonic()
+        with pytest.raises(OSError):
+            pod_http.call(connection, "GET", "/", {}, None, 0.3, 4096)
+        assert time.monotonic() - start < 5
+
+
 def test_an_answer_that_is_shorter_than_its_length_is_an_error() -> None:
     server = _Answers(b"HTTP/1.0 200 OK\r\nContent-Length: 20\r\n\r\n{}")
     connection = http.client.HTTPConnection(ADDRESS, server.port)
@@ -756,7 +887,11 @@ def test_an_operation_of_the_client_has_a_time_limit(monkeypatch: pytest.MonkeyP
         junk.listener.close()
 
 
-def test_the_client_of_the_variables_of_the_bridge(service: Service, tmp_path: Path) -> None:
+def test_the_client_of_the_variables_of_the_bridge(
+    service: Service, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The toy pod starter is on the loopback address, which a real run refuses.
+    monkeypatch.setattr(pod_peers, "bridge_address", lambda address: True)
     file = tmp_path / "token"
     file.write_text(TOKEN + "\n")
     url = f"http://{ADDRESS}:{service.server_address[1]}"
@@ -794,6 +929,10 @@ def test_the_client_of_the_variables_of_the_bridge(service: Service, tmp_path: P
         ({pod_client.ADDRESS: "10.244.01.5"}, "needs an IPv4 address"),
         ({pod_client.ADDRESS: "0.0.0.0"}, "needs an IPv4 address"),
         ({pod_client.ADDRESS: "224.0.0.1"}, "needs an IPv4 address"),
+        ({pod_client.ADDRESS: "127.0.0.1"}, "needs an IPv4 address"),
+        ({pod_client.ADDRESS: "169.254.1.1"}, "needs an IPv4 address"),
+        # The local address of the connection to this pod starter is a loopback address.
+        ({pod_client.ADDRESS: None}, "needs an IPv4 address of the Workspace pod"),
         ({pod_client.URL: "http://127.0.0.1:PORT"}, "cannot connect to the pod starter"),
     ],
 )

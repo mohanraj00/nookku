@@ -20,7 +20,9 @@ import socket
 import ssl
 import sys
 import threading
+import time
 from contextlib import suppress
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -33,13 +35,20 @@ from nookku.proxy_socket import LimitedServer, send_refusal
 TOKEN_CHARACTERS = 32
 REQUEST_BYTES = 256 * 1024
 CONNECTIONS = 16
-# The most seconds for the read of a request, and for each write of its answer.
+# The most seconds for the header of a request, which has the token. A client with no token cannot
+# hold a connection for a longer time.
+HEADER_LIMIT = 5.0
+# The most seconds for the read of the body, and for each write of the answer.
 REQUEST_LIMIT = 30.0
 # The most seconds of a call of the cluster API, and the most bytes of its answer.
 API_LIMIT = 30.0
 API_BYTES = 4 * 1024**2
 # The most pods of the service at one time.
 PODS = 256
+# The seconds between 2 tries to delete a pod, and the seconds from the deadline of a pod to the
+# time when the service deletes it and forgets its name. The stop proof can need that time.
+RETRY = 30.0
+MARGIN = 300.0
 NAME_BYTES = 8
 LISTEN = "0.0.0.0:8080"
 ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
@@ -63,6 +72,14 @@ def _loopback(host: str) -> bool:
     return False
 
 
+def _resolve(host: str, port: int) -> tuple[str, int]:
+    """The address of the cluster API, for the probe pod: that pod has no DNS."""
+    try:
+        return str(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]), port
+    except (OSError, UnicodeError):
+        raise ConfigError("cannot find the address of the cluster API") from None
+
+
 class Cluster:
     """The 3 calls of the cluster API that the pod starter makes, each in 1 namespace."""
 
@@ -84,6 +101,10 @@ class Cluster:
         if plain and not _loopback(host):
             raise ConfigError("the URL of the cluster API must use https")
         self._host, self._port = host, port or (80 if plain else 443)
+        self.address = _resolve(self._host, self._port)
+        if not plain and _loopback(self.address[0]):
+            # The probe pod would connect to itself.
+            raise ConfigError("the URL of the cluster API must not have a loopback address")
         self._context: ssl.SSLContext | None = None
         if not plain:
             try:
@@ -147,8 +168,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup(self) -> None:
         super().setup()
-        # A client that sends 1 byte at a time gets no more time for its request.
-        self._cut = threading.Timer(REQUEST_LIMIT, self._shut)
+        self._limit(HEADER_LIMIT)
+
+    def _limit(self, seconds: float) -> None:
+        """Close the connection after this time. A client that sends 1 byte at a time gets no
+        more time."""
+        self._cut = threading.Timer(seconds, self._shut)
         self._cut.daemon = True
         self._cut.start()
 
@@ -189,10 +214,12 @@ class Handler(BaseHTTPRequestHandler):
         )
         if not same:
             self._answer(401, b"{}")
-        elif self.command != "POST":
-            # A read and a delete have no body: the read of the request is complete.
-            self._cut.cancel()
-        return same
+            return False
+        # A read and a delete have no body: the read of the request is complete.
+        self._cut.cancel()
+        if self.command == "POST":
+            self._limit(REQUEST_LIMIT)
+        return True
 
     def _body(self) -> Any:
         """The JSON value of the request body. Answer and give None if it breaks a rule."""
@@ -242,11 +269,11 @@ class Handler(BaseHTTPRequestHandler):
         if reason is not None:
             self._refuse(400, reason)
             return
-        name = self.server.new_name(kind)
+        name = self.server.new_name(kind, request["limits"]["deadline"])
         if name is None:
             self._refuse(503, f"the pod starter has {PODS} pods")
             return
-        pod = pod_template.pod(config, kind, name, request)
+        pod = pod_template.pod(config, kind, name, request, self.server.cluster.address)
         try:
             created = self.server.cluster.create(pod)
             if not isinstance(pod_http.value(created), dict):
@@ -254,9 +281,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ApiError, ValueError) as error:
             # The cluster can have the pod after a call that failed, and the bridge does not
             # know its name.
-            with suppress(ApiError):
-                self.server.cluster.delete(name)
-            self.server.forget(name)
+            self.server.remove(name, again=True)
             text = str(error) if isinstance(error, ApiError) else "the create answer is not JSON"
             self._refuse(502, text)
             return
@@ -281,13 +306,20 @@ class Handler(BaseHTTPRequestHandler):
         name = self._name()
         if name is None:
             return
-        try:
-            self.server.cluster.delete(name)
-        except ApiError as error:
-            self._refuse(502, str(error))
-            return
-        self.server.forget(name)
-        self._answer(200, b"{}")
+        problem = self.server.remove(name)
+        if problem is None:
+            self._answer(200, b"{}")
+        else:
+            self._refuse(502, problem)
+
+
+@dataclass
+class _Pod:
+    """The times of a pod of the service: when the service deletes it and forgets its name, and
+    when it tries a failed delete again."""
+
+    end: float
+    retry: float | None = None
 
 
 class Service(LimitedServer, HTTPServer):
@@ -307,7 +339,9 @@ class Service(LimitedServer, HTTPServer):
                 "characters or more"
             )
         self.config, self.token, self.cluster = dict(config), token, cluster
-        self._names: set[str] = set()
+        self._pods: dict[str, _Pod] = {}
+        # True while a thread deletes the pods of `_due`.
+        self._sweeping = False
         self._lock = threading.Lock()
         self.quiet = True
         super().__init__(listen, Handler)
@@ -327,24 +361,69 @@ class Service(LimitedServer, HTTPServer):
         if not self.quiet:
             print(f"nookku pod-starter: {line}", file=sys.stderr, flush=True)
 
-    def new_name(self, kind: str) -> str | None:
+    def new_name(self, kind: str, deadline: int) -> str | None:
         """A new pod name that this service made, or None at the limit of pods."""
         with self._lock:
-            if len(self._names) >= PODS:
+            if len(self._pods) >= PODS:
                 return None
             while True:
                 name = f"nookku-{kind}-{secrets.token_hex(NAME_BYTES)}"
-                if name not in self._names:
-                    self._names.add(name)
+                if name not in self._pods:
+                    self._pods[name] = _Pod(time.monotonic() + deadline + MARGIN)
                     return name
 
     def made(self, name: str) -> bool:
         with self._lock:
-            return name in self._names
+            return name in self._pods
 
-    def forget(self, name: str) -> None:
+    def remove(self, name: str, again: bool = False) -> str | None:
+        """Delete the pod and forget its name. If the delete fails, give the reason and keep the
+        name for another try, until the end of the pod. With `again`, keep the name for 1 more
+        delete also after a success: the cluster can make the pod of a failed create later."""
+        try:
+            self.cluster.delete(name)
+        except ApiError as error:
+            self.log(f"cannot delete the pod {name}: {error}")
+            with self._lock:
+                pod, now = self._pods.get(name), time.monotonic()
+                if pod is not None and pod.end <= now:
+                    del self._pods[name]
+                elif pod is not None:
+                    pod.retry = now + RETRY
+            return str(error)
         with self._lock:
-            self._names.discard(name)
+            if again and name in self._pods:
+                self._pods[name].retry = time.monotonic() + RETRY
+            else:
+                self._pods.pop(name, None)
+        return None
+
+    def _due(self) -> list[str]:
+        """The pods that the service must delete now."""
+        now = time.monotonic()
+        return [
+            name
+            for name, pod in self._pods.items()
+            if pod.end <= now or (pod.retry is not None and pod.retry <= now)
+        ]
+
+    def service_actions(self) -> None:
+        """The server calls this between its requests. A call of the cluster API can take time,
+        so another thread makes it."""
+        super().service_actions()
+        with self._lock:
+            names = [] if self._sweeping else self._due()
+            self._sweeping = self._sweeping or bool(names)
+        if names:
+            threading.Thread(target=self._sweep, args=(names,), daemon=True).start()
+
+    def _sweep(self, names: list[str]) -> None:
+        try:
+            for name in names:
+                self.remove(name)
+        finally:
+            with self._lock:
+                self._sweeping = False
 
 
 def _listen(value: str) -> tuple[str, int]:
@@ -367,6 +446,12 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     )
     cmd.add_argument("--namespace", required=True, metavar="NAME", help="the entry namespace")
     cmd.add_argument("--image", required=True, help="the image of an entry pod, with a digest")
+    cmd.add_argument(
+        "--probe-image",
+        required=True,
+        metavar="IMAGE",
+        help="the trusted image of the probe pod, with a digest",
+    )
     cmd.add_argument(
         "--token-file", required=True, type=Path, metavar="FILE", help="the Workspace token"
     )

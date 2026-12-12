@@ -43,11 +43,16 @@ STOP = 3
 DATA = 1024**2
 BLOCK = 64 * 1024
 CONNECT = 30.0
-# The seconds in which a probe tries to connect, the wait between 2 tries, and the exit code if
-# no try connects. An entry pod has the same time for its connect.
+# The address of the cluster API, for a probe.
+API_HOST = "NOOKKU_PROBE_API_HOST"
+API_PORT = "NOOKKU_PROBE_API_PORT"
+# The seconds in which a probe tries to connect, the wait between 2 tries, the exit code if no try
+# connects, and the exit code if the probe connects only to the cluster API. An entry pod has the
+# same time for its connect.
 PROBE_CONNECT = 30.0
 PROBE_WAIT = 0.5
 BLOCKED = 4
+REACHED = 5
 # The most seconds for the end of each other process before the file copy. A chosen value.
 QUIET = 10.0
 # The most bytes of input that wait for an entry that does not read. This is a chosen value.
@@ -287,26 +292,39 @@ def entry(link: Link, folder: str, scratch: str) -> None:
             stop()
 
 
-def probe() -> None:
-    """Try to connect to the bridge from a pod with no entry label. A network policy must stop
-    this connection. The exit code 0 says that the pod connected. The network of a new pod can be
-    late, so a failed connect is a result only at the end of the time."""
-    address = (os.environ[HOST], int(os.environ[PORT]))
+def reach(address: tuple[str, int]) -> socket.socket | None:
+    """A connection to the address, or None if no try connects in the time. The network of a new
+    pod can be late, so a failed connect is a result only at the end of the time."""
     end = time.monotonic() + PROBE_CONNECT
     while True:
         try:
-            sock = socket.create_connection(address, max(end - time.monotonic(), PROBE_WAIT))
-            break
+            return socket.create_connection(address, max(end - time.monotonic(), PROBE_WAIT))
         except OSError:
             if time.monotonic() >= end:
-                os._exit(BLOCKED)
+                return None
             time.sleep(PROBE_WAIT)
-    try:
-        sock.settimeout(PROBE_WAIT)
-        hello = {"v": 1, "role": "probe", "token": os.environ[TOKEN]}
-        Link(sock).send(b"H", json.dumps(hello).encode("ascii"))
-    finally:
-        os._exit(0)
+
+
+def probe() -> None:
+    """Try to connect to the bridge and to the cluster API from a pod with no entry label. A
+    network policy must stop the 2 connections. The exit code gives the result."""
+    bridge = (os.environ[HOST], int(os.environ[PORT]))
+    api = (os.environ[API_HOST], int(os.environ[API_PORT]))
+    found: list[socket.socket | None] = []
+    other = threading.Thread(target=lambda: found.append(reach(api)), daemon=True)
+    other.start()
+    sock = reach(bridge)
+    if sock is not None:
+        try:
+            sock.settimeout(PROBE_WAIT)
+            hello = {"v": 1, "role": "probe", "token": os.environ[TOKEN]}
+            Link(sock).send(b"H", json.dumps(hello).encode("ascii"))
+        finally:
+            os._exit(0)
+    other.join()
+    if not found:
+        os._exit(1)
+    os._exit(BLOCKED if found[0] is None else REACHED)
 
 
 def main(argv: list[str]) -> None:

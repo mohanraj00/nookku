@@ -41,12 +41,16 @@ class LimitedServer(socketserver.ThreadingTCPServer):
     ) -> None:
         self._slots = threading.BoundedSemaphore(self.connection_limit)
         self.peers = peers
+        # The connections that the peer address check refused.
+        self.refused = 0
         super().__init__(address, handler)
 
     def verify_request(self, request: _Request, client_address: Any) -> bool:
         """False for a peer that the test does not permit. The server then closes the
         connection and reads no byte of it."""
-        return self.peers is None or self.peers(client_address)
+        permitted = self.peers is None or self.peers(client_address)
+        self.refused += not permitted
+        return permitted
 
     def process_request(self, request: _Request, client_address: tuple[str, int]) -> None:
         if not self._slots.acquire(blocking=False):
