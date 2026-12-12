@@ -1,0 +1,62 @@
+{
+ "about": "The peer address check of a proxy and of the OTLP receiver in a test of the pod runner (SPEC.md section 7.15, A run with the pod runner). `pods` gives the addresses of an entry pod from the status of its pod object. `peers` gives the list of addresses and the peer address of a connection.",
+ "pods": [
+  {"name": "one_address", "status": {"phase": "Running", "podIP": "10.244.1.7", "podIPs": [{"ip": "10.244.1.7"}]}, "expect": ["10.244.1.7"]},
+  {"name": "only_pod_ip", "status": {"podIP": "10.244.1.7"}, "expect": ["10.244.1.7"]},
+  {"name": "only_pod_ips", "status": {"podIPs": [{"ip": "10.244.1.7"}]}, "expect": ["10.244.1.7"]},
+  {"name": "two_families", "status": {"podIP": "10.244.1.7", "podIPs": [{"ip": "10.244.1.7"}, {"ip": "fd00:10:244:1::7"}]}, "expect": ["10.244.1.7", "fd00:10:244:1::7"]},
+  {"name": "ipv6_in_long_form", "about": "The list has the short text form.", "status": {"podIP": "fd00:0010:0244:0001:0000:0000:0000:0007"}, "expect": ["fd00:10:244:1::7"]},
+  {"name": "no_address", "about": "The pod has no network at this time.", "status": {"phase": "Pending"}, "expect": []},
+  {"name": "empty_address", "status": {"podIP": "", "podIPs": []}, "expect": []},
+  {"name": "status_is_a_list", "status": [], "expect": []},
+  {"name": "no_status", "status": null, "expect": []},
+  {"name": "address_is_a_name", "status": {"podIP": "entry.toy-shop.svc"}, "expect": []},
+  {"name": "address_is_a_number", "status": {"podIP": 183763207}, "expect": []},
+  {"name": "address_with_a_port", "status": {"podIP": "10.244.1.7:8080"}, "expect": []},
+  {"name": "address_with_a_prefix_length", "status": {"podIP": "10.244.1.0/24"}, "expect": []},
+  {"name": "pod_ips_is_an_object", "status": {"podIP": "10.244.1.7", "podIPs": {"ip": "10.244.1.8"}}, "expect": ["10.244.1.7"]},
+  {"name": "pod_ips_has_text", "status": {"podIPs": ["10.244.1.8", {"ip": "10.244.1.7"}]}, "expect": ["10.244.1.7"]},
+  {"name": "host_ip_is_not_an_address_of_the_pod", "status": {"hostIP": "172.18.0.2", "hostIPs": [{"ip": "172.18.0.2"}], "podIP": "10.244.1.7"}, "expect": ["10.244.1.7"]}
+ ],
+ "runners": [
+  {"name": "the_2_connections_of_the_entry_pod", "status": {"podIP": "10.244.1.7"}, "peers": ["10.244.1.7", "10.244.1.7"], "expect": true},
+  {"name": "the_2_address_families", "status": {"podIP": "10.244.1.7", "podIPs": [{"ip": "10.244.1.7"}, {"ip": "fd00:10:244:1::7"}]}, "peers": ["::ffff:10.244.1.7", "10.244.1.7"], "expect": true},
+  {"name": "the_network_gives_the_address_of_the_node", "about": "With this network, the peer address check of a proxy refuses each connection of the entry.", "status": {"hostIP": "172.18.0.2", "podIP": "10.244.1.7"}, "peers": ["172.18.0.2", "172.18.0.2"], "expect": false},
+  {"name": "only_the_first_connection_has_another_address", "status": {"podIP": "10.244.1.7"}, "peers": ["172.18.0.2", "10.244.1.7"], "expect": false},
+  {"name": "only_the_second_connection_has_another_address", "status": {"podIP": "10.244.1.7"}, "peers": ["10.244.1.7", "172.18.0.2"], "expect": false},
+  {"name": "no_address_in_the_status", "status": {}, "peers": ["10.244.1.7", "10.244.1.7"], "expect": false},
+  {"name": "no_connection", "status": {"podIP": "10.244.1.7"}, "peers": [], "expect": false}
+ ],
+ "bridges": [
+  {"name": "pod_address", "address": "10.244.1.5", "expect": true},
+  {"name": "address_of_another_network", "address": "192.0.2.5", "expect": true},
+  {"name": "loopback", "about": "A pod connects to itself, so the probe shows nothing.", "address": "127.0.0.1", "expect": false},
+  {"name": "other_loopback", "address": "127.8.0.1", "expect": false},
+  {"name": "link_local", "address": "169.254.20.10", "expect": false},
+  {"name": "unspecified", "address": "0.0.0.0", "expect": false},
+  {"name": "multicast", "address": "224.0.0.1", "expect": false},
+  {"name": "ipv6", "address": "fd00:10:244::5", "expect": false},
+  {"name": "leading_zero", "address": "10.244.01.5", "expect": false},
+  {"name": "name_of_a_host", "address": "workspace.toy-shop.svc", "expect": false},
+  {"name": "empty", "address": "", "expect": false}
+ ],
+ "peers": [
+  {"name": "the_entry_pod", "addresses": ["10.244.1.7"], "peer": "10.244.1.7", "expect": true},
+  {"name": "another_pod", "addresses": ["10.244.1.7"], "peer": "10.244.1.8", "expect": false},
+  {"name": "the_loopback_address", "addresses": ["10.244.1.7"], "peer": "127.0.0.1", "expect": false},
+  {"name": "the_node", "addresses": ["10.244.1.7"], "peer": "172.18.0.2", "expect": false},
+  {"name": "empty_list", "about": "Before the entry pod runs and after the start of the stop.", "addresses": [], "peer": "10.244.1.7", "expect": false},
+  {"name": "second_address", "addresses": ["10.244.1.7", "fd00:10:244:1::7"], "peer": "fd00:10:244:1::7", "expect": true},
+  {"name": "ipv6_in_long_form", "addresses": ["fd00:10:244:1::7"], "peer": "fd00:0010:0244:0001:0000:0000:0000:0007", "expect": true},
+  {"name": "ipv4_in_an_ipv6_socket", "about": "A socket of the 2 families gives an IPv4 peer in this form.", "addresses": ["10.244.1.7"], "peer": "::ffff:10.244.1.7", "expect": true},
+  {"name": "other_ipv4_in_an_ipv6_socket", "addresses": ["10.244.1.7"], "peer": "::ffff:10.244.1.8", "expect": false},
+  {"name": "address_prefix", "addresses": ["10.244.1.70"], "peer": "10.244.1.7", "expect": false},
+  {"name": "peer_with_a_zone", "about": "A link-local peer is not an address of a pod.", "addresses": ["fe80::1"], "peer": "fe80::1%eth0", "expect": false},
+  {"name": "peer_is_a_name", "addresses": ["10.244.1.7"], "peer": "entry.toy-shop.svc", "expect": false},
+  {"name": "peer_is_empty", "addresses": ["10.244.1.7"], "peer": "", "expect": false},
+  {"name": "peer_is_a_number", "addresses": ["10.244.1.7"], "peer": 183763207, "expect": false},
+  {"name": "list_has_a_name", "addresses": ["entry.toy-shop.svc"], "peer": "entry.toy-shop.svc", "expect": false},
+  {"name": "list_has_a_network", "addresses": ["10.244.1.0/24"], "peer": "10.244.1.7", "expect": false},
+  {"name": "list_has_the_unspecified_address", "addresses": ["0.0.0.0"], "peer": "10.244.1.7", "expect": false}
+ ]
+}

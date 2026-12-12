@@ -30,7 +30,7 @@ from urllib.parse import unquote_plus, urlsplit
 from . import player as player_mod
 from . import stdio
 from .config import DEFAULT_BODY_LIMIT, BodyLimit, Config
-from .proxy_socket import LimitedServer, send_refusal
+from .proxy_socket import LOCAL, LimitedServer, Listen, send_refusal
 from .record import json_text
 from .tap import HOP_BY_HOP
 
@@ -456,8 +456,10 @@ class Proxy(LimitedServer, HTTPServer):
     # from the base record, and the proxy makes no outside call (SPEC.md section 7.10).
     player: player_mod.Player | None = None
 
-    def __init__(self, backend: Backend, record: Path, lock: threading.Condition) -> None:
-        super().__init__(("127.0.0.1", 0), Handler)
+    def __init__(
+        self, backend: Backend, record: Path, lock: threading.Condition, listen: Listen = LOCAL
+    ) -> None:
+        super().__init__((listen.host, 0), Handler, listen.peers)
         self.backend = backend
         self.record = record
         self.lock = lock
@@ -933,6 +935,7 @@ class Proxies:
         keep: int | None = None,
         body_limit: BodyLimit = BODY_LIMIT,
         budget: Budget | None = None,
+        listen: Listen = LOCAL,
     ) -> None:
         """`keep` is the most bytes of a body that the record keeps, or None for the default.
         `body_limit` sets the buffered limit, or "stream" for streamed backend uploads.
@@ -940,7 +943,7 @@ class Proxies:
         self.lock = threading.Condition()
         buffered_limit = BODY_LIMIT if body_limit == "stream" else body_limit
         self.budget = Budget(BODIES_TIMES * buffered_limit) if budget is None else budget
-        self.proxies = [kind(b, record, self.lock) for b in backends]
+        self.proxies = [kind(b, record, self.lock, listen) for b in backends]
         for p in self.proxies:
             if keep is not None:
                 p.keep = keep

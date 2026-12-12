@@ -5,19 +5,25 @@ text uses the standard library only, because the image has no Nookku install. Th
 gives the address of the bridge and the token of the test in the variables below.
 
 With the role `project`, the program gets the project copy and writes it to the project folder.
+It then waits until the network policy is active for the pod. With the role `probe`, it tries to
+connect to the bridge and to the cluster API. The image of these 2 roles is the trusted image.
+
 With the role `entry`, it starts the entry and carries its 3 streams. It exits with the code 3
 when the bridge sends the stop, when the connection closes and when a frame is not valid. The
 kernel then stops each process of the container.
 
-The program is in the untrusted domain: it has the user ID of the entry. The bridge trusts no
+With the role `entry`, the program is in the untrusted domain: it has the image and the user ID
+of the entry. The bridge trusts no
 byte that it sends, and the stop proof does not use it.
 """
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import queue
+import select
 import signal
 import socket
 import struct
@@ -27,6 +33,7 @@ import tarfile
 import threading
 import time
 import types
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +50,27 @@ STOP = 3
 DATA = 1024**2
 BLOCK = 64 * 1024
 CONNECT = 30.0
+# The address of the cluster API, for the init container and for a probe. A network policy must
+# stop each connection to it.
+API_HOST = "NOOKKU_RUNNER_API_HOST"
+API_PORT = "NOOKKU_RUNNER_API_PORT"
+# Each value below is a chosen value. The seconds between the starts of 2 tries to connect to an
+# address, the most open tries for an address, and the most seconds with no new try. After a
+# longer time, a result with no connection shows nothing.
+TRY = 0.1
+TRIES = 64
+GAP = 1.0
+# The seconds with no connection after which the policy is active for an entry pod, the most
+# seconds of this wait, and the exit code of the init container at that limit.
+SETTLE = 3.0
+SETTLE_LIMIT = 30.0
+NOT_ACTIVE = 6
+# The seconds in which a probe tries to connect, and the last seconds, which give its result. The
+# exit code if no try connects, and the exit code if only a try to the cluster API connects.
+PROBE_CONNECT = 30.0
+PROBE_RESULT = 10.0
+BLOCKED = 4
+REACHED = 5
 # The most seconds for the end of each other process before the file copy. A chosen value.
 QUIET = 10.0
 # The most bytes of input that wait for an entry that does not read. This is a chosen value.
@@ -92,7 +120,7 @@ class Link:
 
 
 def connect(role: str) -> Link:
-    sock = socket.create_connection((os.environ[HOST], int(os.environ[PORT])), timeout=CONNECT)
+    sock = socket.create_connection(address(HOST, PORT), timeout=CONNECT)
     sock.settimeout(None)
     link = Link(sock)
     hello = {"v": 1, "role": role, "token": os.environ[TOKEN]}
@@ -282,15 +310,98 @@ def entry(link: Link, folder: str, scratch: str) -> None:
             stop()
 
 
+def tries(addresses: list[tuple[str, int]], limit: float) -> Iterator[tuple[int | None, float]]:
+    """Start a new try to connect to each address each TRY seconds, until the limit. Give the
+    number of the address for each try that connects, -1 at the start and if no try started for
+    more than GAP seconds, and None at the end of each step. Each one has its time. A caller uses
+    this time and not its own clock, because the program can stop between the 2. A try stays
+    open after a later try starts, because a policy can drop a packet, and then the try gets no
+    result."""
+    waiting: list[list[socket.socket]] = [[] for _ in addresses]
+    now = time.monotonic()
+    end = now + limit
+    yield -1, now
+    while now < end:
+        before = now
+        for number, target in enumerate(addresses):
+            if len(waiting[number]) >= TRIES:
+                waiting[number].pop(0).close()
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.setblocking(False)
+            # Each other number is an error, so the try did not connect.
+            if sock.connect_ex(target) in (0, errno.EINPROGRESS):
+                waiting[number].append(sock)
+            else:
+                sock.close()
+        # Read the results for TRY seconds after the start of the tries, and 1 time after that.
+        # Thus a slow program also reads the result of each try.
+        begun = time.monotonic()
+        left = TRY
+        while left > 0:
+            left = max(0.0, begun + TRY - time.monotonic())
+            ready = select.select([], [sock for some in waiting for sock in some], [], left)[1]
+            for number, some in enumerate(waiting):
+                for sock in [sock for sock in some if sock in ready]:
+                    some.remove(sock)
+                    failed = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                    sock.close()
+                    if not failed:
+                        yield number, time.monotonic()
+        now = time.monotonic()
+        yield (-1 if now - before > GAP else None), now
+
+
+def address(host: str, port: str) -> tuple[str, int]:
+    return os.environ[host], int(os.environ[port])
+
+
+def settle() -> bool:
+    """Wait until the network policy is active for this pod. A cluster can enforce it late for a
+    new pod. True if no try connected to the cluster API for SETTLE seconds. This time starts at
+    the end of a step with no connection, so a step of any length cannot be all of it. The caller
+    has connected to the bridge, so the network of the pod is ready."""
+    since = None
+    for found, now in tries([address(API_HOST, API_PORT)], SETTLE_LIMIT):
+        if found is not None:
+            since = None
+        elif since is None:
+            since = now
+        elif now - since >= SETTLE:
+            return True
+    return False
+
+
+def probe() -> int:
+    """Try to connect to the bridge and to the cluster API from a pod with no entry label. A
+    network policy must stop the 2 connections. The exit code gives the result of the last
+    PROBE_RESULT seconds, because the cluster can enforce the policy late for a new pod."""
+    since = time.monotonic() + PROBE_CONNECT - PROBE_RESULT
+    found = set()
+    for number, now in tries([address(HOST, PORT), address(API_HOST, API_PORT)], PROBE_CONNECT):
+        if number is not None and now >= since:
+            found.add(number)
+    for number, code in ((-1, 1), (0, 0), (1, REACHED)):
+        if number in found:
+            return code
+    return BLOCKED
+
+
 def main(argv: list[str]) -> None:
     signal.signal(signal.SIGTERM, stop)
+    if argv[1:] == ["probe"]:
+        try:
+            code = probe()
+        except BaseException:
+            code = 1
+        os._exit(code)
     folder = os.environ.get(*PROJECT)
     if argv[1:] == ["project"]:
         try:
             project(connect("project"), folder)
+            code = 0 if settle() else NOT_ACTIVE
         except BaseException:
-            os._exit(1)
-        os._exit(0)
+            code = 1
+        os._exit(code)
     try:
         scratch = os.path.join(os.environ.get(*SCRATCH), FOLDER)
         os.mkdir(scratch, 0o700)

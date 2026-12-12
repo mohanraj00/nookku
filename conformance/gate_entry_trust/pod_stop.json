@@ -15,7 +15,7 @@
    "enableServiceLinks": false,
    "activeDeadlineSeconds": 900,
    "initContainers": [
-    {"name": "project", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+    {"name": "project", "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"}
    ],
    "containers": [
     {"name": "entry", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
@@ -40,7 +40,7 @@
    "activeDeadlineSeconds": 900,
    "nodeName": "kind-worker",
    "initContainers": [
-    {"name": "project", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+    {"name": "project", "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"}
    ],
    "containers": [
     {"name": "entry", "image": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
@@ -54,7 +54,7 @@
      "restartCount": 0,
      "ready": true,
      "containerID": "containerd://a7d3f1b9c5e2084b6d1f3a5c7e9b0d2f4a6c8e1b3d5f7a9c0e2b4d6f8a1c3e5b",
-     "imageID": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e",
+     "imageID": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012",
      "state": {
       "terminated": {
        "exitCode": 0,
@@ -243,6 +243,23 @@
    "about": "Rule 5. The create answer has no init container.",
    "changes": [
     {"in": "created", "path": ["spec", "initContainers"], "remove": true}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "other_init_image",
+   "about": "Rule 5. The init container has the image of the entry.",
+   "changes": [
+    {"in": "read", "path": ["spec", "initContainers", 0, "image"], "value": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}
+   ],
+   "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
+  },
+  {
+   "name": "no_init_image",
+   "about": "Rule 5. The 2 pods have no image of the init container.",
+   "changes": [
+    {"in": "created", "path": ["spec", "initContainers", 0, "image"], "remove": true},
+    {"in": "read", "path": ["spec", "initContainers", 0, "image"], "remove": true}
    ],
    "expect": "the pod does not have 1 container with the name entry and the 1 init container of the create answer"
   },

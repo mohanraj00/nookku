@@ -47,6 +47,7 @@
  "hellos": [
   {"name": "entry", "payload": "{\"v\": 1, \"role\": \"entry\", \"token\": \"toy-shop-token-1\"}", "role": "entry", "token": "toy-shop-token-1", "expect": null},
   {"name": "project", "payload": "{\"role\":\"project\",\"token\":\"toy-shop-token-1\",\"v\":1}", "role": "project", "token": "toy-shop-token-1", "expect": null},
+  {"name": "role_of_the_probe", "about": "A probe pod sends no hello.", "payload": "{\"v\": 1, \"role\": \"probe\", \"token\": \"toy-shop-token-1\"}", "role": "entry", "token": "toy-shop-token-1", "expect": "the hello has another role"},
   {"name": "wrong_token", "payload": "{\"v\": 1, \"role\": \"entry\", \"token\": \"toy-shop-token-2\"}", "role": "entry", "token": "toy-shop-token-1", "expect": "the hello has a wrong token"},
   {"name": "token_prefix", "payload": "{\"v\": 1, \"role\": \"entry\", \"token\": \"toy-shop-token\"}", "role": "entry", "token": "toy-shop-token-1", "expect": "the hello has a wrong token"},
   {"name": "empty_token", "payload": "{\"v\": 1, \"role\": \"entry\", \"token\": \"\"}", "role": "entry", "token": "toy-shop-token-1", "expect": "the hello has a wrong token"},

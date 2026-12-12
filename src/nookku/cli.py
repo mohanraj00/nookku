@@ -29,6 +29,7 @@ from nookku import (
     node_helper,
     openinference,
     performance,
+    pod_starter,
     print_mode,
     seal,
     state,
@@ -465,6 +466,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _replay_parser(sub)
     gate_cli.add_parser(sub, TESTS_DIR_HELP)
     differential_cli.add_parser(sub, TESTS_DIR_HELP)
+    pod_starter.add_parser(sub)
     _dashboard_parser(sub)
     _adjudicate_parser(sub)
     _evaluation_parser(sub)
@@ -593,6 +595,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The root comes first, before a message of the move below, also in output with stderr
         # in the same pipe.
         print(f"Project root: {args.root.resolve()}", flush=True)
+    if args.command == "pod-starter":
+        return pod_starter.command(args)
     untrusted = args.command == "gate" and args.gate_command == "run"
     if untrusted and (args.entry_account is not None or args.entry_pod):
         # gate.run moves an old state folder after its platform and account checks.

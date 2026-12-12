@@ -1,0 +1,97 @@
+{
+ "about": "The result of the probe pod of the pod runner (SPEC.md section 7.15, A run with the pod runner). With no change, the probe pod of a toy shop run could not connect to the bridge: the result has no reason, and the probe passes.",
+ "created": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-probe-0a1b2c3d4e5f6a7b",
+   "namespace": "toy-shop-entries",
+   "uid": "8d3f5a17-2b6c-4e09-b1d4-7a9c0e2f4b68",
+   "labels": {"app.kubernetes.io/name": "nookku", "app.kubernetes.io/component": "probe"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "containers": [
+    {"name": "probe", "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"}
+   ]
+  },
+  "status": {"phase": "Pending"}
+ },
+ "read": {
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+   "name": "nookku-probe-0a1b2c3d4e5f6a7b",
+   "namespace": "toy-shop-entries",
+   "uid": "8d3f5a17-2b6c-4e09-b1d4-7a9c0e2f4b68",
+   "labels": {"app.kubernetes.io/name": "nookku", "app.kubernetes.io/component": "probe"}
+  },
+  "spec": {
+   "restartPolicy": "Never",
+   "nodeName": "kind-worker",
+   "containers": [
+    {"name": "probe", "image": "registry.example/nookku@sha256:2c4e6a8091b3d5f7192b3d4f5a6c7e8091a3b5c7d9e0f2143658709badcfe012"}
+   ]
+  },
+  "status": {
+   "phase": "Failed",
+   "podIP": "10.244.1.9",
+   "containerStatuses": [
+    {
+     "name": "probe",
+     "restartCount": 0,
+     "ready": false,
+     "started": false,
+     "containerID": "containerd://5e7a9c1b3d5f70826a4c6e8b0d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f",
+     "state": {
+      "terminated": {
+       "exitCode": 4,
+       "reason": "Error",
+       "startedAt": "2026-12-11T10:14:00Z",
+       "finishedAt": "2026-12-11T10:14:05Z",
+       "containerID": "containerd://5e7a9c1b3d5f70826a4c6e8b0d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "cases": [
+  {"name": "no_connection", "about": "The runner could not connect and ended with the exit code 4.", "changes": [], "expect": null},
+  {"name": "connected", "about": "The runner connected to the bridge and ended with the exit code 0.", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated"], "value": {"exitCode": 0, "reason": "Completed", "startedAt": "2026-12-11T10:14:00Z", "finishedAt": "2026-12-11T10:14:01Z"}}], "expect": "a pod with no entry label connected to the bridge, so the cluster does not enforce the network policy"},
+  {"name": "exit_code_0_with_the_reason_error", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 0}], "expect": "a pod with no entry label connected to the bridge, so the cluster does not enforce the network policy"},
+  {"name": "create_answer_is_a_status", "changes": [{"in": "created", "path": [], "value": {"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": 403}}], "expect": "the create answer is not a pod object"},
+  {"name": "create_answer_is_a_list", "changes": [{"in": "created", "path": [], "value": []}], "expect": "the create answer is not a pod object"},
+  {"name": "read_answer_is_a_status", "about": "The pod is not in the cluster.", "changes": [{"in": "read", "path": [], "value": {"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": 404}}], "expect": "the read answer is not a pod object"},
+  {"name": "read_answer_is_null", "changes": [{"in": "read", "path": [], "value": null}], "expect": "the read answer is not a pod object"},
+  {"name": "other_uid", "about": "Another pod has the name of the probe pod.", "changes": [{"in": "read", "path": ["metadata", "uid"], "value": "0d7c3b1e-52a9-4f0b-8f6e-91c2a7d4e3b5"}], "expect": "the pod does not have the UID, the name and the namespace of the create answer"},
+  {"name": "other_name", "changes": [{"in": "read", "path": ["metadata", "name"], "value": "nookku-probe-ffffffffffffffff"}], "expect": "the pod does not have the UID, the name and the namespace of the create answer"},
+  {"name": "other_namespace", "changes": [{"in": "read", "path": ["metadata", "namespace"], "value": "default"}], "expect": "the pod does not have the UID, the name and the namespace of the create answer"},
+  {"name": "create_answer_with_no_uid", "changes": [{"in": "created", "path": ["metadata", "uid"], "remove": true}], "expect": "the pod does not have the UID, the name and the namespace of the create answer"},
+  {"name": "other_image", "about": "The image of a pod can change after the create.", "changes": [{"in": "read", "path": ["spec", "containers", 0, "image"], "value": "registry.example/toy-shop@sha256:9f2b6c1d4e7a8b0c3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a8b9c0d1e"}], "expect": "the probe pod does not have the image of the create answer"},
+  {"name": "create_answer_with_no_image", "changes": [{"in": "created", "path": ["spec", "containers", 0, "image"], "remove": true}, {"in": "read", "path": ["spec", "containers", 0, "image"], "remove": true}], "expect": "the probe pod does not have the image of the create answer"},
+  {"name": "second_container_in_the_spec", "changes": [{"in": "read", "path": ["spec", "containers", 1], "value": {"name": "proxy", "image": "registry.example/proxy:1"}}], "expect": "the probe pod does not have the image of the create answer"},
+  {"name": "no_status_of_a_container", "about": "The cluster did not start the container.", "changes": [{"in": "read", "path": ["status"], "value": {"phase": "Pending"}}], "expect": "the probe pod did not end"},
+  {"name": "empty_list_of_statuses", "changes": [{"in": "read", "path": ["status", "containerStatuses"], "value": []}], "expect": "the probe pod did not end"},
+  {"name": "waiting", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state"], "value": {"waiting": {"reason": "ContainerCreating"}}}], "expect": "the probe pod did not end"},
+  {"name": "running", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state"], "value": {"running": {"startedAt": "2026-12-11T10:14:00Z"}}}], "expect": "the probe pod did not end"},
+  {"name": "no_state", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state"], "remove": true}], "expect": "the probe pod did not end"},
+  {"name": "two_states", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "running"], "value": {"startedAt": "2026-12-11T10:14:00Z"}}], "expect": "the probe pod did not end"},
+  {"name": "other_container", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "name"], "value": "entry"}], "expect": "the pod status does not have 1 container with the name probe"},
+  {"name": "two_containers", "about": "An admission step added a container.", "changes": [{"in": "read", "path": ["status", "containerStatuses", 1], "value": {"name": "proxy", "restartCount": 0, "state": {"running": {"startedAt": "2026-12-11T10:14:00Z"}}}}], "expect": "the pod status does not have 1 container with the name probe"},
+  {"name": "statuses_is_an_object", "changes": [{"in": "read", "path": ["status", "containerStatuses"], "value": {"name": "probe"}}], "expect": "the pod status does not have 1 container with the name probe"},
+  {"name": "restarted", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "restartCount"], "value": 1}], "expect": "the probe container has a restart count that is not 0"},
+  {"name": "restart_count_false", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "restartCount"], "value": false}], "expect": "the probe container has a restart count that is not 0"},
+  {"name": "no_restart_count", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "restartCount"], "remove": true}], "expect": "the probe container has a restart count that is not 0"},
+  {"name": "connected_to_the_cluster_api", "about": "The runner could not connect to the bridge, but it connected to the cluster API.", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 5}], "expect": "a pod with no entry label connected to the cluster API, so the cluster does not enforce the network policy"},
+  {"name": "exit_code_1", "about": "The runner program had an error.", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 1}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "exit_code_3", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 3}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "exit_code_137", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated"], "value": {"exitCode": 137, "reason": "OOMKilled"}}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "exit_code_4_with_another_reason", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "reason"], "value": "ContainerStatusUnknown"}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "exit_code_is_text", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": "4"}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "exit_code_4_as_a_number_with_point", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 4.0}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "exit_code_false", "about": "false is not the exit code 0.", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": false}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "terminated_is_text", "changes": [{"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated"], "value": "Error"}], "expect": "the probe container did not end with the reason Error and the exit code 4"},
+  {"name": "uid_rule_before_the_exit_code", "changes": [{"in": "read", "path": ["metadata", "uid"], "value": "0d7c3b1e-52a9-4f0b-8f6e-91c2a7d4e3b5"}, {"in": "read", "path": ["status", "containerStatuses", 0, "state", "terminated", "exitCode"], "value": 0}], "expect": "the pod does not have the UID, the name and the namespace of the create answer"}
+ ]
+}

@@ -149,6 +149,10 @@ Print the guide that connects a test to the app ([setup.md](../../src/nookku/set
 
 Run the tap proxy in front of the agent ([SPEC.md section 4](../../SPEC.md#4-tap)). Page: [`nookku tap`](commands/tap.md).
 
+### `nookku pod-starter`
+
+Run the service that makes the entry pods of `nookku gate run --entry-pod` ([SPEC.md section 7.15](../../SPEC.md#a-run-with-the-pod-runner)). The command is not in a release yet. Page: [`nookku pod-starter`](commands/pod-starter.md).
+
 ## Internal commands
 
 The relays and the bridge run these commands. You do not run them yourself. `nookku --help` does not show these commands.
