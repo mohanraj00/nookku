@@ -269,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         if reason is not None:
             self._refuse(400, reason)
             return
-        name = self.server.new_name(kind, request["limits"]["deadline"])
+        name = self.server.new_name(kind, pod_template.deadline(kind, request))
         if name is None:
             self._refuse(503, f"the pod starter has {PODS} pods")
             return
