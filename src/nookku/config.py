@@ -27,6 +27,8 @@ OLD_STATE_DIR = ".verbatim-relay"
 CHECK_MESSAGE = "Hello from nookku check. What can you help me with?"
 # The values of model_reply_match (SPEC.md section 8.6).
 MATCHES = ("exact", "normalized", "off")
+# The values of the key citation_evidence (SPEC.md section 8.6, "Citation evidence").
+EVIDENCE = ("record", "app")
 DEFAULT_BODY_LIMIT = 64 * 1024 * 1024
 BodyLimit = int | Literal["stream"]
 
@@ -128,6 +130,9 @@ class Config:
     # True: a reply that is not a JSON object gives a citation_missing finding. It needs
     # citation_field (SPEC.md section 8.6).
     citation_required_json: bool = False
+    # The evidence that resolves a locator in the citation_not_read check: `record`, or `app`
+    # for the tool spans of the app also (SPEC.md section 8.6, "Citation evidence").
+    citation_evidence: str = "record"
     # True: nookku transcript --trace shows a repeated text one time (SPEC.md section 9.2).
     transcript_compact: bool = False
     # False: start does not start the chat page with the test (SPEC.md section 5, #328).
@@ -382,6 +387,13 @@ def check(data: Any) -> dict[str, Any]:
     if data.get("citation_required_json", False) and not data.get("citation_field", ""):
         raise ConfigError(
             f"{FILE}: 'citation_required_json' is true, but 'citation_field' is empty, so the "
+            "check does not run. Set 'citation_field' to a dot path such as sources"
+        )
+    if data.get("citation_evidence", "record") not in EVIDENCE:
+        raise ConfigError(f'{FILE}: \'citation_evidence\' must be "record" or "app"')
+    if data.get("citation_evidence") == "app" and not data.get("citation_field", ""):
+        raise ConfigError(
+            f"{FILE}: 'citation_evidence' is \"app\", but 'citation_field' is empty, so the "
             "check does not run. Set 'citation_field' to a dot path such as sources"
         )
     if not is_rules(data.get("replay_ignore", {})):
