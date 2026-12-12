@@ -280,6 +280,8 @@ class Watch(threading.Thread):
         self.cluster = cluster
         self.pods: dict[str, dict[str, Any]] = {}
         self.most: dict[str, int] = {}
+        # The last state of the container of the last probe pod.
+        self.probe: dict[str, Any] = {}
         self._end = threading.Event()
 
     def __enter__(self) -> Watch:
@@ -298,6 +300,9 @@ class Watch(threading.Thread):
     def look(self) -> None:
         for pod in self.cluster.get("pods", "-n", ENTRIES)["items"]:
             if pod["metadata"].get("labels") != ENTRY_LABELS:
+                rows = pod.get("status", {}).get("containerStatuses") or [{}]
+                if rows[0].get("name") == "probe":
+                    self.probe = rows[0].get("state", {})
                 continue
             self.pods[pod["metadata"]["name"]] = pod
             container = self.running(pod)
@@ -518,6 +523,11 @@ class Proof:
         with Watch(self.c) as watch:
             out = self.inside("gate", case)
         self.pods[case] = [pod_facts(pod) for pod in watch.pods.values()]
+        # If the gate starts no test, this is the only text that gives the reason.
+        self.notes.setdefault("gates", {})[case] = {
+            **{key: out.get(key) for key in ("exit", "error", "tests")},
+            "probe": watch.probe,
+        }
         return out, watch.after()
 
     def control(self) -> dict[str, Any]:
