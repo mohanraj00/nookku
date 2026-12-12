@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "tests": [
+    {"name": "hosted", "script": "script.jsonl", "entry": "hosted", "limits": {"retrieval_miss": 0}},
+    {"name": "offline", "script": "script.jsonl", "entry": "offline", "limits": {"retrieval_miss": 0}}
+  ],
+  "totals": [{"check": "retrieval_miss", "most": 0}]
+}

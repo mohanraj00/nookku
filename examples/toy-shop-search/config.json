@@ -1,0 +1,9 @@
+{
+  "entry": ["python3", "agent.py", "hosted"],
+  "entries": {
+    "hosted": ["python3", "agent.py", "hosted"],
+    "offline": ["python3", "agent.py", "offline"]
+  },
+  "models": [],
+  "spec": ["APP_SPEC.md"]
+}

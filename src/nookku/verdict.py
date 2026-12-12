@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from nookku import answer_key, app_spec, gate_trust, issues, seal
+from nookku import answer_key, app_spec, gate_trust, issues, retrieval, seal
 from nookku.answer_check import KEY_UNUSABLE
 from nookku.citations import SCOPE_UNUSABLE
 from nookku.record import RecordError, json_text, loads, read_manifest
@@ -247,6 +247,7 @@ def compute(
     if manifest.get("answer_key") is not None:
         problems += _key_problems(findings)
     problems += _key_problems(findings, "citation_out_of_scope", SCOPE_UNUSABLE)
+    problems += _key_problems(findings, retrieval.CHECK, retrieval.UNUSABLE)
     counted = dict(counts)
     tally = None
     if adjudications is not None:

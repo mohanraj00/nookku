@@ -65,6 +65,7 @@ def running(
     own_key = bridge._start_key(folder)
     if own_key is not None:
         config.answer_key, config.answer_key_data = own_key
+    bridge.refuse_retrieval(config.answer_key, config.answer_key_data, config.retrieval)
     copy = script.copy_in(folder)
     persona = folder / simulated_user.COPY
     pid_start = process_start(os.getpid())
@@ -122,6 +123,8 @@ def running(
         "answer_key": config.answer_key,
         # The actions that need an approval (SPEC.md section 7.18).
         "approvals": config.approvals,
+        # The search call of the retrieval check, or None (SPEC.md section 7.17).
+        "retrieval": config.retrieval,
         "tester_sessions": [tester_session] if tester_session else [],
         "model_sessions": [],
         "codex_gate": {"start": bridge._start_gate(folder), "end": None},
