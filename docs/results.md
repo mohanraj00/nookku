@@ -550,7 +550,7 @@ This is 1 run of each version with 1 [scripted test](reference/glossary.md#scrip
 
 ### An untrusted gate entry in its own pod
 
-I ran gate runs with `--entry-pod` in a kind cluster on 2026-12-12, with the code of this repo after 1.2.0 and no model ([data](../proofs/entry-pod/results.json), [method](../scripts/proof_entry_pod.py)). The cluster has kind v0.33.0, Kubernetes v1.37.0, 2 nodes and the network of kind. The gate runs in a Workspace pod with no root, no capability and no token of the cluster API. The deploy file is [examples/pod-starter/pod-starter.yaml](../examples/pod-starter/pod-starter.yaml) with the images and the address of this cluster. Each of the 9 checks passed:
+I ran gate runs with `--entry-pod` in a kind cluster on 2026-12-12, with no model and the code of commit 132863d5, which is before the version commit of 1.3.0 ([data](../proofs/entry-pod/results.json), [method](../scripts/proof_entry_pod.py)). The cluster has kind v0.33.0, Kubernetes v1.37.0, 2 nodes and the network of kind. The gate runs in a Workspace pod with no root, no capability and no token of the cluster API. The deploy file is [examples/pod-starter/pod-starter.yaml](../examples/pod-starter/pod-starter.yaml) with the images and the address of this cluster. Each of the 9 checks passed:
 
 | Check | Result |
 |---|---|
