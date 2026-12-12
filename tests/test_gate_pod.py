@@ -635,6 +635,32 @@ def test_the_project_copy_has_no_private_folder_of_nookku(
         assert copied == ["data", "shop.py"]
 
 
+def test_a_test_with_its_own_answer_key_uses_it_and_its_pod_does_not_get_it(shop: Shop) -> None:
+    key = {
+        "source": "the toy shop",
+        "version": "1",
+        "answers": [{"question": "Is the mug in stock?", "answer": "In stock."}],
+    }
+    (shop.root / "keys" / "stock.json").write_text(json.dumps(key))
+    # The gate file names the key with a link, so the path is not below the folder `keys`.
+    (shop.root / "stock-key.json").symlink_to("keys/stock.json")
+    shop.file = shop.root / "gate.json"
+    (shop.root / "shop.jsonl").write_bytes((shop.gates / "shop.jsonl").read_bytes())
+    answers = {"file": "stock-key.json", "match": "exact"}
+    limits = {"answer_key_mismatch": 0, "answer_key_missing": 0}
+    test = {"name": "stock", "script": "shop.jsonl", "answers": answers, "limits": limits}
+    shop.file.write_text(json.dumps({"v": 1, "tests": [test], "entry_trust": "untrusted"}))
+    folder, ledger, result = shop.run()
+    assert result["verdict"] == "pass", result
+    checks = {c["check"]: c["verdict"] for c in result["tests"][0]["checks"]}
+    assert checks["entry_trust"] == checks["answers"] == "pass"
+    assert ledger["tests"][0]["answer_key"]["file"] == "keys/stock.json"
+    assert gate.verify(folder)[1] is None
+    for pod in shop.starter.pods.values():
+        names = {p.name for p in (pod.folder / "project").rglob("*") if p.is_file()}
+        assert not names & {"stock.json", "stock-key.json", "returns.json"}
+
+
 def test_a_failed_delete_after_a_proven_stop_is_in_the_bridge_log(shop: Shop) -> None:
     shop.starter.fail.add("delete")
     _, ledger, result = shop.run()

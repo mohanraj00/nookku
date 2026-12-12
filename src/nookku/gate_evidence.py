@@ -294,6 +294,14 @@ def proved(
     return passed
 
 
+def read_bytes(path: Path) -> bytes | None:
+    """The bytes of a file, or None if it cannot be read."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def read_json(data: bytes | None) -> Any:
     if data is None:
         return None

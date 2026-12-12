@@ -2,6 +2,12 @@
 
 Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/project/nookku/#history), [verbatim-relay](https://pypi.org/project/verbatim-relay/#history)). 0.2.0 has no upload, so its date is the day of [its tag](https://github.com/mohanraj00/nookku/commit/v0.2.0).
 
+## Unreleased
+
+- **An answer key for each test of a gate file.** A test of a gate file can name its own answer key with the key `answers`: the key file and its rule (`match`, `tolerance` and `field`). Thus one project with one app spec can have a key for each group of cases. A test with `answers` checks only the questions of its own key, and a test with no `answers` uses the key of the app spec, as before. The run reads each key file before the first test. It refuses the gate file if it cannot use a key file, or if the policy key `answer_keys` does not protect it. The seal covers the copy of each key, and the new check `answers` of the result shows that the test used that key. In the untrusted entry mode, the key file is a private path. See [gate-a-release.md](docs/how-to/gate-a-release.md#give-a-test-its-own-answer-key) and [SPEC.md section 7.15](SPEC.md#715-gate-run) ([#806](https://github.com/mohanraj00/nookku/issues/806)).
+- **Compatibility of the gate file and the gate result.** The gate file version stays 1, and the gate result version stays 1. The key `answers` is optional, and a gate file with no such key gives the ledger and the result of 1.2.0. Nookku 1.2.0 and older refuse a gate file with the key `answers`: they run no test and exit with 2. The result gets only the new value `answers` of `check`, which version 1 permits ([gate-result.md](docs/reference/gate-result.md#the-change-rule)). The row of a test with `answers` in `run.json` has the new key `answer_key`.
+- **Finding record format 1.1.** A finding record of an answer key mismatch has the new key `key_file` in `expected`: the path of the key file of its test. Such a record has the version `1.1`. A record of an issue row keeps the version `1.0`. A reader of `1.0` reads a record of `1.1`, because a new minor version only adds fields ([SPEC.md section 10.4](SPEC.md#104-version-rules)). The schema of `nookku finding schema` names the new key.
+
 ## 1.2.0
 
 Released 2026-12-09.

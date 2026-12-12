@@ -502,8 +502,28 @@ def test_the_relay_denies_a_gate_run_of_the_model(command: str, denied: bool) ->
     assert (commands.drive(command) is not None) == denied
 
 
-def _case_test(folder: Path, given: dict) -> bytes:
-    """A sealed test folder with the records of a case, and the bytes of its script."""
+def _case_key(given: dict) -> tuple[dict, bytes] | None:
+    """The manifest key `answer_key` and the bytes of the key file of a case test, or None."""
+    if "answer_key" not in given:
+        return None
+    key = given["answer_key"]
+    data = key["text"].encode("utf-8")
+    text = json.loads(key["text"])
+    record = {
+        "file": key["file"],
+        "sha256": seal.sha256_of(data),
+        "source": text["source"],
+        "version": text["version"],
+        "field": key["field"],
+        "match": key["match"],
+        "tolerance": key["tolerance"],
+    }
+    return record, data
+
+
+def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
+    """A sealed test folder with the records of a case, and the bytes of its script. `rules`
+    gives the policy keys of the manifest."""
     folder.mkdir(parents=True)
     during = given.get("during") or [None] * len(given["messages"])
     rows = [
@@ -515,7 +535,7 @@ def _case_test(folder: Path, given: dict) -> bytes:
         "test": folder.name,
         "entry": given["entry"],
         "entry_name": given["entry_name"],
-        "policy": {},
+        "policy": rules or {},
         "config_sha256": {},
         "spec": [],
         "script": {"source": None, "file": "script.jsonl", "sha256": script.sha256(body)},
@@ -534,6 +554,11 @@ def _case_test(folder: Path, given: dict) -> bytes:
             if (base / n).is_file()
         }
         manifest["replay"] = {"base": given["recorded"], "files": files, "ignore": {}}
+    key = _case_key(given)
+    if key is not None:
+        # The bridge writes the manifest key and the copy of the key file (SPEC.md 7.17).
+        manifest["answer_key"] = key[0]
+        (folder / "answer_key.json").write_bytes(key[1])
     (folder / "manifest.json").write_text(json.dumps(manifest))
     findings = {"counts": given["counts"]}
     for key in ("second_messages", "outside_failures", "answers"):
@@ -550,6 +575,9 @@ def _case_test(folder: Path, given: dict) -> bytes:
     _records(folder, given["messages"], given["replies"], given.get("tap"))
     (folder / "script.jsonl").write_bytes(body)
     seal.write(folder)
+    if "change" in given:
+        with (folder / given["change"]).open("a") as fh:
+            fh.write("\n")
     return body
 
 
@@ -601,14 +629,21 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
             rows.append(gate.ledger_row(name, None, given["errors"][name], None, pin))
             continue
         folder = tests_dir / f"t-{name}"
-        inputs[name] = {"script.jsonl": _case_test(folder, given["tests"][name])}
+        rules = given.get("policy", {})
+        inputs[name] = {"script.jsonl": _case_test(folder, given["tests"][name], rules)}
         if "persona" in given["tests"][name]:
             inputs[name]["persona"] = given["tests"][name]["persona"].encode("utf-8")
-        pinned = {"entry": given["tests"][name]["entry"], "policy": {}, "spec": []}
+        pinned = {"entry": given["tests"][name]["entry"], "policy": rules, "spec": []}
         pinned["config_sha256"] = {}
         if "entry_trust" in given:
             pinned["verdict_limits"] = sorted(given["tests"][name]["limits"])
-        rows.append(gate.ledger_row(name, folder, None, pinned, pin))
+        # Only a test with the key `answers` of the gate file has the copy of its key in
+        # inputs/ and the key `answer_key` in its ledger row (SPEC.md section 7.15).
+        key = _case_key(given["tests"][name]) if test["answers"] is not None else None
+        if key is not None:
+            inputs[name][gate.ANSWERS_COPY] = key[1]
+        own = None if key is None else key[0]
+        rows.append(gate.ledger_row(name, folder, None, pinned, pin, own))
     proof_rows, copies = [], {}
     for n, proof in enumerate(gate.parse_proofs(data), 1):
         found = given["proofs"][proof["path"]]
@@ -698,7 +733,9 @@ def test_verify_gives_an_inconclusive_result_its_own_exit_code(
 
 def test_the_cases_cover_a_pass_a_fail_and_a_missing_test() -> None:
     assert {c.name for c in CASES} >= {"pass", "fail", "missing_test"}
-    assert {c.name for c in REFUSED} == {"refused_answer_key"}
+    assert {c.name for c in REFUSED} == {"refused_answer_key", "refused_answers_tolerance"}
+    answers = {"answers_two_keys", "answers_question_not_asked", "answers_app_spec_key"}
+    assert {c.name for c in CASES} >= answers | {"answers_key_changed"}
     proofs = {"proof_pass", "proof_missing", "proof_stale", "proof_above_limit"}
     assert {c.name for c in CASES} >= proofs
 

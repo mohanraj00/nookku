@@ -215,11 +215,11 @@ def _base(manifest: dict[str, object]) -> tuple[dict[str, object], dict[str, obj
 def test_the_base_of_a_replay_check_needs_the_runner_of_the_ledger(
     ledger: dict[str, str], base: dict[str, str]
 ) -> None:
-    from nookku import gate
+    from nookku import gate_base
 
     want = {"base": "t-base", "changed": 0, "recorded": False}
     pin, info = _base(_manifest(base, entry_pod=RECORD))
-    problem = gate._base_problem(want, pin, info, ledger)
+    problem = gate_base.problem(want, pin, info, ledger)
     if ledger == base:
         assert problem is None
     else:
@@ -227,4 +227,4 @@ def test_the_base_of_a_replay_check_needs_the_runner_of_the_ledger(
             "The base test t-base does not record the untrusted entry mode and a proven stop."
         )
     # A ledger of the default mode does not read the mode of the base.
-    assert gate._base_problem(want, {**pin, "files": pin["files"]}, info, None) is None
+    assert gate_base.problem(want, {**pin, "files": pin["files"]}, info, None) is None

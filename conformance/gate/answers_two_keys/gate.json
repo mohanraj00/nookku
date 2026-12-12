@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock",
+   "script": "scripts/stock.jsonl",
+   "limits": {
+    "answer_key_mismatch": 0,
+    "answer_key_missing": 0
+   },
+   "answers": {
+    "file": "keys/stock.json",
+    "field": "count",
+    "match": "number",
+    "tolerance": "0.5"
+   }
+  },
+  {
+   "name": "refusals",
+   "script": "scripts/refusals.jsonl",
+   "limits": {
+    "answer_key_mismatch": 0,
+    "answer_key_missing": 0
+   },
+   "answers": {
+    "file": "keys/refusals.json",
+    "field": "outcome",
+    "match": "exact"
+   }
+  }
+ ]
+}

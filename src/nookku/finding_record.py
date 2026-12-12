@@ -25,13 +25,16 @@ from nookku import seal
 from nookku.record import Exchange, RecordError, json_text, loads, lone_surrogate, read_tap
 
 NAME = "nookku.finding"
-# The version of the records that this module writes: `<major>.<minor>`.
+# The newest version of the records that this module writes: `<major>.<minor>`. A record gets
+# the lowest minor version that has each of its fields (SPEC.md section 10.4).
 MAJOR = 1
-VERSION = f"{MAJOR}.0"
+VERSION = f"{MAJOR}.1"
 SCHEMA = "finding_record.schema.json"
 MISMATCH = "answer_key_mismatch"
 ISSUE = "issue_row"
 KINDS = (MISMATCH, ISSUE)
+# Version 1.1 adds `key_file` to `expected`, which only a mismatch has (#806).
+VERSIONS = {MISMATCH: VERSION, ISSUE: f"{MAJOR}.0"}
 # A record is a confirmed defect of the agent, so version 1 has one outcome.
 OUTCOME = "agent_wrong"
 AUTHOR_TYPES = ("human", "model")
@@ -187,6 +190,9 @@ def _expected_problem(value: Any, kind: str) -> str | None:
         return "the tolerance of its expected is not null"
     if not isinstance(value.get("field"), str):
         return "the field of its expected is not a string"
+    # A record of version 1.0 has no key_file. A reader of 1.1 accepts that.
+    if "key_file" in value and not (isinstance(value["key_file"], str) and value["key_file"]):
+        return "the key_file of its expected is not a string that is not empty"
     return None
 
 
@@ -433,7 +439,7 @@ class _Test:
         names = [*SOURCES[kind], *([self.script[0]] if self.script else [])]
         record = {
             "record": NAME,
-            "version": VERSION,
+            "version": VERSIONS[kind],
             "id": f"{self.name}/{kind}/{n}",
             "kind": kind,
             "test": self.name,
@@ -499,6 +505,9 @@ def _mismatches(test: _Test) -> list[tuple[int, dict[str, Any]]]:
         raise ExportError(f"Test {test.name}: the answer key cannot be used: {e}.") from None
     if test.files.get(KEY_COPY) != spec["sha256"]:
         raise ExportError(f"Test {test.name}: {KEY_COPY} is not the file of the seal.")
+    if not isinstance(spec.get("file"), str) or not spec["file"]:
+        text = f"Test {test.name}: the key answer_key of {MANIFEST} does not name its file."
+        raise ExportError(text)
     shown = {a["turn"]: a for a in report["answers"]}
     out = []
     for number in confirmed:
@@ -521,6 +530,7 @@ def _mismatches(test: _Test) -> list[tuple[int, dict[str, Any]]]:
                 "match": rule["match"],
                 "tolerance": None if tolerance is None else _decimal_text(tolerance),
                 "field": field,
+                "key_file": spec["file"],
             },
             "observed": value if isinstance(value, str) else None,
             "issue": None,

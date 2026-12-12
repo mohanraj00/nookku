@@ -32,6 +32,7 @@ def _inside(root: Path, path: Path) -> list[str]:
 def _prepare(
     runner: PodRunner,
     root: Path,
+    gate_file: Path,
     tests_dir: Path,
     tests: list[dict[str, Any]],
     egress: dict[str, Any],
@@ -61,6 +62,10 @@ def _prepare(
     # The token of the pod starter gives the right to make a pod, so the entry does not get it.
     token_file = os.environ.get(pod_client.TOKEN_FILE)
     keys += _inside(root, Path(token_file)) if token_file else []
+    # The key of a test with `answers` is relative to the folder of the gate file.
+    for test in tests:
+        if test.get("answers"):
+            keys += _inside(root, gate_file.parent / test["answers"]["file"])
     keys = list(dict.fromkeys(keys))
     variables = gate_account.entry_variables(root)
     try:
@@ -83,7 +88,7 @@ def prepare(
     """Check the trust boundary of the runner before the run makes any gate folder. Return the
     variables of `entry_env`."""
     if isinstance(runner, PodRunner):
-        return _prepare(runner, root, tests_dir, tests, egress)
+        return _prepare(runner, root, gate_file, tests_dir, tests, egress)
     return gate_account.prepare(runner, root, gate_file, tests_dir, tests)
 
 

@@ -1,0 +1,47 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "policy": {
+  "answer_keys": [
+   "keys"
+  ]
+ },
+ "tests": {
+  "stock": {
+   "messages": [
+    "How many blue mugs?",
+    "How many teapots?",
+    "How many red mugs?"
+   ],
+   "replies": [
+    true,
+    true,
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {},
+   "counts": {
+    "agent_error": 0,
+    "answer_key_mismatch": 0,
+    "answer_key_missing": 0
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   },
+   "answer_key": {
+    "file": "keys/stock.json",
+    "text": "{\"source\": \"the stock list of the toy shop, 2026-12-01\", \"version\": \"5\", \"answers\": [{\"question\": \"How many blue mugs?\", \"answer\": 12}, {\"question\": \"How many teapots?\", \"answer\": 4}, {\"question\": \"How many red mugs?\", \"answer\": 3}]}\n",
+    "field": "count",
+    "match": "number",
+    "tolerance": "0.5"
+   },
+   "change": "answer_key.json"
+  }
+ }
+}
