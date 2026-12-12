@@ -106,15 +106,13 @@ def test_the_digest_of_an_image_comes_from_its_own_row(host):
         host.image_digest(table, "docker.io/library/other:1")
 
 
-def test_only_the_references_of_kind_load_are_removed(host):
+def test_the_references_of_an_image_come_from_the_node(host):
     digest = "@sha256:" + "3" * 64
-    names = [
-        f"docker.io/library/import-2026-12-12{digest}",
-        f"docker.io/library/nookku-entry-pod-entry{digest}",
-        "docker.io/library/nookku-entry-pod-entry:1",
-        "sha256:" + "3" * 64,
-    ]
-    assert host.import_references("\n".join(names)) == names[:1]
+    names = [f"docker.io/library/import-2026-12-12{digest}", f"docker.io/library/entry{digest}"]
+    text = json.dumps({"status": {"id": "sha256:4", "repoDigests": names, "repoTags": []}})
+    assert host.repo_digests(text) == names
+    with pytest.raises(host.ProofError, match="no digest"):
+        host.repo_digests(json.dumps({"status": {"repoDigests": []}}))
 
 
 def test_the_entry_image_has_each_program_that_a_pod_runs(proof, host):
@@ -493,7 +491,7 @@ def _answers(proof, cluster):
     """The answers of entry_pod/inside.py for a cluster that does what the proof expects."""
     count = "the peer address check of {} refused {} connections\n"
     started = {"peers": ["10.244.1.9"] * 2, "pod": ["10.244.1.9"]}
-    entry = {"uid": "u", "image": f"x@{ENTRY.partition('@')[2]}", "container_id": "c"}
+    entry = {"uid": "u", "image": ENTRY, "container_id": "c"}
 
     def gate(case):
         cluster.seen.clear()
@@ -562,7 +560,9 @@ def test_each_check_measures_the_items_that_it_expects(proof, host, monkeypatch)
     cluster = ToyCluster(proof.ENTRY_LABELS)
     can = {"can-i"}
     cluster.role = {k: v for k, v in proof.EXPECTED["8-role"].items() if k not in can}
-    toy = proof.Proof(cluster, SimpleNamespace(refs={"trusted": TRUSTED, "entry": ENTRY}))
+    refs = {"trusted": TRUSTED, "entry": ENTRY}
+    images = SimpleNamespace(refs=refs, references=lambda kind: [refs[kind]])
+    toy = proof.Proof(cluster, images)
     names = ("api service", "api endpoint", "pod starter", "visitor", "dns")
     toy.address = {**dict.fromkeys(names, "172.18.0.3"), "workspace": "10.244.1.5"}
     toy.ports = {"api service": 443, "api endpoint": 6443}

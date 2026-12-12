@@ -1352,7 +1352,7 @@ The untrusted entry mode has 2 runners. The account runner is the text above. Th
 | `entry_trust` | object | Exactly `{"mode": "untrusted", "runner": "pod"}`. |
 | `entry_stopped` | `true` or `false` | `true` only after the stop proof below. |
 | `entry_supplied` | list of strings | As for the account runner: the paths of the files that the entry supplied. |
-| `entry_pod` | object | The entry pod of the test. `uid`: the `metadata.uid` of the pod in the create answer. `image`: the `imageID` of the container `entry` in the status of the pod, which names the image with its digest. `container_id`: the `containerID` of the container `entry`, as the bridge saw it while the container ran. Each value is a string that is not empty. The object can have other keys. |
+| `entry_pod` | object | The entry pod of the test. `uid`: the `metadata.uid` of the pod in the create answer. `image`: the `imageID` of the container `entry` in the status of the pod, which names the image with a digest. If the node has more than one reference to the image, the value can be another reference than the one of the config. Nookku does not compare the 2 values. `container_id`: the `containerID` of the container `entry`, as the bridge saw it while the container ran. Each value is a string that is not empty. The object can have other keys. |
 
 The ledger and the result of a gate run with the pod runner have the same `entry_trust` object. A gate run uses 1 runner for each of its tests. The check `entry_trust` of a test passes only if all of these are true:
 

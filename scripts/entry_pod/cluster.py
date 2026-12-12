@@ -142,11 +142,12 @@ def image_digest(text: str, name: str) -> str:
     raise ProofError(f"the node does not have the image {name}")
 
 
-def import_references(names: str) -> list[str]:
-    """The references that `kind load` adds to an image: import-DATE@DIGEST, with the digest of the
-    archive. With such a reference, the cluster gives it as the `imageID` of a container. An image
-    from a registry does not have it."""
-    return [name for name in names.split() if "/import-" in name and "@sha256:" in name]
+def repo_digests(text: str) -> list[str]:
+    """Each NAME@DIGEST that the node has for an image, from the answer of `crictl inspecti`."""
+    found = json.loads(text)["status"]["repoDigests"]
+    if not found:
+        raise ProofError("the node gives no digest for the image")
+    return list(found)
 
 
 def restricted_pod(
@@ -286,11 +287,11 @@ class Images:
             # The kubelet sees the new reference after an event of containerd.
             wait(f"the image {ref}", lambda ref=ref: c.node("crictl", "inspecti", "-q", ref), 30)
             self.refs[kind] = ref
-        added = import_references(c.node("ctr", "-n", "k8s.io", "images", "ls", "-q"))
-        for name in added:
-            c.node("ctr", "-n", "k8s.io", "images", "rm", name)
-        # The kubelet gives the references of the CRI, which sees the removal after an event.
-        wait("the removal", lambda: "/import-" not in c.node("crictl", "images", "--digests"), 30)
+
+    def references(self, kind: str) -> list[str]:
+        """The references of an image on the node. `kind load` also adds import-DATE@DIGEST, and
+        the cluster can give each of them as the `imageID` of a container."""
+        return repo_digests(self.cluster.node("crictl", "inspecti", "-o", "json", self.refs[kind]))
 
     def sizes(self) -> dict[str, int]:
         """The bytes of each image that the proof uses, as Docker gives them."""

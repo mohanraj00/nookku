@@ -96,7 +96,8 @@ EXPECTED: dict[str, dict[str, Any]] = {
         **STOPPED,
         "entry_trust": {"mode": "untrusted", "runner": "pod"},
         "entry_pod_keys": ["container_id", "image", "uid"],
-        "entry_image_is_the_image_of_the_config": True,
+        "entry_image_is_a_reference_of_the_config_image": True,
+        "entry_image_is_a_reference_of_the_trusted_image": False,
         "entry_supplied": ["app.log", "app-state/stock.jsonl"],
         "backend_calls": 3,
         "refused_connections": {"stock": 0, "the OTLP receiver": 0},
@@ -525,14 +526,19 @@ class Proof:
         out, after = self.gate("control")
         [record] = out["records"]
         pod = record["manifest"]["entry_pod"] or {}
-        self.notes["control"] = {"manifest": record["manifest"], "bridge_log": record["bridge_log"]}
-        digest = self.images.refs["entry"].partition("@")[2]
+        names = {kind: self.images.references(kind) for kind in self.images.refs}
+        self.notes["control"] = {
+            "manifest": record["manifest"],
+            "bridge_log": record["bridge_log"],
+            "references_of_the_images_on_the_node": names,
+        }
         return {
             **gate_facts(out),
             **after,
             "entry_trust": out.get("entry_trust"),
             "entry_pod_keys": sorted(pod),
-            "entry_image_is_the_image_of_the_config": digest in pod.get("image", ""),
+            "entry_image_is_a_reference_of_the_config_image": pod.get("image") in names["entry"],
+            "entry_image_is_a_reference_of_the_trusted_image": pod.get("image") in names["trusted"],
             "entry_supplied": record["manifest"]["entry_supplied"],
             "backend_calls": record["backend_calls"],
             "refused_connections": refused(record["bridge_log"]),
