@@ -261,7 +261,7 @@ The job has no step that runs the tested code with the gate account. Keep it so.
 
 ## Run the entry in its own pod
 
-The option `--entry-pod` is the pod form of the mode. It is not in a release yet, and no proof in a cluster exists for it at this time. The gate, the [bridge](../reference/glossary.md#bridge), the [tap](../reference/glossary.md#tap) and the proxies run in the Workspace pod, with no root and no right on the cluster API. The entry of each test runs in a new pod. A small service, the [pod starter](../reference/commands/pod-starter.md), makes and deletes that pod. [SPEC.md section 7.15](../../SPEC.md#a-run-with-the-pod-runner) gives each rule.
+The option `--entry-pod` is the pod form of the mode. It is not in a release yet. Its proof ran in a kind cluster ([results.md](../results.md#an-untrusted-gate-entry-in-its-own-pod)). The gate, the [bridge](../reference/glossary.md#bridge), the [tap](../reference/glossary.md#tap) and the proxies run in the Workspace pod, with no root and no right on the cluster API. The entry of each test runs in a new pod. A small service, the [pod starter](../reference/commands/pod-starter.md), makes and deletes that pod. [SPEC.md section 7.15](../../SPEC.md#a-run-with-the-pod-runner) gives each rule.
 
 ### Deploy the pod starter
 
