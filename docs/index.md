@@ -1,6 +1,6 @@
 # Docs
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 Nookku is an evaluation harness for vertical AI agents: an agent that does one job in one domain, for example a support agent for a toy shop. You talk to your agent through Claude Code or Codex, and the model stays out of the conversation. An [audit](reference/glossary.md#audit) proves that each message and each reply arrived byte for byte.
 
@@ -38,7 +38,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 - [Test an agent in Codex](how-to/codex.md): the plugin, the project hooks and the trust step.
 - [Gate a CI job on a verdict](how-to/gate-a-ci-job.md): a GitHub Actions job that runs a [scripted test](reference/glossary.md#scripted-test) with no model and fails on a `fail` verdict, with an example agent that cites its source.
 - [Gate a release with a set of tests](how-to/gate-a-release.md): run a declared set of scripted tests, and read one sealed result with the subject digest in CI.
-- [Gate code that you do not trust](how-to/gate-untrusted-code.md): on Linux, run the [entry](reference/glossary.md#entry) as a second account that cannot write the records, with a complete CI job.
+- [Gate code that you do not trust](how-to/gate-untrusted-code.md): on Linux, run the [entry](reference/glossary.md#entry) as a second account that cannot write the records, with a complete CI job. In a cluster, the entry can run in its own pod.
 - [Compare 2 builds of an agent on one case set](how-to/compare-two-subjects.md): run one case set on 2 subjects, and see each reply that does not match.
 - [Check the retrieval of an agent](how-to/check-the-retrieval.md): give each question its expected search results, and find a search that does not give them in its first `k` results.
 - [Gate a rollout on a gate result](how-to/gate-a-rollout.md): the files and the fields that a rollout controller reads, with an example that stops a rollout.

@@ -1,6 +1,6 @@
 # Compatibility
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 This page tells which Nookku versions read which records. It also gives the rule for a change of the format, the freeze of `verdict.json` version 1, and the upgrade path of an older record ([#579](https://github.com/mohanraj00/nookku/issues/579)).
 
@@ -34,7 +34,7 @@ Each row of the table gives the releases with the same values. The data is [matr
 | 0.6.0 to 0.6.2 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1`, with the optional `adjudications` and `issues` |
 | 0.7.0 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
 | 1.0.0 to 1.2.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
-| Unreleased | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
+| 1.3.0 and later | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
 
 Each row version after `0.2` is for some rows only:
 
@@ -68,15 +68,43 @@ Each other row has the version `0.2`.
 
 The default of each new config key keeps the behavior of 1.1.0. The config keys `entry_env` and `citation_required_json` are new, and Nookku 1.1.0 refuses a `config.json` with one of them. A result of an untrusted run is not usable with 1.1.0: `nookku gate verify` of 1.1.0 exits with 2. A gate result and a [test folder](glossary.md#test-folder) of the default mode have no new field, so 1.1.0 and 1.2.0 read each other's files, with one exception: `nookku trace` of 1.1.0 ignores `citation_required_json` in a manifest ([upgrade.md](../how-to/upgrade.md#120)).
 
-## The formats after 1.2.0
+## The formats of 1.3.0
 
-The code after 1.2.0 is in the row "Unreleased" of the matrix. It writes and reads the same row versions as 1.2.0, and the spec version stays `1.0`. The citation evidence of a tool span ([SPEC.md section 8.6](../../SPEC.md#86-findings), [#819](https://github.com/mohanraj00/nookku/issues/819)) adds these parts:
+1.3.0 writes and reads the same row versions as 1.2.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. The spec version stays `1.0`. 1.3.0 has its own row in the matrix, because `verdict.json` has a new optional field. The other formats keep their versions, except the finding record:
 
-- **`verdict.json`** stays version 1. It gets the optional field `citation_evidence`, only for a test with the config value `citation_evidence` `app`. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) gets this one optional field.
-- **`findings.json`** gets the key `no_source` in each test, and the key `citations` only for a test with `citation_evidence` `app`.
-- **The test manifest** has `citation_evidence` in `trace` only if its value is `app`. Thus the manifest of a test that does not use the key does not change.
+- **`verdict.json`** stays version 1. It gets the optional field `citation_evidence`, only for a test with the config value `citation_evidence` `app` ([#819](https://github.com/mohanraj00/nookku/issues/819)). The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) gets this one optional field. `classes` has 1 more object in each test, for the new class `retrieval_miss` ([#807](https://github.com/mohanraj00/nookku/issues/807)).
+- **`findings.json`** gets the class `retrieval_miss` in `counts` and the key `no_source` in each test. It has the key `citations` only for a test with `citation_evidence` `app`. It has the key `retrieval` only for a test whose answer key has a `retrieval` rule ([SPEC.md section 8.6](../../SPEC.md#86-findings)).
+- **The gate result** stays version 1. It gets no new field. 1.3.0 adds the value `answers` of `check`, only for a test with the key `answers` ([#806](https://github.com/mohanraj00/nookku/issues/806)). It adds a second value of `entry_trust`, `{"mode": "untrusted", "runner": "pod"}`, only for a run with `--entry-pod` ([#788](https://github.com/mohanraj00/nookku/issues/788)). The pin [gate_result_v1.json](../../conformance/compat/gate_result_v1.json) gets this value ([gate-result.md](gate-result.md#the-change-rule)).
+- **The gate file** stays version 1. 1.3.0 adds the optional key `answers` of a test, and it accepts the class `retrieval_miss` in a limit and in a total limit ([gate-a-release.md](../how-to/gate-a-release.md#give-a-test-its-own-answer-key)).
+- **The gate release record** stays version 1. `entry_trust` of a row of `gates` gets the same second value. The pin [gate_release_v1.json](../../conformance/compat/gate_release_v1.json) gets this value.
+- **The [finding record](glossary.md#finding-record)** of an answer key mismatch has the format `1.1`. It has the new key `key_file` in `expected`. A record of an issue row stays format `1.0` ([SPEC.md section 10.4](../../SPEC.md#104-version-rules)).
+- **The key file** gets the optional key `retrieval` of an answer. An answer with this key needs no value ([app-spec.md](app-spec.md#answer-key)).
+- **The test manifest** has the new key `retrieval` in each test. It is `null` if the app spec has no `Retrieval` row. `trace` has `citation_evidence` only if its value is `app`. `entry_pod` is only in a test of the pod runner ([SPEC.md section 7.15](../../SPEC.md#the-pod-runner)).
 
-The default of the config key `citation_evidence` is `record`, which keeps each count and each verdict of 1.2.0. Nookku 1.2.0 refuses a `config.json` with this key. For a test folder with `citation_evidence` `app`, `nookku trace` of 1.2.0 ignores the key and gives the [findings](glossary.md#findings) of `record`, and the verdict check of 1.2.0 refuses the `verdict.json`, because it has a field that 1.2.0 does not compute.
+The default of the config key `citation_evidence` is `record`, which keeps each count and each verdict of 1.2.0.
+
+### 1.2.0 and 1.3.0 with the files of each other
+
+I ran the same toy shop gates with 1.2.0 and 1.3.0, and I gave the files of each version to the other version ([results and method](../../proofs/release/claude-code-1.3.0.md#the-gate-comparison-with-120)).
+
+**A gate result needs the version that made it.** `nookku gate verify` computes `verdict.json` of each test again, and 1.3.0 computes 1 more class. Thus each version refuses the gate result of the other version and exits with 2. This also applies to a gate file with no new key. A gate run in which no test started has no `verdict.json`, and the 2 versions accept it.
+
+| File | 1.3.0 reads the file of 1.2.0 | 1.2.0 reads the file of 1.3.0 |
+|---|---|---|
+| A gate result | No. `nookku gate verify` exits with 2. | No. `nookku gate verify` exits with 2. |
+| A gate result in a release record | No. `nookku gate release` refuses the gate result and exits with 1. `nookku gate release verify` of a record that passed exits with 2. | No, with the same exit codes. |
+| `verdict.json` of a test | No. The API gives no verdict and the reason in `verdict_problem`. `nookku trace` of 1.3.0 makes the file again. | No, with the same reason. |
+| The [seal](glossary.md#seal), the [tap record](glossary.md#tap-record) and the [relay record](glossary.md#relay-record) of a test | Yes. `nookku verify` and `nookku audit` exit with 0. | Yes, with the same exit codes. |
+| The base test of a replay check, live or recorded | Yes. | Yes. |
+| A differential result | Yes. `nookku differential verify` exits with 0. | Yes. |
+| A finding record | Yes, the format `1.0`. | Yes, the format `1.1`. |
+| A gate file with no new key | Yes. | Yes. |
+| A gate file with `answers`, or with a limit of `retrieval_miss` | 1.2.0 does not know them. | No. `nookku gate run` exits with 2 and runs no test. |
+| A key file with a `retrieval` rule | 1.2.0 does not know the rule. | If an answer has only this rule, the test does not start. If each answer also has a value, 1.2.0 does not check the rule and gives no message. |
+| An app spec with a `Verdict` row of `retrieval_miss` | 1.2.0 does not know the class. | The verdict is `fail`, with a problem that names the row. |
+| A `config.json` with `citation_evidence` | 1.2.0 does not know the key. | No. The test does not start, also with the value `record`. |
+
+Do not run `nookku trace` to make a gate result usable for the other version. The command writes `findings.json` again, and then the 2 versions refuse the gate result. For a test folder with `citation_evidence` `app`, `nookku trace` of 1.2.0 ignores the key and gives the [findings](glossary.md#findings) of `record`. [upgrade.md](../how-to/upgrade.md#130) gives the steps.
 
 ## The spec version and the row versions
 
@@ -124,7 +152,7 @@ These changes are compatible, and they keep the row version:
 
 ## `verdict.json` version 1 is frozen
 
-Version 1 has 6 required fields: `v`, `test`, `verdict`, `limits`, `classes` and `problems`. It has 2 optional fields: `adjudications` and `issues`. 0.5.7 wrote the first version 1. 0.6.0 added the 2 optional fields and kept the version 1. [verdict_v1.json](../../conformance/compat/verdict_v1.json) pins each field, its type, and the fields of each object in `classes`, `adjudications` and `issues`. The test fails if an expected `verdict.json` of the [verdict cases](../../conformance/verdict/) differs from the pin, or if the field table of SPEC.md section 7.14 differs from it.
+Version 1 has 6 required fields: `v`, `test`, `verdict`, `limits`, `classes` and `problems`. It has 3 optional fields: `adjudications`, `issues` and `citation_evidence`. 0.5.7 wrote the first version 1. 0.6.0 added `adjudications` and `issues`, 1.3.0 added `citation_evidence`, and the two kept the version 1. [verdict_v1.json](../../conformance/compat/verdict_v1.json) pins each field, its type, and the fields of each object in `classes`, `adjudications`, `citation_evidence` and `issues`. The test fails if an expected `verdict.json` of the [verdict cases](../../conformance/verdict/) differs from the pin, or if the field table of SPEC.md section 7.14 differs from it.
 
 The rule for a later version:
 

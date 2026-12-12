@@ -1,6 +1,6 @@
 # Check the retrieval of an agent
 
-Release: nookku 1.2.0. Not in a release yet: the retrieval check comes in the next release.
+Release: nookku 1.3.0. New in 1.3.0: the retrieval check.
 
 Many agents answer from content that a search finds. An agent can give a correct reply after a poor search, and a later model then fails on the same question. The retrieval check tells if the search found the content that a question needs. For each question, the [answer key](../reference/app-spec.md#answer-key) gives the expected items, a count `k` and the least count of expected items in the first `k` results. The [trace](../reference/glossary.md#trace) reads the recorded result of the search call. The check uses no model, and it does not use a score that the app reports. [SPEC.md section 7.17](../../SPEC.md#717-answer-key) gives each rule.
 

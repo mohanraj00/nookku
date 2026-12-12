@@ -1,6 +1,6 @@
 # Connect your own agent
 
-Release: nookku 1.2.0. Not in a release yet: the rule for the tool spans of an app on another host comes in the next release.
+Release: nookku 1.3.0. New in 1.3.0: the rule for the tool spans of an app on another host.
 
 A test runs your app through an [entry](../reference/glossary.md#entry): a thin wrapper that starts the app and speaks the [agent contract](../reference/glossary.md#agent-contract). The entry and its configuration are in `.nookku/`. Your app's code does not change.
 

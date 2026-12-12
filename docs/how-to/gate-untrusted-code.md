@@ -1,6 +1,6 @@
 # Gate code that you do not trust
 
-Release: nookku 1.2.0. New in 1.2.0: the option `--entry-account`.
+Release: nookku 1.3.0. New in 1.2.0: the option `--entry-account`. New in 1.3.0: the option `--entry-pod`.
 
 By default, a [gate run](gate-a-release.md) trusts the tested code. The [entry](../reference/glossary.md#entry) runs with the account of the gate, so it can change a record before the [seal](../reference/glossary.md#seal). This page shows the untrusted entry mode: on Linux, the gate runs the entry as a second account that cannot write the records. [ADR 0003](../contributing/adr/0003-untrusted-gate-mode.md) gives the reasons for this design.
 
@@ -261,7 +261,7 @@ The job has no step that runs the tested code with the gate account. Keep it so.
 
 ## Run the entry in its own pod
 
-The option `--entry-pod` is the pod form of the mode. It is not in a release yet. Its proof ran in a kind cluster ([results.md](../results.md#an-untrusted-gate-entry-in-its-own-pod)). The gate, the [bridge](../reference/glossary.md#bridge), the [tap](../reference/glossary.md#tap) and the proxies run in the Workspace pod, with no root and no right on the cluster API. The entry of each test runs in a new pod. A small service, the [pod starter](../reference/commands/pod-starter.md), makes and deletes that pod. [SPEC.md section 7.15](../../SPEC.md#a-run-with-the-pod-runner) gives each rule.
+The option `--entry-pod` is the pod form of the mode. It is new in 1.3.0. Its proof ran in a kind cluster ([results.md](../results.md#an-untrusted-gate-entry-in-its-own-pod)). The gate, the [bridge](../reference/glossary.md#bridge), the [tap](../reference/glossary.md#tap) and the proxies run in the Workspace pod, with no root and no right on the cluster API. The entry of each test runs in a new pod. A small service, the [pod starter](../reference/commands/pod-starter.md), makes and deletes that pod. [SPEC.md section 7.15](../../SPEC.md#a-run-with-the-pod-runner) gives each rule.
 
 ### Deploy the pod starter
 

@@ -1,6 +1,6 @@
 # `nookku tap`
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 ```text
 nookku tap (--agent URL | --cmd -- COMMAND...) --record FILE [options]

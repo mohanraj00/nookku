@@ -1,6 +1,6 @@
 # Upgrade Nookku
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 This page upgrades the CLI, the package in your app's environment, the Claude Code [plugin](../reference/glossary.md#plugin) and the Codex hooks. Some releases need a special step. Read the section of each release from your version to the new version in [Releases with a special step](#releases-with-a-special-step). [CHANGELOG.md](../../CHANGELOG.md) lists all changes.
 
@@ -114,6 +114,19 @@ PASS
 `check` runs a short test with one message through the new version, and exits with 0 if it passes ([reference/cli.md](../reference/commands/check.md)). If it fails, each FAIL line gives the cause and the fix ([troubleshooting.md](../troubleshooting.md#end-a-test)).
 
 ## Releases with a special step
+
+### 1.3.0
+
+No record changes its row version, and the commands of the project hooks do not change ([compatibility.md](../reference/compatibility.md#the-formats-of-130)). A step is necessary if you keep or verify gate results. If none of these cases applies to you, no step is necessary:
+
+- **A gate result or a release record of another version.** 1.3.0 computes 1 more class for each test, so 1.2.0 and 1.3.0 refuse the gate results of each other. `nookku gate verify` then exits with 2, also for a gate file with no new key ([results and method](../../proofs/release/claude-code-1.3.0.md#the-gate-comparison-with-120)). Do these steps:
+  1. Before the upgrade, verify each gate result that you still need with 1.2.0, and write its release record with 1.2.0.
+  2. Upgrade each computer that runs or verifies a gate at the same time, for example each CI job.
+  3. If 1.3.0 must verify a gate result of 1.2.0, run the gate again with 1.3.0.
+- **The verdict of an older test.** The [API](../reference/api.md) of 1.3.0 gives no verdict for a test of 1.2.0. To get it, run `nookku trace <test id>` with 1.3.0. Do not do this for a test of a gate result that you still need. The command writes `findings.json` again, and then no version can verify that gate result.
+- **A file with a new key.** Nookku 1.2.0 runs no test of a gate file with the test key `answers` or with a limit of `retrieval_miss`. It starts no test with the config key `citation_evidence`, also with the value `record`. It does not know the option `--entry-pod`. Upgrade each computer that uses such a file or this option.
+- **A `retrieval` rule in an answer key.** If an answer has a value and a `retrieval` rule, 1.2.0 does not check the rule and gives no message. If an answer has only the rule, the test does not start. Use such a key file only with 1.3.0.
+- **A reader of [finding records](../reference/glossary.md#finding-record).** A finding record of an answer key mismatch has the version `1.1`. Nookku 1.2.0 reads it. If your own reader accepts only the text `1.0`, change it to accept each `1.<minor>` ([import-a-finding-record.md](import-a-finding-record.md#5-pin-the-version)).
 
 ### 1.2.0
 
