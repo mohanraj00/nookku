@@ -171,6 +171,12 @@ def _container(
     return container
 
 
+def deadline(kind: str, request: dict[str, Any]) -> int:
+    """The `activeDeadlineSeconds` of the pod."""
+    asked = int(request["limits"]["deadline"])
+    return asked if kind == ENTRY else min(asked, PROBE_DEADLINE)
+
+
 def pod(
     config: dict[str, Any],
     kind: str,
@@ -182,12 +188,12 @@ def pod(
     the cluster API: the init container and the probe try to connect to it. The object has only
     keys that the cluster API gives back with the same value: no key has the value false, 0 or
     an empty value that the cluster API omits."""
-    user, deadline = config["user"], request["limits"]["deadline"]
+    user = config["user"]
     spec: dict[str, Any] = {
         "restartPolicy": "Never",
         "automountServiceAccountToken": False,
         "enableServiceLinks": False,
-        "activeDeadlineSeconds": deadline if kind == ENTRY else min(deadline, PROBE_DEADLINE),
+        "activeDeadlineSeconds": deadline(kind, request),
         "terminationGracePeriodSeconds": GRACE,
         "securityContext": {
             "runAsNonRoot": True,

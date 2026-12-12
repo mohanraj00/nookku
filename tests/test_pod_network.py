@@ -200,9 +200,10 @@ def test_the_entry_starts_only_after_the_policy_is_active_for_its_pod(
 
 
 def test_a_policy_that_is_not_active_for_an_entry_pod_fails_the_start(
-    starter: FakeStarter, shop: Path, monkeypatch: pytest.MonkeyPatch
+    starter: FakeStarter, shop: Path
 ) -> None:
-    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
+    # STOP_LIMIT keeps its value: with no container ID, no read can prove the stop, so the bridge
+    # deletes the pod after 1 read.
     starter.entry_late = True
     (shop / "agent.py").write_text("open('../started', 'w').close()\n" + AGENT)
     with PodRunner(starter) as runner:

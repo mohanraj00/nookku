@@ -429,6 +429,18 @@ def test_the_service_deletes_a_pod_and_frees_its_name_after_the_deadline(
     _wait(lambda: not service._pods)
 
 
+def test_the_service_keeps_the_name_of_a_probe_pod_for_the_deadline_of_that_pod(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The request has the deadline of an entry pod, but a probe pod has a lower one.
+    monkeypatch.setattr(pod_template, "PROBE_DEADLINE", 1)
+    monkeypatch.setattr(pod_starter, "MARGIN", 1.0)
+    answer = _call(service, "POST", "/v1/probes", _request(limits={"deadline": 3600}))[1]
+    name = json.loads(answer)["pod"]["metadata"]["name"]
+    assert service.made(name)
+    _wait(lambda: not service.made(name))
+
+
 def test_a_request_with_no_token_holds_a_connection_only_for_the_header_limit(
     service: Service, monkeypatch: pytest.MonkeyPatch
 ) -> None:

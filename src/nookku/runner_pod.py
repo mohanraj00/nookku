@@ -795,7 +795,8 @@ class PodRunner:
             deadline = time.monotonic() + STOP_LIMIT
             while True:
                 reason, record = self._proof(name)
-                if reason is None or time.monotonic() >= deadline:
+                # With no container ID from before the start object, no read can prove the stop.
+                if reason is None or self._seen is None or time.monotonic() >= deadline:
                     break
                 time.sleep(POLL)
         finally:
