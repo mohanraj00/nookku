@@ -33,7 +33,8 @@ from nookku import (
 )
 from nookku.bridge import BridgeError
 from nookku.record import RecordError, loads, turns
-from nookku.runner_account import AccountError, AccountRunner
+from nookku.runner_account import AccountError
+from nookku.runner_pod import EntryRunner, PodRunner, trust_of
 from nookku.state import TOKEN_KEY, lock_sends, process_start, state, tests_dir
 from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
 from nookku.stdio import Agent, StdioTap, start_in_thread
@@ -51,7 +52,7 @@ def running(
     persona_source: str | None = None,
     play_base: str | None = None,
     *,
-    account: AccountRunner | None = None,
+    account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
     ready: Callable[[], None] | None = None,
 ) -> Iterator[dict[str, Any]]:
@@ -145,7 +146,7 @@ def running(
     if account is not None:
         manifest.update(
             {
-                gate_trust.FIELD: gate_trust.ACCOUNT,
+                gate_trust.FIELD: trust_of(account),
                 gate_trust.STOPPED: False,
                 gate_trust.SUPPLIED: [],
             }
@@ -233,6 +234,9 @@ def running(
         if account is None:
             wrappers = mcp_proxy.stdio_environment(servers, folder)
         elif stdio_servers:
+            if isinstance(account, PodRunner):
+                bridge._start_failed(folder, manifest)
+                raise BridgeError("the pod runner cannot run a stdio MCP server")
             stdio_recorders = mcp_stdio_gate.StdioRecorders(folder, account.uid)
             listeners.callback(stdio_recorders.stop, proven=False)
             try:
@@ -283,7 +287,9 @@ def running(
             try:
                 targets: dict[str, gate_targets.Endpoint] = {}
                 before = {}
-                if account is not None:
+                # The targets of a pod test are not observed (SPEC.md section 7.15).
+                uid = None if account is None else account.uid
+                if uid is not None:
                     targets = {
                         p.backend.name: (p.host, p.port or (443 if p.scheme == "https" else 80))
                         for p in every
@@ -335,7 +341,9 @@ def running(
             # An exception before the relay is ready must also stop the entry.
             if account is not None:
                 cleanup.callback(agent.stop)
-            manifest.update(entry_pid=agent.proc.pid, entry_pid_start=process_start(agent.proc.pid))
+            # The entry of a pod has no process ID in this container.
+            pid = agent.proc.pid
+            manifest.update(entry_pid=pid, entry_pid_start=pid and process_start(pid))
             pids = {k: manifest[k] for k in ("entry_pid", "entry_pid_start")}
             bridge._write_run(root, test, {"test": test, "dir": str(folder), **pids})
             bridge._write_json(folder / "manifest.json", manifest)
@@ -357,7 +365,7 @@ def running(
                 "pid_start": pid_start,
             }
             if account is not None:
-                cur[gate_trust.FIELD] = gate_trust.ACCOUNT
+                cur[gate_trust.FIELD] = trust_of(account)
             current = state(root) / "current.json"
             try:
                 bridge._write_json(current, cur, mode=0o600)
@@ -379,17 +387,23 @@ def running(
                             stop_error = error
                         else:
                             manifest[gate_trust.STOPPED] = True
+                            if isinstance(account, PodRunner):
+                                # The pod of the stop proof (SPEC.md section 7.15).
+                                manifest[gate_trust.POD_RECORD] = account.record
+                                if account.delete_error is not None:
+                                    # The stop stays proven. The pod object stays in the cluster.
+                                    log(f"cannot delete the entry pod: {account.delete_error}")
                             cur["entry_diagnostic"] = agent.entry_diagnostic
                         if stdio_recorders is not None:
                             mcp_error = stdio_recorders.stop(proven=stop_error is None)
                             if mcp_error is not None:
                                 manifest[gate_trust.STDIO_ERROR] = mcp_error
-                        if stop_error is None:
+                        if stop_error is None and uid is not None:
                             after = gate_targets.observe(targets)
                             with contextlib.suppress(OSError):
                                 bridge._write_json(
                                     folder / gate_targets.FILE,
-                                    gate_targets.record(account.uid, before, after),
+                                    gate_targets.record(uid, before, after),
                                 )
                     tap.shutdown()
                     if watcher is not None:
@@ -419,7 +433,8 @@ def running(
                         bridge._write_json(folder / "manifest.json", manifest)
                         if isinstance(stop_error, AccountError):
                             raise stop_error
-                        raise AccountError("cannot prove the stop of the entry account") from None
+                        runner = trust_of(account)["runner"] if account else "account"
+                        raise AccountError(f"cannot prove the stop of the entry {runner}") from None
                     if account is not None:
                         assert scratch is not None
                         try:

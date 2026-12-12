@@ -63,7 +63,7 @@ from nookku.config import has_entry as has_entry
 from nookku.record import RecordError, Writer, loads, read_rows, turns
 from nookku.runner import TRUSTED
 from nookku.runner import group_exists as _group
-from nookku.runner_account import AccountRunner
+from nookku.runner_pod import EntryRunner
 from nookku.state import (
     TESTS_DIRS,
     TestsDirError,
@@ -679,7 +679,7 @@ def finish_stopped(root: Path, folder: Path) -> dict[str, Any]:
     path = folder / "manifest.json"
     manifest: dict[str, Any] = loads(path.read_text())
     if gate_trust.FIELD in manifest:
-        raise BridgeError("the entry account stop was not recorded. Start a new gate run")
+        raise BridgeError(gate_trust.not_recorded(manifest))
 
     def log(message: str) -> None:
         with (folder / "bridge.log").open("a", encoding="utf-8") as f:
@@ -740,7 +740,7 @@ def end(
         return None if folder is None else finish_stopped(root, folder)
     if test is not None and cur["test"] != test:
         return None
-    if cur.get(gate_trust.FIELD) == gate_trust.ACCOUNT:
+    if gate_trust.runner_of(cur.get(gate_trust.FIELD)) is not None:
         raise BridgeError("the gate run ends its own test")
     if tester_session:
         _write_json(state(root) / ENDING, {"test": cur["test"], "tester_session": tester_session})
@@ -1324,7 +1324,7 @@ def run_script(
     gate: bool = False,
     play: Path | None = None,
     *,
-    account: AccountRunner | None = None,
+    account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
 ) -> tuple[bool, list[str], Path]:

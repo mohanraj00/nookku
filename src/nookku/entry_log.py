@@ -1,4 +1,4 @@
-"""Keep the error output of an entry account separate from test evidence."""
+"""Keep the error output of an entry account or an entry pod separate from test evidence."""
 
 import os
 import selectors
@@ -15,7 +15,9 @@ DRAIN_WAIT = 2.0
 
 
 class EntryLog:
-    def __init__(self, source: IO[bytes], output: IO[bytes]) -> None:
+    def __init__(self, source: IO[bytes], output: IO[bytes], runner: str = "account") -> None:
+        # The runner of the entry, for the text of an error: "account" or "pod".
+        self.runner = runner
         self.cancel = threading.Event()
         self.drained = False
         self.error = False
@@ -53,7 +55,7 @@ class EntryLog:
         self.thread.join(DRAIN_WAIT)
         if self.thread.is_alive() or not self.drained or self.error:
             self.cancel.set()
-            raise AccountError("cannot finish app.log after the entry account stop")
+            raise AccountError(f"cannot finish app.log after the entry {self.runner} stop")
 
 
 def tail(path: Path, lines: int) -> str:

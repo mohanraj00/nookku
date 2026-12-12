@@ -21,9 +21,10 @@ import nookku.outside_failures as outside_failures
 from nookku import (
     bridge,
     discovery,
-    gate_account,
     gate_answers,
+    gate_base,
     gate_evidence,
+    gate_pod,
     gate_proofs,
     gate_targets,
     gate_totals,
@@ -56,19 +57,14 @@ from nookku.gate_write import PROOFS as PROOFS
 from nookku.gate_write import restore as _restore
 from nookku.record import RecordError, json_text, loads
 from nookku.runner_account import AccountError, AccountRunner
+from nookku.runner_pod import EntryRunner, PodRunner, PodStarter, trust_of
 
 GATES = "gates"
 RUN = "run.json"
 RESULT = "result.json"
 PREFIX = "gate-"
 SUBJECT_MAX = 512
-AUDIT, RELAY, TAP = "audit.json", "relay.jsonl", "tap.jsonl"
-# The files of the base test and of the new test that the replay check reads (SPEC.md 7.15).
-REPLAY_FILES = (RELAY, TAP)
-# The files of the base test that a test with the recorded backends of the base pins: the
-# manifest, which gives the egress answer of the replay, and each record that the bridge copies
-# into the new test (SPEC.md sections 7.10 and 7.15, #758).
-RECORDED_FILES = (verdict.MANIFEST, *replay.COPIED)
+AUDIT, RELAY, TAP = "audit.json", gate_base.RELAY, gate_base.TAP
 # The files of a test folder that the checks read, with the script copy of the test.
 EVIDENCE = (verdict.MANIFEST, verdict.FINDINGS, verdict.FILE, AUDIT, RELAY)
 PASS, FAIL, INCONCLUSIVE = verdict.PASS, verdict.FAIL, outside_failures.INCONCLUSIVE
@@ -87,7 +83,7 @@ def base_pin(
     With `recorded`, the test runs with the recorded backends of the base: the record has
     `recorded` true, and it also pins the manifest and each proxy record of the base."""
     copy = (seal.copy_files(base) or {}) if (tests_dir / base).is_dir() else {}
-    names: tuple[str, ...] = RECORDED_FILES if recorded else REPLAY_FILES
+    names: tuple[str, ...] = gate_base.RECORDED_FILES if recorded else gate_base.REPLAY_FILES
     if untrusted:
         names += (gate_targets.FILE,) if recorded else (verdict.MANIFEST,)
     pin: dict[str, Any] = {
@@ -205,17 +201,25 @@ def ledger_row(
 
 
 def run(
-    root: Path, gate_path: Path, subject: str, entry_account: str | None = None
+    root: Path,
+    gate_path: Path,
+    subject: str,
+    entry_account: str | None = None,
+    pod: PodStarter | None = None,
 ) -> tuple[Path, list[str]]:
     """Run each declared test, write the result folder, and return it with the lines of each
     test run. Raise GateError if the gate file or the subject is not valid or no egress answer
     exists. Then no test runs and no folder is written. Raise seal.WriteError if the result
-    cannot be sealed."""
-    if entry_account is None:
+    cannot be sealed. With `entry_account` or with `pod`, a pod starter, the run uses the
+    untrusted entry mode."""
+    if entry_account is None and pod is None:
         return _run(root, gate_path, subject)
     completed = None
     try:
-        with AccountRunner(entry_account) as runner:
+        made: EntryRunner = (
+            PodRunner(pod) if pod is not None else AccountRunner(entry_account or "")
+        )
+        with made as runner:
             # The platform and account checks come before the move of an old state folder.
             problem = move_old_state(root)
             if problem:
@@ -231,7 +235,7 @@ def run(
 
 
 def _run(
-    root: Path, gate_path: Path, subject: str, runner: AccountRunner | None = None
+    root: Path, gate_path: Path, subject: str, runner: EntryRunner | None = None
 ) -> tuple[Path, list[str]]:
     problem = subject_problem(subject)
     if problem:
@@ -242,7 +246,7 @@ def _run(
         raise GateError(f"cannot read the gate file {gate_path}: {e}") from None
     tests = parse(data)
     if read_top(data).get(gate_trust.FIELD) and runner is None:
-        raise GateError("no test started: the gate file requires --entry-account")
+        raise GateError("no test started: the gate file requires --entry-account or --entry-pod")
     declared_proofs = parse_proofs(data)
     egress = discovery.pending(root)
     if egress is None:
@@ -260,7 +264,7 @@ def _run(
     env = None
     if runner is not None:
         try:
-            env = gate_account.prepare(runner, root, gate_path.absolute(), tests_dir, tests)
+            env = gate_pod.prepare(runner, root, gate_path.absolute(), tests_dir, tests, egress)
         except (GateError, bridge.BridgeError, discovery.AnswerError) as refusal:
             raise GateError(f"no test started: {refusal}") from None
     folder = _new_folder(root)
@@ -341,8 +345,8 @@ def _run(
             play = tests_dir / want["base"] if want is not None and want["recorded"] else None
             if runner is not None and play is not None:
                 assert replay_pin is not None
-                base_info = _base_evidence(play, replay_pin["files"], RECORDED_FILES)
-                problem = _base_problem(want, replay_pin, base_info, gate_trust.ACCOUNT)
+                base_info = gate_base.evidence(play, replay_pin["files"], gate_base.RECORDED_FILES)
+                problem = gate_base.problem(want, replay_pin, base_info, trust_of(runner))
                 if problem is not None:
                     skip(test, problem, pinned, replay_pin, f"did not run. {problem}")
                     continue
@@ -374,7 +378,7 @@ def _run(
     proof_rows, proof_bytes = [], {}
     for n, proof in enumerate(declared_proofs, 1):
         path = base / proof["path"]
-        problem = None if runner is None else gate_account.read_proof(runner, path)
+        problem = None if runner is None else gate_pod.read_proof(runner, path)
         body, modified, error = read_proof(path) if problem is None else (None, None, problem)
         proof_rows.append(proof_row(proof["path"], body, modified, int(time.time()), error))
         if body is not None:
@@ -389,7 +393,7 @@ def _run(
     if "proofs" in read_top(data):
         ledger["proofs"] = proof_rows
     if runner is not None:
-        ledger[gate_trust.FIELD] = gate_trust.ACCOUNT
+        ledger[gate_trust.FIELD] = trust_of(runner)
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
     gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
@@ -437,41 +441,21 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
             if untrusted:
                 allowed += gate_evidence.FILES
             for file in (n for n in files if n in allowed):
-                data[file] = _bytes(folder / file)
+                data[file] = gate_evidence.read_bytes(folder / file)
             info = out[test] = {"seal": problem, "copy": seal.copy_files(test), "files": data}
         elif untrusted and isinstance(name, str) and isinstance(pin, dict):
             info = out.setdefault(f"skipped:{name}", {})
         else:
             continue
         if isinstance(pin, dict) and isinstance(base, str) and state.is_test_id(base):
-            names = RECORDED_FILES if pin.get("recorded") is True else REPLAY_FILES
+            names = (
+                gate_base.RECORDED_FILES if pin.get("recorded") is True else gate_base.REPLAY_FILES
+            )
             if untrusted:
                 extra = gate_targets.FILE if pin.get("recorded") is True else verdict.MANIFEST
                 names = (*names, extra)
-            info["base"] = _base_evidence(tests_dir / base, pin.get("files"), names)
+            info["base"] = gate_base.evidence(tests_dir / base, pin.get("files"), names)
     return out
-
-
-def _bytes(path: Path) -> bytes | None:
-    try:
-        return path.read_bytes()
-    except OSError:
-        return None
-
-
-def _base_evidence(folder: Path, files: Any, allowed: tuple[str, ...]) -> dict[str, Any]:
-    """The evidence of the base test of a replay check: if its folder exists, the problem of
-    its seal or None, the files of the copy of its seal, and the bytes of each pinned file with
-    a name in `allowed`."""
-    if not folder.is_dir():
-        return {"exists": False}
-    result = seal.verify(folder)
-    problem = None
-    if not result["intact"] or result["copy"] != "same":
-        problem = f"The seal of the base test is not intact with a copy. {seal.summary(result)}"
-    names = [n for n in (files if isinstance(files, dict) else {}) if n in allowed]
-    data = {n: _bytes(folder / n) for n in names}
-    return {"exists": True, "seal": problem, "copy": seal.copy_files(folder.name), "files": data}
 
 
 def _check(name: str, ok: bool, text: str | None = None) -> dict[str, Any]:
@@ -515,7 +499,7 @@ def _test_checks(
     if trust is not None and want and want["recorded"] and proof and "base" in proof:
         value = row.get("replay")
         pin = value if isinstance(value, dict) else {}
-        problem = _base_problem(want, pin, proof["base"], trust)
+        problem = gate_base.problem(want, pin, proof["base"], trust)
         if problem is not None and row.get("test") is None:
             return [_check("missing_base", False, problem)]
     if row.get("error") is not None or row.get("test") is None or proof is None:
@@ -653,7 +637,7 @@ def _replay_checks(
     info: dict[str, Any] = found if isinstance(found, dict) else {}
     value = pin.get("files")
     files: dict[str, Any] = value if isinstance(value, dict) else {}
-    problem = _base_problem(want, pin, info, trust)
+    problem = gate_base.problem(want, pin, info, trust)
     if problem is not None:
         return [_check("missing_base", False, problem)]
     out = [_check("missing_base", True)]
@@ -678,48 +662,6 @@ def _replay_checks(
     numbers = ", ".join(str(n) for n in turns)
     text = f"{len(turns)} changed turns, the limit is {want['changed']}. The turns: {numbers}."
     return [*out, _check("changed_turns", len(turns) <= want["changed"], text)]
-
-
-def _base_problem(
-    want: dict[str, Any], pin: dict[str, Any], info: dict[str, Any], trust: dict[str, Any] | None
-) -> str | None:
-    """Why a test cannot use the base test of its replay check, or None. With `trust`, the trust
-    object of an untrusted ledger, the base must also record the same runner and a proven stop."""
-    untrusted = trust is not None
-    base = want["base"]
-    value = pin.get("files")
-    files: dict[str, Any] = value if isinstance(value, dict) else {}
-    problem = None
-    if pin.get("base") != base:
-        problem = "The ledger does not pin the declared base test."
-    elif (pin.get("recorded") is True) != want["recorded"]:
-        problem = "The ledger does not record the declared use of the recorded backends."
-    elif not info.get("exists"):
-        problem = f"The base test {base} does not exist."
-    elif info.get("seal"):
-        problem = info["seal"]
-    else:
-        # A recorded test also needs the manifest of the base, and each proxy record that the
-        # ledger pins. A base with no such record pins none.
-        needed = list(REPLAY_FILES)
-        if untrusted:
-            needed.append(verdict.MANIFEST)
-        if want["recorded"]:
-            others = [n for n in replay.COPIED if n not in REPLAY_FILES and n in files]
-            needed = [verdict.MANIFEST, *REPLAY_FILES, *others]
-        for file in needed:
-            problem = problem or gate_evidence.pin_problem(
-                file, files, info.get("copy") or {}, info["files"]
-            )
-    if (
-        problem is None
-        and untrusted
-        and not gate_trust.proven(gate_evidence.read_json(info["files"][verdict.MANIFEST]), trust)
-    ):
-        problem = (
-            f"The base test {base} does not record the untrusted entry mode and a proven stop."
-        )
-    return problem
 
 
 def persona_of(body: bytes | None) -> dict[str, Any] | None:

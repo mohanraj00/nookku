@@ -3,7 +3,7 @@
 Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. Not in a release yet: the test key `answers` of a gate file comes in the next release.
 
 ```text
-nookku gate run FILE --subject DIGEST [--entry-account NAME] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate run FILE --subject DIGEST [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate verify [GATE] [--entry-trust untrusted] [--no-entry-supplied] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
@@ -21,6 +21,7 @@ The flags of `run` and `verify`:
 
 - `FILE`, for `run` only: the gate file. It is required.
 - `--entry-account NAME`, for `run` only. Run the [entry](../glossary.md#entry) under the dedicated Linux account.
+- `--entry-pod`, for `run` only. Run the entry of each test in its own pod ([SPEC.md section 7.15](../../../SPEC.md#a-run-with-the-pod-runner)). The option is not in a release yet. Do not use it with `--entry-account`. The variable `NOOKKU_POD_STARTER` gives the address of the pod starter. This version of Nookku has no client for a pod starter, so the command starts no test and exits with 2.
 - `--entry-trust untrusted`, for `verify` only. Require the untrusted entry mode.
 - `--no-entry-supplied`, for `verify` only. Require empty evidence lists. Use it with `--entry-trust untrusted`.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.

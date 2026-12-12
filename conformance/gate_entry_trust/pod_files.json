@@ -1,0 +1,199 @@
+{
+ "about": "The file stream of the entry of an entry pod (SPEC.md section 7.15, A run with the pod runner). Each frame is one line with the JSON object `header`, then `data` zero bytes. `data` is the size of the header if the case does not give it. With `end`, the stream has the last line. `after` is the count of bytes after the last line. `expect` is the list of the copied names, or null if the bridge refuses the stream and copies no file.",
+ "cases": [
+  {"name": "no_file", "frames": [], "end": true, "expect": []},
+  {
+   "name": "app_state_file",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 12}}],
+   "end": true,
+   "expect": ["app-state/orders.jsonl"]
+  },
+  {
+   "name": "empty_file",
+   "frames": [{"header": {"type": "file", "name": "app-state/empty.log", "size": 0}}],
+   "end": true,
+   "expect": ["app-state/empty.log"]
+  },
+  {
+   "name": "session_files",
+   "frames": [
+    {"header": {"type": "file", "name": "app-state/events/2026/orders.jsonl", "size": 3}},
+    {"header": {"type": "file", "name": ".claude/projects/toy-shop/0b9d2a4e-6c1f-4e8a-9d3b-5f7a1c2e4b60.jsonl", "size": 5}},
+    {"header": {"type": "file", "name": ".claude/sessions/4242.json", "size": 2}},
+    {"header": {"type": "file", "name": ".codex/sessions/2026/12/11/rollout-toy-shop.jsonl", "size": 7}}
+   ],
+   "end": true,
+   "expect": [
+    "app-state/events/2026/orders.jsonl",
+    ".claude/projects/toy-shop/0b9d2a4e-6c1f-4e8a-9d3b-5f7a1c2e4b60.jsonl",
+    ".claude/sessions/4242.json",
+    ".codex/sessions/2026/12/11/rollout-toy-shop.jsonl"
+   ]
+  },
+  {
+   "name": "name_outside_the_copy_folders",
+   "frames": [{"header": {"type": "file", "name": "notes.txt", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "record_name",
+   "about": "The entry cannot supply a record of the test.",
+   "frames": [{"header": {"type": "file", "name": "tap.jsonl", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "name_is_a_copy_folder",
+   "frames": [{"header": {"type": "file", "name": "app-state", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "parent_part",
+   "frames": [{"header": {"type": "file", "name": "app-state/../manifest.json", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "dot_part",
+   "frames": [{"header": {"type": "file", "name": "app-state/./orders.jsonl", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "empty_part",
+   "frames": [{"header": {"type": "file", "name": "app-state//orders.jsonl", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "absolute_name",
+   "frames": [{"header": {"type": "file", "name": "/app-state/orders.jsonl", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "name_with_nul",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders\u0000.jsonl", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "name_with_33_parts",
+   "frames": [{"header": {"type": "file", "name": "app-state/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/f", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "name_with_32_parts",
+   "frames": [{"header": {"type": "file", "name": "app-state/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/f", "size": 1}}],
+   "end": true,
+   "expect": ["app-state/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/f"]
+  },
+  {
+   "name": "session_file_with_another_ending",
+   "frames": [{"header": {"type": "file", "name": ".claude/projects/toy-shop/session.txt", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "same_name_2_times",
+   "frames": [
+    {"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 1}},
+    {"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 1}}
+   ],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "size_above_the_file_limit",
+   "about": "67108865 is 64 MiB and 1 byte. The bridge refuses the line and reads no byte of the file.",
+   "frames": [{"header": {"type": "file", "name": "app-state/large.bin", "size": 67108865}, "data": 0}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "negative_size",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": -1}, "data": 0}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "size_is_a_string",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": "1"}, "data": 1}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "size_is_true",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": true}, "data": 1}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "size_is_a_float",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 1.0}, "data": 1}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "link_type",
+   "about": "A link cannot be in the stream.",
+   "frames": [{"header": {"type": "link", "name": "app-state/orders.jsonl", "size": 0}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "other_key",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 1, "target": "/etc/passwd"}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "no_type",
+   "frames": [{"header": {"name": "app-state/orders.jsonl", "size": 1}}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "header_is_a_list",
+   "frames": [{"header": ["file", "app-state/orders.jsonl", 1], "data": 1}],
+   "end": true,
+   "expect": null
+  },
+  {
+   "name": "no_last_line",
+   "about": "The connection closed before the end of the stream.",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 4}}],
+   "end": false,
+   "expect": null
+  },
+  {
+   "name": "empty_stream",
+   "frames": [],
+   "end": false,
+   "expect": null
+  },
+  {
+   "name": "short_file",
+   "about": "The stream ends in the bytes of a file.",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 8}, "data": 5}],
+   "end": false,
+   "expect": null
+  },
+  {
+   "name": "bytes_after_the_last_line",
+   "frames": [{"header": {"type": "file", "name": "app-state/orders.jsonl", "size": 4}}],
+   "end": true,
+   "after": 1,
+   "expect": null
+  },
+  {
+   "name": "end_is_false",
+   "frames": [{"header": {"end": false}, "data": 0}],
+   "end": true,
+   "expect": null
+  }
+ ]
+}

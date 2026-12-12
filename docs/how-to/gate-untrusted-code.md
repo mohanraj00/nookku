@@ -265,7 +265,7 @@ Before the first test, a refusal starts with `nookku: no test started:`, makes n
 
 | Text | What to do |
 |---|---|
-| `the gate file requires --entry-account` | Add `--entry-account nookku-entry` to the command. |
+| `the gate file requires --entry-account or --entry-pod` | Add `--entry-account nookku-entry` to the command. |
 | `the second-account runner needs Linux. Use a Linux host` | Run the gate on Linux. |
 | `the entry account does not exist. Create it on the Linux host` | Do [step 2](#2-make-a-new-system-account), or correct the name. |
 | `use an entry account other than root or the gate account` | Give the name of the new account. |
