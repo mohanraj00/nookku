@@ -3,7 +3,8 @@ database of the egress answer that has a variable.
 
 The proxy speaks the Postgres wire protocol to the app and to the database. It copies each byte
 of a connection with no change, except at the start: it declines a TLS request of the app, so that
-it can read the messages. The app speaks plain text to the proxy, only on 127.0.0.1. The proxy
+it can read the messages. The app speaks plain text to the proxy. The proxy listens only on
+127.0.0.1, or on the pod address in a test of the pod runner (SPEC.md section 7.15). The proxy
 speaks TLS to the database as the sslmode of the app tells it, and it never falls back to plain
 text for require, verify-ca or verify-full. It writes each message of each direction to
 database.jsonl. It never writes the password: the variable keeps its value for the app, and the
@@ -27,7 +28,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from nookku import backend
-from nookku.proxy_socket import LimitedServer, send_refusal
+from nookku.proxy_socket import LOCAL, LimitedServer, Listen, send_refusal
 from nookku.record import json_text
 
 FILE = "database.jsonl"
@@ -259,13 +260,13 @@ def _tls_key(key: str) -> bool:
 
 def environment(proxies: list[Proxy], environ: Any) -> dict[str, str]:
     """The variable of each database: its URL with the address of the proxy and
-    sslmode=disable, because the app speaks plain text to the proxy on 127.0.0.1. The user, the
+    sslmode=disable, because the app speaks plain text to the proxy. The user, the
     password, the database and the other query parameters stay."""
     out = {}
     for p in proxies:
         url = urlsplit(environ[p.database.env])
         user = url.netloc.rpartition("@")[0]
-        netloc = (user + "@" if user else "") + f"127.0.0.1:{p.server_address[1]}"
+        netloc = (user + "@" if user else "") + f"{p.server_address[0]!s}:{p.server_address[1]}"
         out[p.database.env] = urlunsplit(url._replace(netloc=netloc, query=_plain(url.query)))
     return out
 
@@ -471,8 +472,10 @@ def _read(sock: socket.socket, size: int) -> bytes:
 class Proxy(LimitedServer):
     """One recording proxy for one Postgres database."""
 
-    def __init__(self, database: Database, record: Path, lock: threading.Lock) -> None:
-        super().__init__(("127.0.0.1", 0), Handler)
+    def __init__(
+        self, database: Database, record: Path, lock: threading.Lock, listen: Listen = LOCAL
+    ) -> None:
+        super().__init__((listen.host, 0), Handler, listen.peers)
         self.database = database
         self.record = record
         self.lock = lock
@@ -482,7 +485,7 @@ class Proxy(LimitedServer):
 
     @property
     def url(self) -> str:
-        return f"postgresql://127.0.0.1:{self.server_address[1]}"
+        return f"postgresql://{self.server_address[0]!s}:{self.server_address[1]}"
 
     def row(self, connection: int, kind: str, **more: Any) -> None:
         row = {

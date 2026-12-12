@@ -26,8 +26,19 @@ from pathlib import Path
 from types import TracebackType
 from typing import IO, TYPE_CHECKING, Any, Protocol, TypeAlias, cast
 
-from nookku import gate_trust, pod_copy, pod_entry, pod_frames, pod_spec, pod_stop
+from nookku import (
+    gate_trust,
+    pod_copy,
+    pod_entry,
+    pod_frames,
+    pod_peers,
+    pod_probe,
+    pod_spec,
+    pod_stop,
+    pod_template,
+)
 from nookku.pod_frames import FrameError
+from nookku.proxy_socket import Listen
 from nookku.runner_account import PROBE, AccountError, AccountRunner, _read_files
 
 if TYPE_CHECKING:
@@ -38,6 +49,10 @@ TEXT = inspect.getsource(pod_entry).replace('PROBE_SOURCE = ""', f"PROBE_SOURCE 
 SCRATCH = Path(pod_entry.SCRATCH[1])
 # The time limits, in seconds. Each limit is a chosen value, not a measurement.
 START_LIMIT = 120.0
+# The most seconds for the end of the probe pod, and the deadline of that pod: the time for the
+# start of an entry pod and the time in which the probe tries to connect.
+PROBE_LIMIT = START_LIMIT + pod_entry.PROBE_CONNECT
+PROBE_DEADLINE = 150
 HELLO_WAIT = 10.0
 SEEN_LIMIT = 30.0
 COLLECT_LIMIT = 60.0
@@ -67,14 +82,18 @@ class PodNotStopped(PodError):
 
 
 class PodStarter(Protocol):
-    """The 3 operations of the pod starter, the only part with rights on the cluster API. An
-    operation raises OSError or ValueError if it fails."""
+    """The 4 operations of the pod starter, the only part with rights on the cluster API. An
+    operation raises OSError or ValueError if it fails. `host` is the pod address of the bridge:
+    the address that a pod of the cluster connects to."""
 
     host: str
 
     def create(self, request: dict[str, Any]) -> Any:
         """Create the entry pod. Give an object with `request`, the pod object that the pod
         starter sent, and `pod`, the pod object of the create answer."""
+
+    def probe(self, request: dict[str, Any]) -> Any:
+        """Create a probe pod, with no entry label. Give an object as `create` does."""
 
     def read(self, name: str) -> Any:
         """The pod object of a read answer, with no change."""
@@ -374,6 +393,15 @@ def _entry_status(pod: Any) -> dict[str, Any]:
     return {}
 
 
+def _kind_problem(sent: Any, kind: str) -> str | None:
+    """The reason that the pod of a request does not have the label of its kind, or None. The
+    network policy permits a connection to the bridge only for the label of an entry pod."""
+    labels = pod_spec._object(pod_spec._object(sent, "metadata"), "labels")
+    if labels.get(pod_template.COMPONENT) == kind:
+        return None
+    return f"the pod does not have the label {pod_template.COMPONENT} with the value {kind}"
+
+
 class PodRunner:
     """Run the entry of each test in its own pod. Make scratch and start one entry. Then stop
     the pod, prove the stop and collect the files."""
@@ -387,6 +415,9 @@ class PodRunner:
         self.record: dict[str, Any] | None = None
         # The reason of a failed delete of the pod of the current test, for bridge.log.
         self.delete_error: str | None = None
+        # The addresses of the entry pod of the current test, for the proxies and the receiver.
+        self.peers = pod_peers.Guard()
+        self._kind = pod_template.ENTRY
         self._root: Path | None = None
         self._private: list[str] = []
         self._keys: list[str] = []
@@ -433,6 +464,11 @@ class PodRunner:
             self._listener.close()
             self._listener = None
 
+    @property
+    def listen(self) -> Listen:
+        """Where the proxies and the receiver of a test listen, and the check of their peers."""
+        return Listen(self.starter.host, self.peers)
+
     def project(self, root: Path, private: Sequence[str], keys: Sequence[str]) -> None:
         """Give the project folder for the project copy, with the paths that the copy does not
         have. `keys` has the paths of `private` that are answer keys. Raise PodError if the
@@ -477,7 +513,26 @@ class PodRunner:
             return getattr(self.starter, what)(*args)
         except Exception as e:
             # Each error of a pod starter is a failed operation, so that the stop still runs.
-            raise PodError(f"the pod starter cannot {what} the entry pod: {e}") from None
+            verb = "create" if what == "probe" else what
+            raise PodError(f"the pod starter cannot {verb} the {self._kind} pod: {e}") from None
+
+    @staticmethod
+    def _greet(sock: socket.socket, role: str, token: str, end: float) -> _Link | None:
+        """The link of a new connection that gives a valid hello for the role before `end`. The
+        bridge closes each other connection and sends nothing."""
+        try:
+            link = _Link(sock)
+        except OSError:
+            # A connection that cannot have a time limit gets no byte.
+            sock.close()
+            return None
+        link.deadline = end
+        with suppress(OSError, EOFError, FrameError):
+            _, payload = link.read(only=b"H")
+            if pod_frames.hello_problem(payload, role, token) is None:
+                return link
+        link.close()
+        return None
 
     def _accept(self, role: str, token: str, deadline: float) -> _Link:
         """The first connection with a valid hello for the role. The bridge closes each other
@@ -495,21 +550,10 @@ class PodRunner:
             except OSError:
                 time.sleep(POLL)
                 continue
-            try:
-                link = _Link(sock)
-            except OSError:
-                # A connection that cannot have a time limit gets no byte.
-                sock.close()
-                continue
-            link.deadline = min(deadline, time.monotonic() + HELLO_WAIT)
-            try:
-                _, payload = link.read(only=b"H")
-                if pod_frames.hello_problem(payload, role, token) is None:
-                    link.deadline = deadline
-                    return link
-            except (OSError, EOFError, FrameError):
-                pass
-            link.close()
+            link = self._greet(sock, role, token, min(deadline, time.monotonic() + HELLO_WAIT))
+            if link is not None:
+                link.deadline = deadline
+                return link
 
     def _send_project(self, link: _Link) -> None:
         assert self._root is not None
@@ -525,16 +569,21 @@ class PodRunner:
             link.close()
 
     def _container_id(self, deadline: float) -> str:
-        """The container ID of the container `entry`, from a read of the pod while it runs."""
+        """The container ID of the container `entry`, from a read of the pod while it runs. The
+        same read gives the addresses of the pod: from then, the proxies and the receiver accept
+        a connection from these addresses."""
         assert self._name is not None
         while True:
-            status = _entry_status(self._call("read", self._name))
+            pod = self._call("read", self._name)
+            status = _entry_status(pod)
             state, seen = status.get("state"), status.get("containerID")
             running = isinstance(state, dict) and set(state) == {"running"}
-            if running and isinstance(seen, str) and seen:
+            found = pod_peers.addresses(pod.get("status")) if running else []
+            if found and isinstance(seen, str) and seen:
+                self.peers.permit(found)
                 return seen
             if time.monotonic() >= deadline:
-                raise PodError("the pod did not show a running entry container")
+                raise PodError("the pod did not show a running entry container with an address")
             time.sleep(POLL)
 
     def start(
@@ -572,7 +621,7 @@ class PodRunner:
             (answer.get("request"), answer.get("pod")) if isinstance(answer, dict) else (None, None)
         )
         name = _name(created)
-        reason = pod_spec.problem(sent, created)
+        reason = pod_spec.problem(sent, created) or _kind_problem(sent, pod_template.ENTRY)
         if reason is not None:
             # A create answer with no name can still be a pod: it has the name of the request.
             named = name or _name(sent)
@@ -599,6 +648,82 @@ class PodRunner:
             raise PodError(f"cannot start the entry pod: {why}") from None
         self._process = PodProcess(link)
         return cast("subprocess.Popen[bytes]", self._process)
+
+    def _hello(self, token: str, deadline: float) -> bool:
+        """Take each connection that waits, until no new one comes for POLL seconds. True if one
+        gives the hello of the probe. Each connection has the full time for its hello, so that
+        the bridge does not lose the hello of a connection that came late."""
+        assert self._listener is not None
+        self._listener.settimeout(POLL)
+        while True:
+            try:
+                sock, _ = self._listener.accept()
+            except TimeoutError:
+                return False
+            except OSError:
+                # With no accept, the bridge cannot know that no probe connected.
+                raise PodError("the bridge cannot accept a connection") from None
+            link = self._greet(sock, pod_template.PROBE, token, time.monotonic() + HELLO_WAIT)
+            if link is not None:
+                link.close()
+                return True
+            if time.monotonic() >= deadline:
+                raise PodError("other connections to the bridge did not end")
+
+    def _probe_result(self, created: Any, token: str) -> str | None:
+        """Wait for the end of the probe pod. Give the reason that the probe does not pass."""
+        name = _name(created)
+        deadline = time.monotonic() + PROBE_LIMIT
+        while True:
+            if self._hello(token, deadline):
+                return pod_probe.CONNECTED
+            reason = pod_probe.problem(created, self._call("read", name))
+            if reason != pod_probe.NOT_ENDED or time.monotonic() >= deadline:
+                break
+        # A hello can come after the last accept and before the end of the container.
+        return pod_probe.CONNECTED if self._hello(token, deadline) else reason
+
+    def probe(self) -> None:
+        """Start a pod with no entry label that connects to the bridge. Raise PodError if this
+        does not show that the cluster stops the connection (SPEC.md section 7.15, "The
+        probe")."""
+        self.check_idle()
+        assert self._listener is not None
+        host, port = self._listener.getsockname()[:2]
+        token = secrets.token_urlsafe(TOKEN_BYTES)
+        request = {
+            "runner": TEXT,
+            "address": {"host": host, "port": port, "token": token},
+            "limits": {"deadline": PROBE_DEADLINE},
+        }
+        self._kind = pod_template.PROBE
+        named = reason = None
+        try:
+            answer = self._call("probe", request)
+            sent, created = (
+                (answer.get("request"), answer.get("pod"))
+                if isinstance(answer, dict)
+                else (None, None)
+            )
+            named = _name(created) or _name(sent)
+            reason = pod_spec.problem(sent, created) or _kind_problem(sent, pod_template.PROBE)
+            if reason is not None:
+                reason = f"the probe pod is not the pod of the request: {reason}"
+            else:
+                reason = self._probe_result(created, token)
+        except AccountError as error:
+            reason = str(error)
+        finally:
+            try:
+                if named is not None:
+                    self._call("delete", named)
+            except AccountError as error:
+                # The result of the probe comes first: it says what the person must correct.
+                reason = str(error) if reason is None else f"{reason}. Also, {error}"
+            finally:
+                self._kind = pod_template.ENTRY
+        if reason is not None:
+            raise PodError(f"the probe of the network policy did not pass: {reason}")
 
     def stop(self, proc: subprocess.Popen[bytes], grace: float) -> None:
         """Close the input, give the entry time to exit and get its files. Then prove the stop."""
@@ -642,6 +767,7 @@ class PodRunner:
     def stop_all(self) -> None:
         """Stop the entry pod and prove the stop from the pod objects of the pod starter. Then
         delete the pod. With no pod, do nothing: only `record` shows a proven stop."""
+        self.peers.clear()
         if self._name is None:
             return
         name = self._name

@@ -43,6 +43,11 @@ STOP = 3
 DATA = 1024**2
 BLOCK = 64 * 1024
 CONNECT = 30.0
+# The seconds in which a probe tries to connect, the wait between 2 tries, and the exit code if
+# no try connects. An entry pod has the same time for its connect.
+PROBE_CONNECT = 30.0
+PROBE_WAIT = 0.5
+BLOCKED = 4
 # The most seconds for the end of each other process before the file copy. A chosen value.
 QUIET = 10.0
 # The most bytes of input that wait for an entry that does not read. This is a chosen value.
@@ -91,8 +96,8 @@ class Link:
         return len(data)
 
 
-def connect(role: str) -> Link:
-    sock = socket.create_connection((os.environ[HOST], int(os.environ[PORT])), timeout=CONNECT)
+def connect(role: str, limit: float = CONNECT) -> Link:
+    sock = socket.create_connection((os.environ[HOST], int(os.environ[PORT])), timeout=limit)
     sock.settimeout(None)
     link = Link(sock)
     hello = {"v": 1, "role": role, "token": os.environ[TOKEN]}
@@ -282,8 +287,32 @@ def entry(link: Link, folder: str, scratch: str) -> None:
             stop()
 
 
+def probe() -> None:
+    """Try to connect to the bridge from a pod with no entry label. A network policy must stop
+    this connection. The exit code 0 says that the pod connected. The network of a new pod can be
+    late, so a failed connect is a result only at the end of the time."""
+    address = (os.environ[HOST], int(os.environ[PORT]))
+    end = time.monotonic() + PROBE_CONNECT
+    while True:
+        try:
+            sock = socket.create_connection(address, max(end - time.monotonic(), PROBE_WAIT))
+            break
+        except OSError:
+            if time.monotonic() >= end:
+                os._exit(BLOCKED)
+            time.sleep(PROBE_WAIT)
+    try:
+        sock.settimeout(PROBE_WAIT)
+        hello = {"v": 1, "role": "probe", "token": os.environ[TOKEN]}
+        Link(sock).send(b"H", json.dumps(hello).encode("ascii"))
+    finally:
+        os._exit(0)
+
+
 def main(argv: list[str]) -> None:
     signal.signal(signal.SIGTERM, stop)
+    if argv[1:] == ["probe"]:
+        probe()
     folder = os.environ.get(*PROJECT)
     if argv[1:] == ["project"]:
         try:

@@ -1,127 +1,131 @@
-"""A pod starter in the test process, for the tests of the pod runner.
+"""A toy cluster in the test process, for the tests of the pod runner and of the pod starter.
 
-It starts the runner program of a request as a local child process and gives pod objects as the
-cluster API does. It is not a pod: the entry has the account and the file system of the test.
-The tests of the boundary of a real pod are in the proof of a kind cluster.
+`Pods` runs the containers of a pod object as local child processes and gives pod objects as
+the cluster API does. `FakeStarter` is a pod starter with no HTTP. `FakeCluster` is a cluster
+API server for the pod starter of Nookku. A pod is not a real pod: the entry has the account
+and the file system of the test. The tests of the boundary of a real pod are in the proof of a
+kind cluster.
 """
 
 from __future__ import annotations
 
 import copy
+import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from contextlib import suppress
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+
+from nookku import pod_entry
 
 IMAGE = "registry.example/toy-shop@sha256:" + "9f2b6c1d" * 8
 NAMESPACE = "toy-shop-entries"
 TIME = "2026-12-11T10:15:00Z"
+ADDRESS = "127.0.0.1"
+COMPONENT = "app.kubernetes.io/component"
 DEFAULTS = {
     "dnsPolicy": "ClusterFirst",
     "schedulerName": "default-scheduler",
     "serviceAccountName": "default",
     "terminationGracePeriodSeconds": 30,
 }
+MOUNTS = {"NOOKKU_RUNNER_PROJECT": "project", "NOOKKU_RUNNER_SCRATCH": "scratch"}
+
+
+def closed_port() -> int:
+    """A port of the loopback address with no listener."""
+    with socket.socket() as sock:
+        sock.bind((ADDRESS, 0))
+        return int(sock.getsockname()[1])
 
 
 class Pod:
     def __init__(self, name: str, folder: Path) -> None:
         self.name, self.folder = name, folder
+        self.sent: dict[str, Any] = {}
         self.created: dict[str, Any] = {}
         self.init: subprocess.Popen[bytes] | None = None
         self.entry: subprocess.Popen[bytes] | None = None
         self.deleted = False
 
 
-class FakeStarter:
-    """Create, read and delete an entry pod that is a local process. A test changes the
-    attributes: `admit` changes the create answer as an admission step does, `change` changes
-    each read answer, `text` changes the runner program, `before` runs with the address of the
-    bridge before the runner starts, and `fail` has the operations that raise OSError."""
-
-    host = "127.0.0.1"
+class Pods:
+    """The pods of the toy cluster: `pods` has the pods with the entry label, and `others` has
+    each other pod. A test changes the attributes: `admit` changes the create answer of an entry
+    pod as an admission step does, and `change` changes each read answer of an entry pod.
+    `other_admit` and `other_change` do the same for each other pod. `policy` says if the
+    cluster enforces the network policy. With the policy, a pod with no entry label gets a port
+    with no listener in place of the port of the bridge, and `probe_connect` seconds for its
+    connect."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.pods: dict[str, Pod] = {}
-        self.requests: list[dict[str, Any]] = []
+        self.others: dict[str, Pod] = {}
         self.admit: Callable[[dict[str, Any]], Any] = lambda pod: pod
         self.change: Callable[[dict[str, Any]], Any] = lambda pod: pod
-        self.text: Callable[[str], str] = lambda text: text
-        self.before: Callable[[dict[str, Any]], None] = lambda address: None
-        self.fail: set[str] = set()
+        self.other_admit: Callable[[dict[str, Any]], Any] = lambda pod: pod
+        self.other_change: Callable[[dict[str, Any]], Any] = lambda pod: pod
+        self.policy = True
+        self.probe_connect = 0.1
 
-    def _container(self, role: str, request: dict[str, Any], pod: Pod) -> dict[str, Any]:
-        address = request["address"]
-        variables = {
-            "NOOKKU_RUNNER_HOST": address["host"],
-            "NOOKKU_RUNNER_PORT": str(address["port"]),
-            "NOOKKU_RUNNER_TOKEN": address["token"],
-            "NOOKKU_RUNNER_PROJECT": str(pod.folder / "project"),
-            "NOOKKU_RUNNER_SCRATCH": str(pod.folder / "scratch"),
-        }
-        return {
-            "name": role,
-            "image": IMAGE,
-            "command": [sys.executable, "-I", "-S", "-c", self.text(request["runner"]), role],
-            "env": [{"name": name, "value": value} for name, value in variables.items()],
-            "securityContext": {"allowPrivilegeEscalation": False},
-        }
+    @staticmethod
+    def _entry(sent: dict[str, Any]) -> bool:
+        return bool(sent["metadata"].get("labels", {}).get(COMPONENT) == "entry")
 
-    def create(self, request: dict[str, Any]) -> Any:
-        if "create" in self.fail:
-            raise OSError("the toy cluster refused the pod")
-        self.requests.append(request)
-        name = f"nookku-entry-{len(self.pods) + 1:08x}"
-        pod = self.pods[name] = Pod(name, self.folder / name)
-        for part in ("project", "scratch"):
+    def add(self, sent: dict[str, Any]) -> dict[str, Any]:
+        """Store the pod and start its containers. Give the pod object of the create answer."""
+        name = sent["metadata"]["name"]
+        entry = self._entry(sent)
+        pod = Pod(name, self.folder / name)
+        (self.pods if entry else self.others)[name] = pod
+        for part in MOUNTS.values():
             (pod.folder / part).mkdir(parents=True)
-        sent = {
-            "apiVersion": "v1",
-            "kind": "Pod",
-            "metadata": {
-                "name": name,
-                "namespace": NAMESPACE,
-                "labels": {"app.kubernetes.io/component": "entry"},
-            },
-            "spec": {
-                "restartPolicy": "Never",
-                "automountServiceAccountToken": False,
-                "enableServiceLinks": False,
-                "activeDeadlineSeconds": request["limits"]["deadline"],
-                "initContainers": [self._container("project", request, pod)],
-                "containers": [self._container("entry", request, pod)],
-            },
-        }
         created = copy.deepcopy(sent)
-        created["metadata"]["uid"] = f"5b0e2f0c-6d1a-4a57-9c3e-{len(self.pods):012x}"
-        created["spec"].update(DEFAULTS)
+        count = len(self.pods) + len(self.others)
+        created["metadata"]["uid"] = f"5b0e2f0c-6d1a-4a57-9c3e-{count:012x}"
+        created["spec"] = {**DEFAULTS, **created["spec"]}
         created["status"] = {"phase": "Pending"}
-        pod.created = self.admit(created) or created
-        self.before(request["address"])
-        threading.Thread(target=self._run, args=(pod, sent), daemon=True).start()
-        return {"request": sent, "pod": copy.deepcopy(pod.created)}
+        admit = self.admit if entry else self.other_admit
+        pod.sent, pod.created = sent, admit(created) or created
+        threading.Thread(target=self._run, args=(pod,), daemon=True).start()
+        return copy.deepcopy(pod.created)
 
-    def _run(self, pod: Pod, sent: dict[str, Any]) -> None:
-        """Run the init container, then the container `entry`, as the kubelet does."""
+    def _run(self, pod: Pod) -> None:
+        """Run the init container, if any, then the other container, as the kubelet does."""
+        spec = pod.sent["spec"]
+        entry = self._entry(pod.sent)
         for role in ("initContainers", "containers"):
-            container = sent["spec"][role][0]
+            if role not in spec:
+                continue
+            container = spec[role][0]
             env = {item["name"]: item["value"] for item in container["env"]}
+            # The 2 volumes of the pod are folders of the test.
+            env.update({name: str(pod.folder / part) for name, part in MOUNTS.items()})
+            if self.policy and not entry:
+                env["NOOKKU_RUNNER_PORT"] = str(closed_port())
+            command = list(container["command"])
+            if not entry:
+                # The probe tries to connect for a fixed time, which is too long for each test.
+                long = f"PROBE_CONNECT = {pod_entry.PROBE_CONNECT}\nPROBE_WAIT = "
+                short = f"PROBE_CONNECT = {self.probe_connect}\nPROBE_WAIT = 0.05  # "
+                command = [part.replace(long, short) for part in command]
+            if command[0] == "python3":
+                command[0] = sys.executable
             proc = subprocess.Popen(
-                container["command"],
-                env=env,
-                cwd=pod.folder,
-                stdin=subprocess.DEVNULL,
-                start_new_session=True,
+                command, env=env, cwd=pod.folder, stdin=subprocess.DEVNULL, start_new_session=True
             )
             if role == "initContainers":
                 pod.init = proc
-                if proc.wait() != 0:
+                if proc.wait() != 0 or pod.deleted:
                     return
             else:
                 pod.entry = proc
@@ -151,25 +155,27 @@ class FakeStarter:
         }
         return {**status, "state": {"terminated": ended}}
 
-    def read(self, name: str) -> Any:
-        if "read" in self.fail:
-            raise OSError("the toy cluster gave no answer")
-        pod = self.pods.get(name)
+    def get(self, name: str) -> dict[str, Any]:
+        """The pod object of a read, or a Status object if the cluster does not have the pod."""
+        pod = self.pods.get(name) or self.others.get(name)
         if pod is None or pod.deleted:
             return {"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": 404}
         read = copy.deepcopy(pod.created)
         read["spec"]["nodeName"] = "toy-node"
+        main = pod.sent["spec"]["containers"][0]["name"]
         read["status"] = {
             "phase": "Running",
-            "initContainerStatuses": [self._status("project", pod.init)],
-            "containerStatuses": [self._status("entry", pod.entry)],
+            "podIP": ADDRESS,
+            "podIPs": [{"ip": ADDRESS}],
+            "containerStatuses": [self._status(main, pod.entry)],
         }
-        return self.change(read) or read
+        if "initContainers" in pod.sent["spec"]:
+            read["status"]["initContainerStatuses"] = [self._status("project", pod.init)]
+        change = self.change if self._entry(pod.sent) else self.other_change
+        return change(read) or read
 
-    def delete(self, name: str) -> None:
-        if "delete" in self.fail:
-            raise OSError("the toy cluster gave no answer")
-        pod = self.pods[name]
+    def remove(self, name: str) -> None:
+        pod = self.pods.get(name) or self.others[name]
         pod.deleted = True
         for proc in (pod.init, pod.entry):
             if proc is not None:
@@ -177,6 +183,179 @@ class FakeStarter:
                 proc.wait()
 
     def close(self) -> None:
-        for name, pod in self.pods.items():
+        for name, pod in (self.pods | self.others).items():
             if not pod.deleted:
-                self.delete(name)
+                self.remove(name)
+
+
+class FakeStarter(Pods):
+    """A pod starter with no HTTP: the 4 operations make, read and delete a pod of the toy
+    cluster. A test changes the attributes: `text` changes the runner program of an entry pod,
+    `before` runs with the address of the bridge before the runner of an entry pod starts, and
+    `fail` has the operations that raise OSError: `create`, `read` and `delete` for an entry
+    pod, and `probe`, `probe_read` and `probe_delete` for a probe pod. `label` gives the label
+    of each kind of pod."""
+
+    host = ADDRESS
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__(folder)
+        self.requests: list[dict[str, Any]] = []
+        self.probe_requests: list[dict[str, Any]] = []
+        self.text: Callable[[str], str] = lambda text: text
+        self.before: Callable[[dict[str, Any]], None] = lambda address: None
+        self.fail: set[str] = set()
+        self.label = {"entry": "entry", "probe": "probe"}
+
+    def _container(self, role: str, request: dict[str, Any]) -> dict[str, Any]:
+        address = request["address"]
+        variables = {
+            "NOOKKU_RUNNER_HOST": address["host"],
+            "NOOKKU_RUNNER_PORT": str(address["port"]),
+            "NOOKKU_RUNNER_TOKEN": address["token"],
+        }
+        text = request["runner"] if role == "probe" else self.text(request["runner"])
+        return {
+            "name": role,
+            "image": IMAGE,
+            "command": [sys.executable, "-I", "-S", "-c", text, role],
+            "env": [{"name": name, "value": value} for name, value in variables.items()],
+            "securityContext": {"allowPrivilegeEscalation": False},
+        }
+
+    def _make(self, kind: str, request: dict[str, Any]) -> Any:
+        if {"entry": "create", "probe": "probe"}[kind] in self.fail:
+            raise OSError("the toy cluster refused the pod")
+        spec: dict[str, Any] = {
+            "restartPolicy": "Never",
+            "automountServiceAccountToken": False,
+            "enableServiceLinks": False,
+            "activeDeadlineSeconds": request["limits"]["deadline"],
+        }
+        if kind == "entry":
+            spec["initContainers"] = [self._container("project", request)]
+        spec["containers"] = [self._container(kind, request)]
+        count = len(self.pods if kind == "entry" else self.others)
+        sent = {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "name": f"nookku-{kind}-{count + 1:08x}",
+                "namespace": NAMESPACE,
+                "labels": {COMPONENT: self.label[kind]},
+            },
+            "spec": spec,
+        }
+        if kind == "entry":
+            self.before(request["address"])
+        return {"request": sent, "pod": self.add(sent)}
+
+    def create(self, request: dict[str, Any]) -> Any:
+        if "create" not in self.fail:
+            self.requests.append(request)
+        return self._make("entry", request)
+
+    def probe(self, request: dict[str, Any]) -> Any:
+        self.probe_requests.append(request)
+        return self._make("probe", request)
+
+    def _fails(self, operation: str, name: str) -> None:
+        if ("probe_" if name in self.others else "") + operation in self.fail:
+            raise OSError("the toy cluster gave no answer")
+
+    def read(self, name: str) -> Any:
+        self._fails("read", name)
+        return self.get(name)
+
+    def delete(self, name: str) -> None:
+        self._fails("delete", name)
+        self.remove(name)
+
+
+class _Api(BaseHTTPRequestHandler):
+    server: FakeCluster
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+    def _send(self, status: int, value: Any) -> None:
+        # A JSON text with spaces that json.dumps does not write by default: a program that
+        # parses the answer and writes it again changes the bytes.
+        body = json.dumps(value, indent=3).encode() + b" " * self.server.pad
+        time.sleep(self.server.hold)
+        self.server.answers.append(body)
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _call(self) -> None:
+        cluster = self.server
+        cluster.calls.append((self.command, self.path))
+        size = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(size)
+        failure = {"apiVersion": "v1", "kind": "Status", "status": "Failure"}
+        if self.headers.get("Authorization") != f"Bearer {cluster.token}":
+            self._send(401, {**failure, "message": "Unauthorized", "code": 401})
+            return
+        if self.command in cluster.fail:
+            code = cluster.fail[self.command]
+            self._send(code, {**failure, "message": "a detail of the toy cluster", "code": code})
+            return
+        prefix = f"/api/v1/namespaces/{cluster.namespace}/pods"
+        if not (self.path == prefix or self.path.startswith(prefix + "/")):
+            # The role of the service account has rights in 1 namespace.
+            self._send(403, {**failure, "message": "Forbidden", "code": 403})
+            return
+        name = self.path[len(prefix) + 1 :]
+        if self.command == "POST" and not name:
+            pod = json.loads(body)
+            if pod["metadata"]["namespace"] != cluster.namespace:
+                self._send(400, {**failure, "message": "other namespace", "code": 400})
+                return
+            self._send(201, cluster.pods.add(pod))
+        elif self.command == "GET" and name:
+            found = cluster.pods.get(name)
+            self._send(found.get("code", 200), found)
+        elif self.command == "DELETE" and name:
+            found = cluster.pods.get(name)
+            if found.get("kind") == "Pod":
+                cluster.pods.remove(name)
+            self._send(found.get("code", 200), found)
+        else:
+            self._send(405, {**failure, "code": 405})
+
+    do_GET = do_POST = do_DELETE = _call
+
+
+class FakeCluster(ThreadingHTTPServer):
+    """The cluster API of the toy cluster, with HTTP on the loopback address. A test changes the
+    attributes: `fail` gives a status for each call with a method, `hold` is a wait before each
+    answer, and `pad` adds bytes to each answer. `calls` has the method and the path of each
+    call, and `answers` has the bytes of each answer body."""
+
+    daemon_threads = True
+
+    def __init__(self, folder: Path, token_file: Path) -> None:
+        super().__init__((ADDRESS, 0), _Api)
+        self.pods = Pods(folder)
+        self.namespace = NAMESPACE
+        self.token = "toy-service-account-token"
+        token_file.write_text(self.token + "\n")
+        self.token_file = token_file
+        self.calls: list[tuple[str, str]] = []
+        self.answers: list[bytes] = []
+        self.fail: dict[str, int] = {}
+        self.hold = 0.0
+        self.pad = 0
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://{ADDRESS}:{self.server_address[1]}"
+
+    def close(self) -> None:
+        self.shutdown()
+        self.server_close()
+        self.pods.close()

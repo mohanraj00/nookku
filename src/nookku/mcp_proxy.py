@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 from urllib.request import parse_http_list
 
 from nookku import backend, child
+from nookku.proxy_socket import LOCAL, Listen
 from nookku.record import json_text
 
 FILE = "mcp.jsonl"
@@ -93,8 +94,14 @@ class HttpProxy(backend.Proxy):
     # shows (SPEC.md section 7.12).
     keep = backend.RECORD_LIMIT
 
-    def __init__(self, server: backend.Backend, record: Path, lock: threading.Condition) -> None:
-        super().__init__(server, record, lock)
+    def __init__(
+        self,
+        server: backend.Backend,
+        record: Path,
+        lock: threading.Condition,
+        listen: Listen = LOCAL,
+    ) -> None:
+        super().__init__(server, record, lock, listen)
         target = urlsplit(server.url)
         self.endpoint = target.path + ("?" + target.query if target.query else "")
         self.base_path = ""

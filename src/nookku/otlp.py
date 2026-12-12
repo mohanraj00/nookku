@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import gzip
+import hmac
 import json
 import socket
 import struct
@@ -385,13 +386,26 @@ def parse(path: str, ctype: str, encoding: str, raw: bytes) -> dict[str, Any] | 
     raise DecodeError(f"content type {ctype or '(none)'} is not supported")
 
 
+# The header with the token of the test, in a test of the pod runner.
+TOKEN_HEADER = "x-nookku-token"
+
+
 class Receiver(ThreadingHTTPServer):
     """The receiver. Each request is one write to otel.jsonl."""
 
     daemon_threads = False
     block_on_close = True
 
-    def __init__(self, listen: tuple[str, int], record: Path) -> None:
+    def __init__(
+        self,
+        listen: tuple[str, int],
+        record: Path,
+        peers: Callable[[Any], bool] | None = None,
+        token: str | None = None,
+    ) -> None:
+        # In a test of the pod runner, the receiver accepts only the entry pod, and each request
+        # needs the token of the test (SPEC.md section 7.15, "A run with the pod runner").
+        self.peers, self.token = peers, token
         super().__init__(listen, Handler)
         self.record = record
         self.lock = threading.Lock()
@@ -409,6 +423,9 @@ class Receiver(ThreadingHTTPServer):
             with self.lock:
                 self.requests.discard(request)
         super().close_request(request)
+
+    def verify_request(self, request: Any, client_address: Any) -> bool:
+        return self.peers is None or self.peers(client_address)
 
     def cut_requests(self) -> None:
         """After shutdown, close the connections that a failed entry stop left open."""
@@ -447,6 +464,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        token = self.server.token
+        if token is not None and not hmac.compare_digest(
+            self.headers.get(TOKEN_HEADER, "").encode("utf-8", "replace"), token.encode("utf-8")
+        ):
+            # No read of the body and no row for a request with no token of the test.
+            self._answer(401, ctype, "the request does not have the token of the test")
+            return
         encoding = self.headers.get("Content-Encoding", "").strip().lower()
         size = int(self.headers.get("Content-Length") or 0)
         if size > MAX_BODY:
@@ -492,9 +516,12 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def environment(url: str) -> dict[str, str]:
-    """The variables that send the entry's OpenTelemetry data to the receiver (SPEC.md 7.5)."""
+def environment(url: str, token: str | None = None) -> dict[str, str]:
+    """The variables that send the entry's OpenTelemetry data to the receiver (SPEC.md 7.5).
+    With a token, each request of the entry has it in a header."""
+    headers = {} if token is None else {"OTEL_EXPORTER_OTLP_HEADERS": f"{TOKEN_HEADER}={token}"}
     return {
+        **headers,
         "OTEL_EXPORTER_OTLP_ENDPOINT": url,
         # Each OTLP/HTTP SDK can send protobuf. Some cannot send JSON.
         "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",

@@ -6,9 +6,23 @@ import contextlib
 import socket
 import socketserver
 import threading
-from typing import cast
+from collections.abc import Callable
+from typing import Any, NamedTuple, cast
 
 _Request = socket.socket | tuple[bytes, socket.socket]
+
+
+class Listen(NamedTuple):
+    """Where the proxies and the receiver of a test listen. `peers` gets the peer address of each
+    new connection and says if the server accepts it. With None, each peer is accepted. A test
+    of the pod runner listens on the pod address and accepts only the entry pod (SPEC.md section
+    7.15, "A run with the pod runner")."""
+
+    host: str = "127.0.0.1"
+    peers: Callable[[Any], bool] | None = None
+
+
+LOCAL = Listen()
 
 
 class LimitedServer(socketserver.ThreadingTCPServer):
@@ -20,10 +34,19 @@ class LimitedServer(socketserver.ThreadingTCPServer):
     addresses: tuple[str, ...] = ()
 
     def __init__(
-        self, address: tuple[str, int], handler: type[socketserver.BaseRequestHandler]
+        self,
+        address: tuple[str, int],
+        handler: type[socketserver.BaseRequestHandler],
+        peers: Callable[[Any], bool] | None = None,
     ) -> None:
         self._slots = threading.BoundedSemaphore(self.connection_limit)
+        self.peers = peers
         super().__init__(address, handler)
+
+    def verify_request(self, request: _Request, client_address: Any) -> bool:
+        """False for a peer that the test does not permit. The server then closes the
+        connection and reads no byte of it."""
+        return self.peers is None or self.peers(client_address)
 
     def process_request(self, request: _Request, client_address: tuple[str, int]) -> None:
         if not self._slots.acquire(blocking=False):

@@ -1,0 +1,191 @@
+# The pod starter of Nookku and the namespace of the entry pods (SPEC.md section 7.15, "A run
+# with the pod runner"). This file is an example for a toy shop. No proof in a cluster exists
+# for it at this time.
+#
+# Before you apply the file:
+# 1. Replace the 2 images. Each image needs its sha256 digest.
+# 2. Replace the labels of the Workspace pod and of its namespace in the 2 network policies
+#    that name them.
+# 3. Make the Secret nookku-pod-starter-token in the namespace nookku-pod-starter, with the
+#    key token. The token has 32 characters or more. The Workspace pod gets the same token.
+#
+# The cluster must enforce a network policy. The run makes a probe before the first test.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nookku-pod-starter
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# The entry pods. No other workload runs in this namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nookku-entries
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nookku-pod-starter
+  namespace: nookku-pod-starter
+---
+# The only rights of the pod starter: create, get and delete of a pod in the entry namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nookku-pod-starter
+  namespace: nookku-entries
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nookku-pod-starter
+  namespace: nookku-entries
+subjects:
+  - kind: ServiceAccount
+    name: nookku-pod-starter
+    namespace: nookku-pod-starter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nookku-pod-starter
+---
+# No pod of the entry namespace accepts or makes a connection. The probe pod of a run has only
+# this policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: nookku-entries
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# An entry pod connects only to the Workspace pod. It gets no DNS: the proxies of the test
+# resolve each name. The policy permits each port of the Workspace pod, because the ports of the
+# proxies change for each test. Thus an entry can also connect to each other service of the
+# Workspace pod, for example an SSH server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: entry-to-workspace
+  namespace: nookku-entries
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nookku
+      app.kubernetes.io/component: entry
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: toy-shop-workspace
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: toy-shop-workspace
+---
+# The pod starter accepts a connection only from the Workspace pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workspace-to-pod-starter
+  namespace: nookku-pod-starter
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nookku
+      app.kubernetes.io/component: pod-starter
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: toy-shop-workspace
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: toy-shop-workspace
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# One replica: the pod starter keeps the names of its pods in its memory.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nookku-pod-starter
+  namespace: nookku-pod-starter
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nookku
+      app.kubernetes.io/component: pod-starter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nookku
+        app.kubernetes.io/component: pod-starter
+    spec:
+      serviceAccountName: nookku-pod-starter
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pod-starter
+          image: registry.example/nookku@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command:
+            - nookku
+            - pod-starter
+            - "--namespace=nookku-entries"
+            - "--image=registry.example/toy-shop-entry@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            - "--token-file=/var/run/nookku/token"
+            - "--listen=0.0.0.0:8080"
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: token
+              mountPath: /var/run/nookku
+              readOnly: true
+      volumes:
+        - name: token
+          secret:
+            secretName: nookku-pod-starter-token
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nookku-pod-starter
+  namespace: nookku-pod-starter
+spec:
+  selector:
+    app.kubernetes.io/name: nookku
+    app.kubernetes.io/component: pod-starter
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080

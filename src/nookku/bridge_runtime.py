@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,7 @@ from nookku import (
     simulated_user,
 )
 from nookku.bridge import BridgeError
+from nookku.proxy_socket import LOCAL
 from nookku.record import RecordError, loads, turns
 from nookku.runner_account import AccountError
 from nookku.runner_pod import EntryRunner, PodRunner, trust_of
@@ -158,10 +160,19 @@ def running(
     lookup.start()
 
     with contextlib.ExitStack() as listeners:
-        receiver = otlp.Receiver(("127.0.0.1", 0), folder / otlp.FILE) if config.otel else None
+        # A test of the pod runner listens on the pod address and accepts only the entry pod. Its
+        # receiver also needs a token of the test (SPEC.md section 7.15, "The addresses").
+        listen, otlp_token = LOCAL, None
+        if isinstance(account, PodRunner):
+            listen, otlp_token = account.listen, secrets.token_urlsafe(32)
+        receiver = (
+            otlp.Receiver((listen.host, 0), folder / otlp.FILE, listen.peers, otlp_token)
+            if config.otel
+            else None
+        )
         env = dict(entry_env or {})
         if receiver:
-            env.update(otlp.environment(receiver.url))
+            env.update(otlp.environment(receiver.url, otlp_token))
         if receiver:
             start_in_thread(receiver)
             listeners.callback(receiver.server_close)
@@ -178,6 +189,7 @@ def running(
             keep=config.record_limit,
             body_limit=config.body_limit,
             budget=budget,
+            listen=listen,
         )
         if play_base is not None:
             bridge._play(folder, proxies, backend.FILE, config.replay_ignore)
@@ -192,6 +204,7 @@ def running(
             config.record_limit,
             buffered_limit,
             budget,
+            listen,
         )
         if play_base is not None:
             bridge._play(folder, apis, model_api.FILE, config.replay_ignore)
@@ -215,6 +228,7 @@ def running(
             mcp_proxy.HttpProxy,
             body_limit=buffered_limit,
             budget=budget,
+            listen=listen,
         )
         if play_base is not None:
             bridge._play(folder, mcp, mcp_proxy.FILE, config.replay_ignore)
@@ -245,7 +259,7 @@ def running(
         # each value.
         db_lock = threading.Lock()
         dbs = [
-            db_proxy.Proxy(d, folder / db_proxy.FILE, db_lock)
+            db_proxy.Proxy(d, folder / db_proxy.FILE, db_lock, listen)
             for d in db_proxy.databases(egress["answer"]["databases"], os.environ)
         ]
         for d in dbs:

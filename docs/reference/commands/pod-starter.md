@@ -1,0 +1,59 @@
+# `nookku pod-starter`
+
+Release: nookku 1.2.0. The command is not in a release yet.
+
+```text
+nookku pod-starter --namespace NAME --image IMAGE --token-file FILE [--listen HOST:PORT] [--cpu QUANTITY] [--memory QUANTITY] [--storage QUANTITY] [--user ID] [--deadline SECONDS] [--api URL] [--api-token-file FILE] [--api-ca-file FILE]
+```
+
+Run the pod starter: the service that makes the [entry](../glossary.md#entry) pods of `nookku gate run --entry-pod` ([SPEC.md section 7.15](../../../SPEC.md#a-run-with-the-pod-runner)). The pod starter runs in its own pod. It is the only part with rights on the cluster API: create, read and delete of a pod in 1 namespace. It makes each pod from its own template, and it reads and deletes only a pod that it made. The deploy file [`examples/pod-starter/pod-starter.yaml`](../../../examples/pod-starter/pod-starter.yaml) gives the namespaces, the role, the network policies and the service.
+
+No proof in a cluster exists for this command at this time. The connection of the [bridge](../glossary.md#bridge) to the pod starter has no encryption. A network policy must permit a connection to the pod starter only from the Workspace pod.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--namespace NAME` | required | The namespace of the entry pods. The pod starter makes no call for another namespace. |
+| `--image IMAGE` | required | The image of each entry pod, with its sha256 digest, for example `registry.example/toy-shop-entry@sha256:<digest>`. The image needs `python3`. |
+| `--token-file FILE` | required | The file with the token of the Workspace. The token has 32 characters or more. Each request needs it. |
+| `--listen HOST:PORT` | `0.0.0.0:8080` | The address of the service. |
+| `--cpu QUANTITY` | `1` | The CPU limit and request of each container: a number of cores, or millicores such as `500m`. |
+| `--memory QUANTITY` | `1Gi` | The memory limit and request of each container, with `Mi` or `Gi`. |
+| `--storage QUANTITY` | `1Gi` | The storage limit of each container and the size limit of each volume, with `Mi` or `Gi`. |
+| `--user ID` | `65534` | The user ID and the group ID of the pod. The ID 0 is not valid. |
+| `--deadline SECONDS` | `3600` | The most deadline of a pod that a request can give, at most 86400. |
+| `--api URL` | the cluster API of the pod | The URL of the cluster API. `http` is valid only for a loopback address. |
+| `--api-token-file FILE` | the token file of the service account | The token for the cluster API. The pod starter reads the file for each call. |
+| `--api-ca-file FILE` | the CA file of the service account | The certificates that the pod starter trusts for the cluster API. |
+
+A quantity must have the form that the cluster API gives back. For example, `1024Mi` is not valid, because the cluster API gives back `1Gi`.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The service stopped with SIGTERM or Ctrl-C. |
+| 2 | A value of the config is not valid, a file cannot be read, or the service cannot listen on the address. |
+
+## The bridge
+
+`nookku gate run --entry-pod` reads these variables in the Workspace pod:
+
+| Variable | Meaning |
+|---|---|
+| `NOOKKU_POD_STARTER` | The URL of the pod starter, in the form `http://HOST:PORT`. |
+| `NOOKKU_POD_STARTER_TOKEN_FILE` | The file with the token of the Workspace. The entry does not get this file. |
+| `NOOKKU_POD_ADDRESS` | The IPv4 address of the Workspace pod. The default is the local address of a connection to the pod starter. |
+
+Before the first test, the run makes 1 probe pod with no entry label. The run starts a test only if this pod cannot connect to the bridge in [30 seconds](../../../src/nookku/pod_entry.py).
+
+## Example
+
+In the pod of the pod starter:
+
+```bash
+nookku pod-starter --namespace nookku-entries --image "registry.example/toy-shop-entry@sha256:$DIGEST" --token-file /var/run/nookku/token
+```
+
+```text
+nookku pod-starter: listening on 0.0.0.0:8080 for the namespace nookku-entries
+```
+
+Stop the service with SIGTERM.
