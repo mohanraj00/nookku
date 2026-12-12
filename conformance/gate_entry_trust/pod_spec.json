@@ -141,9 +141,10 @@
   },
   {
    "name": "other_added_values",
-   "about": "A permitted added key can have each value.",
+   "about": "A permitted added key with no value rule can have each value.",
    "changes": [
-    {"in": "pod", "path": ["spec", "serviceAccountName"], "value": "toy-shop-entry"},
+    {"in": "pod", "path": ["spec", "dnsPolicy"], "value": "Default"},
+    {"in": "pod", "path": ["spec", "schedulerName"], "value": "toy-scheduler"},
     {"in": "pod", "path": ["spec", "priority"], "value": 1000},
     {"in": "pod", "path": ["spec", "containers", 0, "imagePullPolicy"], "value": "Always"}
    ],
@@ -367,6 +368,23 @@
     {"in": "pod", "path": ["spec", "hostNetwork"], "value": true}
    ],
    "expect": "the pod does not have the name and the namespace of the request"
-  }
+  },
+  {"name": "added_other_service_account", "about": "An added service account must be the default one.", "changes": [{"in": "pod", "path": ["spec", "serviceAccountName"], "value": "toy-shop-admin"}], "expect": "the pod spec is not the spec of the request: spec.serviceAccountName"},
+  {"name": "added_other_old_service_account", "changes": [{"in": "pod", "path": ["spec", "serviceAccount"], "value": "toy-shop-admin"}], "expect": "the pod spec is not the spec of the request: spec.serviceAccount"},
+  {"name": "request_names_the_service_account", "changes": [{"in": "request", "path": ["spec", "serviceAccountName"], "value": "toy-shop-entry"}, {"in": "pod", "path": ["spec", "serviceAccountName"], "value": "toy-shop-entry"}, {"in": "pod", "path": ["spec", "serviceAccount"], "value": "toy-shop-entry"}], "expect": null},
+  {"name": "request_service_account_not_kept", "about": "The create answer has the default service account, not the one of the request.", "changes": [{"in": "request", "path": ["spec", "serviceAccountName"], "value": "toy-shop-entry"}], "expect": "the pod spec is not the spec of the request: spec.serviceAccount"},
+  {"name": "added_toleration_for_a_taint", "changes": [{"in": "pod", "path": ["spec", "tolerations", 2], "value": {"effect": "NoSchedule", "key": "node-role.kubernetes.io/control-plane", "operator": "Exists"}}], "expect": "the pod spec is not the spec of the request: spec.tolerations"},
+  {"name": "added_toleration_for_each_taint", "changes": [{"in": "pod", "path": ["spec", "tolerations"], "value": [{"operator": "Exists"}]}], "expect": "the pod spec is not the spec of the request: spec.tolerations"},
+  {"name": "added_toleration_with_another_key", "changes": [{"in": "pod", "path": ["spec", "tolerations", 0, "value"], "value": "true"}], "expect": "the pod spec is not the spec of the request: spec.tolerations"},
+  {"name": "added_tolerations_not_a_list", "changes": [{"in": "pod", "path": ["spec", "tolerations"], "value": {}}], "expect": "the pod spec is not the spec of the request: spec.tolerations"},
+  {"name": "added_toleration_with_no_seconds", "changes": [{"in": "pod", "path": ["spec", "tolerations", 0, "tolerationSeconds"], "remove": true}], "expect": null},
+  {"name": "label_true_for_1", "about": "The compare of a label also compares the JSON type.", "changes": [{"in": "request", "path": ["metadata", "labels", "toy"], "value": 1}, {"in": "pod", "path": ["metadata", "labels", "toy"], "value": true}], "expect": "the pod does not have the labels and the annotations of the request"},
+  {"name": "annotation_number_for_text", "changes": [{"in": "request", "path": ["metadata", "annotations"], "value": {"toy": "1"}}, {"in": "pod", "path": ["metadata", "annotations"], "value": {"toy": 1}}], "expect": "the pod does not have the labels and the annotations of the request"},
+  {"name": "added_owner_reference", "about": "The owner can delete the pod.", "changes": [{"in": "pod", "path": ["metadata", "ownerReferences"], "value": [{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "toy-shop-set", "uid": "0d7c3b1e-52a9-4f0b-8f6e-91c2a7d4e3b5"}]}], "expect": "the pod does not have the owner references and the finalizers of the request"},
+  {"name": "added_finalizer", "about": "A finalizer can hold the delete of the pod.", "changes": [{"in": "pod", "path": ["metadata", "finalizers"], "value": ["example.test/hold"]}], "expect": "the pod does not have the owner references and the finalizers of the request"},
+  {"name": "empty_finalizers", "changes": [{"in": "pod", "path": ["metadata", "finalizers"], "value": []}, {"in": "pod", "path": ["metadata", "ownerReferences"], "value": []}], "expect": null},
+  {"name": "finalizer_of_the_request", "changes": [{"in": "request", "path": ["metadata", "finalizers"], "value": ["example.test/hold"]}, {"in": "pod", "path": ["metadata", "finalizers"], "value": ["example.test/hold"]}], "expect": null},
+  {"name": "finalizer_of_the_request_removed", "changes": [{"in": "request", "path": ["metadata", "finalizers"], "value": ["example.test/hold"]}], "expect": "the pod does not have the owner references and the finalizers of the request"},
+  {"name": "owner_rule_before_the_spec_rule", "changes": [{"in": "pod", "path": ["metadata", "finalizers"], "value": ["example.test/hold"]}, {"in": "pod", "path": ["spec", "hostNetwork"], "value": true}], "expect": "the pod does not have the owner references and the finalizers of the request"}
  ]
 }

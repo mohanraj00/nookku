@@ -382,6 +382,9 @@ def running(
                             if isinstance(account, PodRunner):
                                 # The pod of the stop proof (SPEC.md section 7.15).
                                 manifest[gate_trust.POD_RECORD] = account.record
+                                if account.delete_error is not None:
+                                    # The stop stays proven. The pod object stays in the cluster.
+                                    log(f"cannot delete the entry pod: {account.delete_error}")
                             cur["entry_diagnostic"] = agent.entry_diagnostic
                         if stdio_recorders is not None:
                             mcp_error = stdio_recorders.stop(proven=stop_error is None)
@@ -422,7 +425,8 @@ def running(
                         bridge._write_json(folder / "manifest.json", manifest)
                         if isinstance(stop_error, AccountError):
                             raise stop_error
-                        raise AccountError("cannot prove the stop of the entry account") from None
+                        runner = trust_of(account)["runner"] if account else "account"
+                        raise AccountError(f"cannot prove the stop of the entry {runner}") from None
                     if account is not None:
                         assert scratch is not None
                         try:

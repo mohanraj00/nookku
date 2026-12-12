@@ -35,6 +35,12 @@ def runner_of(value: object) -> dict[str, str] | None:
     return next((runner for runner in RUNNERS if value == runner), None)
 
 
+def not_recorded(manifest: dict[str, object]) -> str:
+    """The reason that a test with no recorded stop of its entry cannot get a late end."""
+    runner = (runner_of(manifest.get(FIELD)) or ACCOUNT)["runner"]
+    return f"the entry {runner} stop was not recorded. Start a new gate run"
+
+
 def pod_record(value: object) -> bool:
     """True if the value has the form of the manifest key entry_pod."""
     return isinstance(value, dict) and all(

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, gate_account, mcp_proxy
+from nookku import bridge, db_proxy, discovery, gate_account, mcp_proxy, seal, testkey
 from nookku.gate_file import GateError
 from nookku.runner_pod import EntryRunner, PodError, PodRunner, PodStarter
 
@@ -33,6 +33,27 @@ def _inside(root: Path, path: Path) -> list[str]:
         return []
 
 
+def _reach(answer: dict[str, Any]) -> str | None:
+    """The first part of the egress answer that a proxy or the OTLP receiver of the test must
+    record, or None. The proxies and the receiver listen on the loopback address of the bridge,
+    and an entry in another pod cannot connect to that address."""
+    found = [f"the backend {part['name']}" for part in answer["backends"]]
+    found += [f"the model API {part['api']}" for part in answer["model_apis"]]
+    found += [
+        f"the HTTP MCP server {part['name']}"
+        for part in answer["mcp_servers"]
+        if part["transport"] == "http" and part["env"] is not None
+    ]
+    found += [
+        f"the database {part['name']}"
+        for part in answer["databases"]
+        if part["kind"] in db_proxy.KINDS and part["env"] is not None and part["record"] == "proxy"
+    ]
+    found += [f"the database {name} with a driver trace" for name in discovery.drivers(answer)]
+    found += [f"the part {name} with a driver trace" for name in discovery.clients(answer)]
+    return found[0] if found else None
+
+
 def _prepare(
     runner: PodRunner,
     root: Path,
@@ -47,16 +68,38 @@ def _prepare(
     wrapped = mcp_proxy.stdio_servers(egress["answer"]["mcp_servers"])
     if wrapped:
         raise GateError(f"the pod runner cannot run the stdio MCP server {wrapped[0]['name']}")
-    # The copy of the project for the entry has no answer key and no record of a test.
-    private = _inside(root, tests_dir)
+    part = _reach(egress["answer"])
+    if part is not None:
+        raise GateError(
+            f"the pod runner cannot record {part}: an entry pod cannot connect to the proxies "
+            "and the OTLP receiver of the test in this version of Nookku"
+        )
+    # The copy of the project for the entry has no answer key, no record of a test and no
+    # private folder of Nookku: the paths that the account runner keeps from the entry account.
+    private = [
+        name
+        for path in (tests_dir, seal.home(), seal.old_home(), testkey.folder(os.environ))
+        for name in _inside(root, path)
+    ]
+    keys: list[str] = []
     for entry in dict.fromkeys(test["entry"] for test in tests):
-        config = bridge.load_config(root, entry)
-        keys = config.policy.get("answer_keys")
-        private += keys if isinstance(keys, list) else []
+        config = bridge.load_config(root, entry, read_key=False)
+        if config.otel:
+            raise GateError(
+                f"the pod runner cannot use the OTLP receiver of the entry {entry}: an entry pod "
+                'cannot connect to it in this version of Nookku. Set "otel": false in the config '
+                "of the entry"
+            )
+        named = config.policy.get("answer_keys")
+        keys += [key for key in named if isinstance(key, str)] if isinstance(named, list) else []
         if config.answer_key is not None:
             file = config.answer_key["file"]
-            private += [file, *_inside(root, root / file)]
-    runner.project(root, list(dict.fromkeys(private)))
+            keys += [file, *_inside(root, root / file)]
+    keys = list(dict.fromkeys(keys))
+    try:
+        runner.project(root, list(dict.fromkeys(private + keys)), keys)
+    except PodError as error:
+        raise GateError(str(error)) from None
     return gate_account.entry_variables(root)
 
 

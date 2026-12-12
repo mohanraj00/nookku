@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 import types
 from pathlib import Path
 from typing import Any
@@ -35,10 +36,15 @@ TOKEN = "NOOKKU_RUNNER_TOKEN"
 # The 2 folders of the pod. The pod starter sets a variable only if its template has other paths.
 PROJECT = ("NOOKKU_RUNNER_PROJECT", "/nookku/project")
 SCRATCH = ("NOOKKU_RUNNER_SCRATCH", "/nookku/scratch")
+# The scratch folder of the entry, in the scratch mount. The runner makes it, so its owner is the
+# user ID of the runner. The file copy refuses a folder with another owner.
+FOLDER = "entry"
 STOP = 3
 DATA = 1024**2
 BLOCK = 64 * 1024
 CONNECT = 30.0
+# The most seconds for the end of each other process before the file copy. A chosen value.
+QUIET = 10.0
 # The most bytes of input that wait for an entry that does not read. This is a chosen value.
 INPUT = 16 * 1024**2
 # The bridge puts the text of entry_probe.py here. That text sends the files of the entry.
@@ -184,6 +190,40 @@ class Input:
                 self.waiting -= len(data or b"")
 
 
+def quiet(
+    proc: subprocess.Popen[bytes] | None, first: bool, kill: Any = os.kill, reap: Any = os.waitpid
+) -> None:
+    """Stop each other process of the container before the file copy, so that no process can
+    change a file during the copy. `first` is true for process 1 of a container: it sends
+    SIGKILL to each process and waits for the end of each one. A runner that is not process 1
+    is not in a pod of the pod starter: it stops only the entry. An error means that a process
+    can still run: the caller then sends no file."""
+    end = time.monotonic() + QUIET
+    if not first:
+        if proc is not None:
+            proc.kill()
+            proc.wait(timeout=QUIET)
+        return
+    if kill is os.kill and os.getpid() != 1:
+        raise RuntimeError("only process 1 sends a signal to each process")
+    while True:
+        try:
+            kill(-1, signal.SIGKILL)
+        except ProcessLookupError:
+            return  # No other process is left.
+        if proc is not None:
+            # The exit of the entry goes to the bridge, so subprocess must read it.
+            proc.wait(timeout=max(0.1, end - time.monotonic()))
+        try:
+            while reap(-1, os.WNOHANG)[0]:
+                pass
+        except ChildProcessError:
+            pass
+        if time.monotonic() >= end:
+            raise TimeoutError
+        time.sleep(0.05)
+
+
 def files(link: Link, scratch: str) -> None:
     """Send the files of the entry as the file stream, then its end. If the files break a rule,
     the stream has no last line, and the bridge refuses it."""
@@ -205,6 +245,7 @@ def entry(link: Link, folder: str, scratch: str) -> None:
     env = {**what["env"], "HOME": scratch, "TMPDIR": scratch, "NOOKKU_TEST_DIR": scratch}
     cwd = folder if what["cwd"] == "." else os.path.join(folder, what["cwd"])
     given = Input()
+    proc = None
     try:
         proc = subprocess.Popen(
             what["argv"],
@@ -235,6 +276,7 @@ def entry(link: Link, folder: str, scratch: str) -> None:
         elif kind == b"i":
             given.put(None)
         elif kind == b"G":
+            quiet(proc, os.getpid() == 1)
             files(link, scratch)
         else:
             stop()
@@ -243,7 +285,6 @@ def entry(link: Link, folder: str, scratch: str) -> None:
 def main(argv: list[str]) -> None:
     signal.signal(signal.SIGTERM, stop)
     folder = os.environ.get(*PROJECT)
-    scratch = os.environ.get(*SCRATCH)
     if argv[1:] == ["project"]:
         try:
             project(connect("project"), folder)
@@ -251,6 +292,8 @@ def main(argv: list[str]) -> None:
             os._exit(1)
         os._exit(0)
     try:
+        scratch = os.path.join(os.environ.get(*SCRATCH), FOLDER)
+        os.mkdir(scratch, 0o700)
         entry(connect("entry"), folder, scratch)
     finally:
         stop()

@@ -31,6 +31,11 @@
   {"path": "data/ANSWERS.json", "copied": false},
   {"path": "data/answers.json.bak", "copied": true, "about": "Another file name. The checks do not find another copy of an answer key."},
   {"path": "data/stock.json", "copied": true},
-  {"path": "data/answers.json/part", "copied": false}
+  {"path": "data/answers.json/part", "copied": false},
+  {"path": "keys\\returns.json", "copied": false, "about": "A backslash is a mark between 2 parts."},
+  {"path": "apps\\.git\\config", "copied": false},
+  {"path": ".nookku\\config.json", "copied": false},
+  {"path": "data\\answers.json", "copied": false},
+  {"path": "apps\\shop\\agent.py", "copied": true}
  ]
 }

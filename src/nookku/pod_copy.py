@@ -28,6 +28,10 @@ class CopyError(ValueError):
     """The project cannot be copied."""
 
 
+LIMIT = f"the project is above the limit of the project copy: {PATHS} paths and {BYTES} bytes"
+CHANGED = "a project file changed during the copy"
+
+
 def _fold(part: str) -> str:
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", part).casefold())
 
@@ -52,32 +56,35 @@ def in_copy(path: str, private: Sequence[str]) -> bool:
 
 def _key_files(root: Path, private: Sequence[str]) -> set[tuple[int, int]]:
     """The device and the file number of each answer key file, so that a second name of such a
-    file is not in the copy."""
+    file is not in the copy. An answer key path can be a link, and a folder of answer keys can
+    have a link: the file is then the target of the link."""
     found: set[tuple[int, int]] = set()
-    for key in private:
-        top = root / key
-        try:
-            info = top.stat()
+    seen: set[tuple[int, int]] = set()
+    pending = [str(root / key) for key in private if _parts(key)]
+    try:
+        while pending:
+            path = pending.pop()
+            try:
+                info = os.stat(path)
+            except (FileNotFoundError, NotADirectoryError):
+                continue  # No file, or a link with no target.
+            item = (info.st_dev, info.st_ino)
             if stat.S_ISREG(info.st_mode):
-                found.add((info.st_dev, info.st_ino))
-            elif stat.S_ISDIR(info.st_mode):
-                for folder, _, names in os.walk(top):
-                    for name in names:
-                        item = os.lstat(os.path.join(folder, name))
-                        if stat.S_ISREG(item.st_mode):
-                            found.add((item.st_dev, item.st_ino))
-        except FileNotFoundError:
-            continue
-        except OSError as e:
-            raise CopyError(f"cannot read the answer key path {key}: {e.strerror}") from None
+                found.add(item)
+            elif stat.S_ISDIR(info.st_mode) and item not in seen:
+                seen.add(item)
+                with os.scandir(path) as entries:
+                    pending.extend(entry.path for entry in entries)
+                if len(seen) + len(found) > PATHS:
+                    raise CopyError(LIMIT)
+    except OSError as e:
+        raise CopyError(f"cannot read an answer key path: {e.strerror}") from None
     return found
 
 
-def members(root: Path, private: Sequence[str]) -> list[tuple[str, os.stat_result]]:
-    """The paths of the copy in sorted order, each with its file status. The list has regular
-    files, folders and symbolic links. Raise CopyError if the project is above a limit or a read
-    fails."""
-    keys = _key_files(root, private)
+def _members(
+    root: Path, private: Sequence[str], keys: set[tuple[int, int]]
+) -> list[tuple[str, os.stat_result]]:
     out: list[tuple[str, os.stat_result]] = []
     total = 0
     pending = [(root, "")]
@@ -102,20 +109,31 @@ def members(root: Path, private: Sequence[str]) -> list[tuple[str, os.stat_resul
                     continue  # A special file is not in the copy.
                 out.append((name, info))
                 if len(out) > PATHS or total > BYTES:
-                    raise CopyError(
-                        f"the project is above the limit of the project copy: {PATHS} paths "
-                        f"and {BYTES} bytes"
-                    )
+                    raise CopyError(LIMIT)
             pending.extend(reversed(below))
     except OSError as e:
         raise CopyError(f"cannot read the project folder: {e.strerror}") from None
     return sorted(out, key=lambda item: item[0].split("/"))
 
 
-def write(root: Path, private: Sequence[str], out: IO[bytes]) -> None:
+def members(
+    root: Path, private: Sequence[str], keys: Sequence[str] | None = None
+) -> list[tuple[str, os.stat_result]]:
+    """The paths of the copy in sorted order, each with its file status. The list has regular
+    files, folders and symbolic links. `keys` has the paths of `private` that are answer keys:
+    the default is each path. Raise CopyError if the project is above a limit or a read fails.
+    The text of the error names no file of the project."""
+    return _members(root, private, _key_files(root, private if keys is None else keys))
+
+
+def write(
+    root: Path, private: Sequence[str], out: IO[bytes], keys: Sequence[str] | None = None
+) -> None:
     """Write the project copy to `out` as a tar stream. A symbolic link stays a link: the copy
     does not read its target. Raise CopyError."""
-    files = members(root, private)
+    held = _key_files(root, private if keys is None else keys)
+    files = _members(root, private, held)
+    total = 0
     try:
         with tarfile.open(fileobj=out, mode="w|", format=tarfile.PAX_FORMAT, bufsize=BLOCK) as tar:
             for name, info in files:
@@ -133,9 +151,19 @@ def write(root: Path, private: Sequence[str], out: IO[bytes]) -> None:
                 else:
                     with os.fdopen(os.open(path, READ_FLAGS), "rb") as source:
                         now = os.fstat(source.fileno())
-                        if not stat.S_ISREG(now.st_mode) or now.st_ino != info.st_ino:
-                            raise CopyError(f"the project file {name} changed during the copy")
+                        # The file that is open must be the file of the list, and no answer key.
+                        same = (now.st_dev, now.st_ino) == (info.st_dev, info.st_ino)
+                        if not stat.S_ISREG(now.st_mode) or not same:
+                            raise CopyError(CHANGED)
+                        if (now.st_dev, now.st_ino) in held:
+                            raise CopyError(CHANGED)
+                        total += now.st_size
+                        if total > BYTES:
+                            raise CopyError(LIMIT)
                         item.size = now.st_size
                         tar.addfile(item, source)
-    except (OSError, tarfile.TarError) as e:
-        raise CopyError(f"cannot copy the project folder: {e}") from None
+    except tarfile.TarError:
+        raise CopyError("cannot write the project copy") from None
+    except OSError as e:
+        # Only the text of the system: the full message can name a file of the project.
+        raise CopyError(f"cannot copy the project folder: {e.strerror or 'error'}") from None

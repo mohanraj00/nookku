@@ -109,5 +109,25 @@
   {"name": "variable_value_with_nul", "argv": ["python3", "agent.py"], "cwd": ".", "env": {"SHOP_MODE": "a\u0000b"}, "expect": false},
   {"name": "variable_value_is_a_number", "argv": ["python3", "agent.py"], "cwd": ".", "env": {"SHOP_MODE": 1}, "expect": false},
   {"name": "variables_are_a_list", "argv": ["python3", "agent.py"], "cwd": ".", "env": [["SHOP_MODE", "1"]], "expect": false}
+ ],
+ "orders": [
+  {"name": "no_frame", "frames": [], "expect": null},
+  {"name": "a_test", "about": "Output, the exit of the entry, then the files after the bridge asked.", "frames": ["O", "E", "O", "o", "e", "X", "G", "F", "F", "f"], "expect": null},
+  {"name": "exit_before_the_end_of_the_output", "about": "The exit can come before the last output bytes.", "frames": ["X", "O", "E", "o", "e"], "expect": null},
+  {"name": "files_of_an_entry_that_runs", "frames": ["O", "G", "E", "F", "O", "f", "o", "e", "X"], "expect": null},
+  {"name": "no_file", "frames": ["G", "f"], "expect": null},
+  {"name": "hello_after_the_hello", "frames": ["H"], "expect": "the frame is not a frame of the role entry"},
+  {"name": "project_ready_from_the_entry", "frames": ["O", "P"], "expect": "the frame is not a frame of the role entry"},
+  {"name": "file_bytes_before_the_bridge_asked", "frames": ["O", "F"], "expect": "the file frame comes before the bridge asked for the files"},
+  {"name": "end_of_the_files_before_the_bridge_asked", "frames": ["f", "G"], "expect": "the file frame comes before the bridge asked for the files"},
+  {"name": "file_bytes_after_the_end_of_the_files", "frames": ["G", "F", "f", "F"], "expect": "the file frame comes after the end of the file stream"},
+  {"name": "second_end_of_the_files", "frames": ["G", "f", "f"], "expect": "the file frame comes after the end of the file stream"},
+  {"name": "second_ask_opens_no_second_stream", "frames": ["G", "f", "G", "F"], "expect": "the file frame comes after the end of the file stream"},
+  {"name": "output_after_its_end", "frames": ["O", "o", "O"], "expect": "the frame comes after the end of its output stream"},
+  {"name": "second_end_of_the_output", "frames": ["o", "o"], "expect": "the frame comes after the end of its output stream"},
+  {"name": "error_output_after_its_end", "about": "Each of the 2 streams has its own end.", "frames": ["e", "O", "E"], "expect": "the frame comes after the end of its output stream"},
+  {"name": "second_end_of_the_error_output", "frames": ["e", "o", "e"], "expect": "the frame comes after the end of its output stream"},
+  {"name": "second_exit", "frames": ["X", "O", "X"], "expect": "the frame is a second exit of the entry"},
+  {"name": "first_refused_frame_gives_the_reason", "frames": ["F", "X", "X"], "expect": "the file frame comes before the bridge asked for the files"}
  ]
 }

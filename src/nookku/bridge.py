@@ -650,7 +650,7 @@ def finish_stopped(root: Path, folder: Path) -> dict[str, Any]:
     path = folder / "manifest.json"
     manifest: dict[str, Any] = loads(path.read_text())
     if gate_trust.FIELD in manifest:
-        raise BridgeError("the entry account stop was not recorded. Start a new gate run")
+        raise BridgeError(gate_trust.not_recorded(manifest))
 
     def log(message: str) -> None:
         with (folder / "bridge.log").open("a", encoding="utf-8") as f:

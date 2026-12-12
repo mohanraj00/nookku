@@ -6,6 +6,8 @@ from __future__ import annotations
 import copy
 import io
 import json
+import os
+import tarfile
 from pathlib import Path
 from typing import Any
 
@@ -62,7 +64,13 @@ def test_the_check_of_a_created_pod_gives_the_reason_of_each_case(case: dict[str
 
 def test_the_cases_of_a_created_pod_cover_each_reason_and_each_permitted_key() -> None:
     found = {case["expect"] for case in SPEC["cases"] if case["expect"]}
-    fixed = {pod_spec.NOT_REQUEST, pod_spec.NOT_CREATED, pod_spec.OTHER_POD, pod_spec.OTHER_MARKS}
+    fixed = {
+        pod_spec.NOT_REQUEST,
+        pod_spec.NOT_CREATED,
+        pod_spec.OTHER_POD,
+        pod_spec.OTHER_MARKS,
+        pod_spec.OTHER_OWNERS,
+    }
     assert fixed <= found
     assert any(reason.startswith(pod_spec.OTHER_SPEC) for reason in found - fixed)
     assert all(reason.startswith(pod_spec.OTHER_SPEC) for reason in found - fixed)
@@ -70,7 +78,11 @@ def test_the_cases_of_a_created_pod_cover_each_reason_and_each_permitted_key() -
     for key in pod_spec.ADDED_SPEC:
         request, pod = copy.deepcopy(SPEC["request"]), copy.deepcopy(SPEC["pod"])
         request["spec"].pop(key, None)
+        ruled = key in ("serviceAccountName", "serviceAccount", "tolerations")
         pod["spec"][key] = "toy"
+        # A key with a value rule refuses a value that is not permitted.
+        assert (pod_spec.problem(request, pod) is None) is not ruled, key
+        pod["spec"][key] = [] if key == "tolerations" else "default"
         assert pod_spec.problem(request, pod) is None, key
     for key in pod_spec.ADDED_CONTAINER:
         for part in ("containers", "initContainers"):
@@ -143,6 +155,20 @@ def test_a_start_object_is_valid_or_not(case: dict[str, Any]) -> None:
     assert json.loads(payload) == {key: case[key] for key in ("argv", "cwd", "env")}
 
 
+@pytest.mark.parametrize("case", FRAMES["orders"], ids=_ids(FRAMES["orders"]))
+def test_the_frames_of_an_entry_come_in_an_order_or_give_a_reason(case: dict[str, Any]) -> None:
+    order = pod_frames.Order()
+    found = None
+    for kind in case["frames"]:
+        if kind == "G":
+            order.asked()
+            continue
+        found = order.problem(kind.encode())
+        if found is not None:
+            break
+    assert found == case["expect"]
+
+
 def test_a_start_object_above_the_frame_limit_is_not_valid() -> None:
     with pytest.raises(FrameError):
         pod_frames.start(["python3", "agent.py"], ".", {"SHOP_TEXT": "m" * pod_frames.DATA})
@@ -170,6 +196,78 @@ def test_a_project_above_a_limit_of_the_copy_is_refused(
     monkeypatch.setattr(pod_copy, "BYTES", 23)
     with pytest.raises(pod_copy.CopyError, match="above the limit"):
         pod_copy.write(tmp_path, [], io.BytesIO())
+
+
+def _names(root: Path, private: list[str]) -> list[str]:
+    out = io.BytesIO()
+    pod_copy.write(root, private, out)
+    out.seek(0)
+    with tarfile.open(fileobj=out) as tar:
+        names = tar.getnames()
+    assert names == [name for name, _ in pod_copy.members(root, private)]
+    return names
+
+
+def test_a_second_name_of_an_answer_key_is_not_in_the_copy(tmp_path: Path) -> None:
+    for folder in ("keys", "data", "more", "other"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "agent.py").write_text("toy shop")
+    # The answer key path is a link to a file at another path of the project.
+    (tmp_path / "data" / "returns.json").write_text('{"refund": "30 days"}')
+    (tmp_path / "answers.json").symlink_to("data/returns.json")
+    # A folder of answer keys has a link to a folder, a link with no target and a loop.
+    (tmp_path / "more" / "prices.json").write_text('{"mug": 4}')
+    (tmp_path / "keys" / "more").symlink_to("../more")
+    (tmp_path / "keys" / "none").symlink_to("../no-file")
+    (tmp_path / "keys" / "loop").symlink_to("../keys")
+    # A hard link to an answer key.
+    os.link(tmp_path / "more" / "prices.json", tmp_path / "other" / "list.json")
+    assert _names(tmp_path, ["answers.json", "keys"]) == ["agent.py", "data", "more", "other"]
+    assert _names(tmp_path, []) == [
+        "agent.py",
+        "answers.json",
+        "data",
+        "data/returns.json",
+        "keys",
+        "keys/loop",
+        "keys/more",
+        "keys/none",
+        "more",
+        "more/prices.json",
+        "other",
+        "other/list.json",
+    ]
+
+
+def test_a_file_name_with_a_backslash_is_not_a_way_into_the_copy(tmp_path: Path) -> None:
+    (tmp_path / "agent.py").write_text("toy shop")
+    (tmp_path / "keys\\returns.json").write_text('{"refund": "30 days"}')
+    assert _names(tmp_path, ["keys"]) == ["agent.py"]
+
+
+def test_the_reason_of_a_failed_copy_names_no_file_of_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "toy-shop-secret-name.json").write_text("{}")
+    files = pod_copy.members(tmp_path, [])
+
+    def changed(root: Path, private: Any, keys: Any) -> Any:
+        # The file of the list is another file at the time of the open.
+        (tmp_path / "toy-shop-secret-name.json").unlink()
+        (tmp_path / "toy-shop-secret-name.json").write_text("{}")
+        (tmp_path / "toy-shop-secret-name.json").with_suffix(".old").write_text("")
+        return files
+
+    monkeypatch.setattr(pod_copy, "_members", changed)
+    with pytest.raises(pod_copy.CopyError) as error:
+        pod_copy.write(tmp_path, [], io.BytesIO())
+    assert "secret-name" not in str(error.value)
+    monkeypatch.undo()
+    (tmp_path / "toy-shop-secret-name.json").unlink()
+    monkeypatch.setattr(pod_copy, "_members", lambda root, private, keys: files)
+    with pytest.raises(pod_copy.CopyError) as error:
+        pod_copy.write(tmp_path, [], io.BytesIO())
+    assert "secret-name" not in str(error.value) and "cannot copy" in str(error.value)
 
 
 def _stream(case: dict[str, Any]) -> bytes:

@@ -13,9 +13,9 @@ import io
 import os
 import queue
 import secrets
+import select
 import shutil
 import socket
-import struct
 import subprocess
 import tempfile
 import threading
@@ -42,7 +42,10 @@ HELLO_WAIT = 10.0
 SEEN_LIMIT = 30.0
 COLLECT_LIMIT = 60.0
 STOP_LIMIT = 60.0
-SEND_LIMIT = 60
+SEND_LIMIT = 60.0
+# The limit of a frame at the stop, so that the stop proof does not wait for a runner that does
+# not read.
+STOP_SEND = 1.0
 POLL = 0.5
 # The most seconds of an entry pod, for the pod starter.
 DEADLINE = 3600
@@ -81,35 +84,72 @@ class PodStarter(Protocol):
 
 
 class _Link:
-    """The connection of a runner. The bridge refuses a frame that breaks a rule."""
+    """The connection of a runner. The bridge refuses a frame that breaks a rule. The socket
+    does not block: each wait has a time limit, so a runner that reads or sends 1 byte at a time
+    gets no more time."""
 
     def __init__(self, sock: socket.socket) -> None:
         self.sock = sock
+        # If the socket cannot have this mode, no limit applies: the caller gets the OSError.
+        sock.setblocking(False)
         self._lock = threading.Lock()
-        # The time of the end of a start step, or None. A runner that sends or reads 1 byte at
-        # a time must not make the step longer than its limit.
+        # The time of the end of a start step, or None.
         self.deadline: float | None = None
-        # A send must not wait without end for a runner that does not read.
-        with suppress(OSError):
-            limit = struct.pack("ll", SEND_LIMIT, 0)
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, limit)
 
-    def _limit(self) -> None:
+    def _ready(self, write: bool, end: float | None) -> None:
+        """Wait until the socket can take bytes (`write`) or has bytes. Raise TimeoutError at
+        the time `end`, and OSError for a closed socket."""
+        try:
+            poller = select.poll()
+            poller.register(self.sock.fileno(), select.POLLOUT if write else select.POLLIN)
+            while True:
+                left = POLL if end is None else min(POLL, end - time.monotonic())
+                if left <= 0:
+                    raise TimeoutError
+                if self.sock.fileno() < 0:
+                    raise OSError("the connection is closed")
+                if poller.poll(left * 1000):
+                    return
+        except ValueError:
+            raise OSError("the connection is closed") from None
+
+    def _put(self, data: bytes, end: float) -> None:
+        view = memoryview(data)
+        while view:
+            self._ready(True, end)
+            with suppress(BlockingIOError, InterruptedError):
+                view = view[self.sock.send(view) :]
+
+    def send(self, kind: bytes, payload: bytes = b"", limit: float | None = None) -> None:
+        """Send a frame. The frame has one time limit, from this call to its last byte, also
+        while it waits for an earlier frame. Close the connection and raise OSError if the
+        runner does not take the frame in the limit."""
+        end = time.monotonic() + (SEND_LIMIT if limit is None else limit)
         if self.deadline is not None:
-            left = self.deadline - time.monotonic()
-            if left <= 0:
-                raise TimeoutError
-            self.sock.settimeout(left)
+            end = min(end, self.deadline)
+        if not self._lock.acquire(timeout=max(0.0, end - time.monotonic())):
+            self.close()
+            raise TimeoutError
+        try:
+            self._put(pod_frames.frame(kind, payload), end)
+        except OSError:
+            # A part of a frame can be on the connection, so no later frame is valid.
+            self.close()
+            raise
+        finally:
+            self._lock.release()
 
-    def send(self, kind: bytes, payload: bytes = b"") -> None:
-        with self._lock:
+    def quit(self) -> None:
+        """Tell the runner to stop, then close the connection. If a frame is in a send, do not
+        wait for it: the runner also stops when the connection closes."""
+        if self._lock.acquire(blocking=False):
             try:
-                self._limit()
-                self.sock.sendall(pod_frames.frame(kind, payload))
+                self._put(pod_frames.frame(b"Q"), time.monotonic() + STOP_SEND)
             except OSError:
-                # A part of a frame can be on the connection, so no later frame is valid.
-                self.close()
-                raise
+                pass
+            finally:
+                self._lock.release()
+        self.close()
 
     def write(self, data: bytes) -> int:
         """Send bytes of the project copy."""
@@ -120,8 +160,11 @@ class _Link:
     def _exact(self, size: int) -> bytes:
         data = bytearray()
         while len(data) < size:
-            self._limit()
-            block = self.sock.recv(min(65536, size - len(data)))
+            self._ready(False, self.deadline)
+            try:
+                block = self.sock.recv(min(65536, size - len(data)))
+            except (BlockingIOError, InterruptedError):
+                continue
             if not block:
                 raise EOFError
             data.extend(block)
@@ -160,10 +203,12 @@ class _Input:
         pass
 
     def close(self) -> None:
+        """Send the end of the input. The stop calls it, so the frame has the limit of a frame
+        at the stop."""
         if not self.closed:
             self.closed = True
             with suppress(OSError):
-                self._link.send(b"i")
+                self._link.send(b"i", limit=STOP_SEND)
 
 
 class _FileStream(io.RawIOBase):
@@ -213,8 +258,9 @@ class PodProcess:
         self._exited = threading.Event()
         self._closed = threading.Event()
         self._frames: queue.Queue[bytes | None] = queue.Queue(FILE_FRAMES)
-        # "no": the bridge did not ask for the files. "yes": it reads them. "done": it stopped.
-        self._files = "no"
+        self._order = pod_frames.Order()
+        # True while the bridge reads the file stream.
+        self._reading = False
         self._thread = threading.Thread(target=self._read, daemon=True)
         self._thread.start()
 
@@ -233,9 +279,7 @@ class PodProcess:
                 view = view[os.write(fd, view) :]
 
     def _file_frame(self, data: bytes | None) -> None:
-        if self._files == "no":
-            raise FrameError("the runner sent a file frame before the bridge asked")
-        while self._files == "yes":
+        while self._reading:
             with suppress(queue.Full):
                 self._frames.put(data, timeout=POLL)
                 return
@@ -245,6 +289,9 @@ class PodProcess:
         try:
             while True:
                 kind, payload = self._link.read()
+                reason = self._order.problem(kind)
+                if reason is not None:
+                    raise FrameError(reason)
                 if kind == b"O":
                     self._pipe("_out", payload)
                 elif kind == b"E":
@@ -257,11 +304,9 @@ class PodProcess:
                     self._file_frame(payload)
                 elif kind == b"f":
                     self._file_frame(None)
-                elif kind == b"X" and self.returncode is None:
+                else:
                     self.returncode = pod_frames.exit_code(payload)
                     self._exited.set()
-                else:
-                    raise FrameError(pod_frames.UNKNOWN)
         except (OSError, EOFError, FrameError):
             pass
         finally:
@@ -271,7 +316,7 @@ class PodProcess:
                     with suppress(OSError):
                         self._pipe(name, None)
             self._closed.set()
-            if self._files == "yes":
+            if self._reading:
                 with suppress(queue.Full):
                     self._frames.put(None, timeout=COLLECT_LIMIT)
 
@@ -294,9 +339,10 @@ class PodProcess:
     def files(self, folder: Path, limit: float) -> list[str]:
         """Ask for the files of the entry and write them into `folder`, an empty folder of the
         gate. Raise AccountError if the stream breaks a rule or does not end in the limit."""
-        self._files = "yes"
+        self._order.asked()
+        self._reading = True
         try:
-            self._link.send(b"G")
+            self._link.send(b"G", limit=STOP_SEND)
             if self._closed.is_set():
                 raise PodError("the connection of the runner closed before the file copy")
             with io.BufferedReader(_FileStream(self._frames, time.monotonic() + limit)) as source:
@@ -304,10 +350,17 @@ class PodProcess:
         except OSError:
             raise PodError("cannot ask the runner for the files of the entry") from None
         finally:
-            self._files = "done"
+            self._reading = False
 
     def close(self) -> None:
         self._link.close()
+
+
+def _name(pod: Any) -> str | None:
+    """The name of a pod object, or None."""
+    meta = pod.get("metadata") if isinstance(pod, dict) else None
+    name = meta.get("name") if isinstance(meta, dict) else None
+    return name if isinstance(name, str) and name else None
 
 
 def _entry_status(pod: Any) -> dict[str, Any]:
@@ -332,8 +385,11 @@ class PodRunner:
         self.starter = starter
         self.deadline = deadline
         self.record: dict[str, Any] | None = None
+        # The reason of a failed delete of the pod of the current test, for bridge.log.
+        self.delete_error: str | None = None
         self._root: Path | None = None
         self._private: list[str] = []
+        self._keys: list[str] = []
         self._listener: socket.socket | None = None
         self._stage: Path | None = None
         self._names: list[str] = []
@@ -377,9 +433,16 @@ class PodRunner:
             self._listener.close()
             self._listener = None
 
-    def project(self, root: Path, private: Sequence[str]) -> None:
-        """Give the project folder and its answer key paths, for the project copy."""
-        self._root, self._private = root.resolve(), list(private)
+    def project(self, root: Path, private: Sequence[str], keys: Sequence[str]) -> None:
+        """Give the project folder for the project copy, with the paths that the copy does not
+        have. `keys` has the paths of `private` that are answer keys. Raise PodError if the
+        project is above a limit of the copy, so that the run refuses it before a pod."""
+        root = root.resolve()
+        try:
+            pod_copy.members(root, private, keys)
+        except pod_copy.CopyError as e:
+            raise PodError(str(e)) from None
+        self._root, self._private, self._keys = root, list(private), list(keys)
 
     def check_idle(self) -> None:
         """Refuse a test if the runner is not in use or a pod of this run did not stop."""
@@ -396,6 +459,7 @@ class PodRunner:
             raise PodError("finish the files of the current entry before the next test")
         self._stage = Path(tempfile.mkdtemp(prefix="nookku-pod-"))
         self._names, self._files_error, self.record = [], None, None
+        self.delete_error = None
         return SCRATCH
 
     def _require_scratch(self, scratch: Path) -> Path:
@@ -411,7 +475,8 @@ class PodRunner:
     def _call(self, what: str, *args: Any) -> Any:
         try:
             return getattr(self.starter, what)(*args)
-        except (OSError, ValueError) as e:
+        except Exception as e:
+            # Each error of a pod starter is a failed operation, so that the stop still runs.
             raise PodError(f"the pod starter cannot {what} the entry pod: {e}") from None
 
     def _accept(self, role: str, token: str, deadline: float) -> _Link:
@@ -430,7 +495,12 @@ class PodRunner:
             except OSError:
                 time.sleep(POLL)
                 continue
-            link = _Link(sock)
+            try:
+                link = _Link(sock)
+            except OSError:
+                # A connection that cannot have a time limit gets no byte.
+                sock.close()
+                continue
             link.deadline = min(deadline, time.monotonic() + HELLO_WAIT)
             try:
                 _, payload = link.read(only=b"H")
@@ -444,7 +514,7 @@ class PodRunner:
     def _send_project(self, link: _Link) -> None:
         assert self._root is not None
         try:
-            pod_copy.write(self._root, self._private, cast("IO[bytes]", link))
+            pod_copy.write(self._root, self._private, cast("IO[bytes]", link), self._keys)
             link.send(b"t")
             link.read(only=b"P")
         except (pod_copy.CopyError, FrameError) as e:
@@ -498,16 +568,17 @@ class PodRunner:
         # A create that fails can leave a pod that the bridge cannot name. No later test starts.
         self._unproven = True
         answer = self._call("create", request)
-        created = answer.get("pod") if isinstance(answer, dict) else None
-        meta = created.get("metadata") if isinstance(created, dict) else None
-        name = meta.get("name") if isinstance(meta, dict) else None
-        reason = pod_spec.problem(
-            answer.get("request") if isinstance(answer, dict) else None, created
+        sent, created = (
+            (answer.get("request"), answer.get("pod")) if isinstance(answer, dict) else (None, None)
         )
+        name = _name(created)
+        reason = pod_spec.problem(sent, created)
         if reason is not None:
-            if isinstance(name, str) and name:
+            # A create answer with no name can still be a pod: it has the name of the request.
+            named = name or _name(sent)
+            if named is not None:
                 with suppress(AccountError):
-                    self._call("delete", name)
+                    self._call("delete", named)
             raise PodError(f"the entry pod is not the pod of the request: {reason}")
         self._created, self._name, self._seen, self._link = created, name, None, None
         self._unproven = False
@@ -519,7 +590,6 @@ class PodRunner:
             link.deadline = time.monotonic() + SEND_LIMIT
             link.send(b"S", payload)
             link.deadline = None
-            link.sock.settimeout(None)
         except (AccountError, OSError) as error:
             why = error if isinstance(error, AccountError) else "the runner closed the connection"
             try:
@@ -548,6 +618,27 @@ class PodRunner:
             # Also for a second call after a stop with no proof.
             raise PodNotStopped("the entry pod of this test has no stop proof")
 
+    def _proof(self, name: str) -> tuple[str | None, dict[str, Any] | None]:
+        """Read the pod. Give the reason that the stop is not proven, or the record of the
+        proven stop."""
+        try:
+            read = self._call("read", name)
+            reason = pod_stop.problem(self._created, self._seen, read)
+            if reason is not None:
+                return reason, None
+            record = {
+                "uid": self._created["metadata"]["uid"],
+                "image": _entry_status(read).get("imageID"),
+                "container_id": self._seen,
+            }
+        except AccountError as error:
+            return str(error), None
+        except (KeyError, TypeError, ValueError):
+            return pod_stop.NOT_READ, None
+        if not gate_trust.pod_record(record):
+            return "the pod status has no image ID of the entry container", None
+        return None, record
+
     def stop_all(self) -> None:
         """Stop the entry pod and prove the stop from the pod objects of the pod starter. Then
         delete the pod. With no pod, do nothing: only `record` shows a proven stop."""
@@ -555,33 +646,26 @@ class PodRunner:
             return
         name = self._name
         if self._link is not None:
-            with suppress(OSError):
-                self._link.send(b"Q")
-            self._link.close()
-        deadline = time.monotonic() + STOP_LIMIT
-        while True:
-            record: dict[str, Any] | None = None
+            self._link.quit()
+        reason: str | None = "the read of the pod did not end"
+        record = None
+        try:
+            deadline = time.monotonic() + STOP_LIMIT
+            while True:
+                reason, record = self._proof(name)
+                if reason is None or time.monotonic() >= deadline:
+                    break
+                time.sleep(POLL)
+        finally:
+            # The delete also runs after an error of the proof. A failed delete does not change
+            # the proof: the container of a pod with a proven stop cannot start again.
             try:
-                read = self._call("read", name)
-                reason = pod_stop.problem(self._created, self._seen, read)
-                if reason is None:
-                    record = {
-                        "uid": self._created["metadata"]["uid"],
-                        "image": _entry_status(read).get("imageID"),
-                        "container_id": cast(str, self._seen),
-                    }
-                    if not gate_trust.pod_record(record):
-                        reason = "the pod status has no image ID of the entry container"
+                self._call("delete", name)
             except AccountError as error:
-                reason = str(error)
-            if reason is None or time.monotonic() >= deadline:
-                break
-            time.sleep(POLL)
-        with suppress(AccountError):
-            self._call("delete", name)
-        self._name = self._link = None
+                self.delete_error = str(error)
+            self._name = self._link = None
+            self._unproven = reason is not None
         if reason is not None:
-            self._unproven = True
             raise PodNotStopped(reason)
         self.record = record
 
@@ -604,11 +688,14 @@ class PodRunner:
             if any(os.path.lexists(to / path.name) for path in roots):
                 raise PodError("the test folder already has entry files")
             for path in roots:
-                shutil.move(str(path), str(to / path.name))
+                # A move to another file system is a copy, and a failed copy leaves a part.
                 moved.append(to / path.name)
+                shutil.move(str(path), str(to / path.name))
         except OSError:
             for path in moved:
                 shutil.rmtree(path, ignore_errors=True)
+                with suppress(OSError):
+                    path.unlink()
             raise PodError("cannot finish the entry file copy. Check the test folder") from None
         finally:
             self._drop_stage()

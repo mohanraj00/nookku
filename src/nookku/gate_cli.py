@@ -62,7 +62,9 @@ def command(
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
             if args.entry_pod and args.entry_account is not None:
-                raise gate.GateError("give --entry-account or --entry-pod, not the 2 options")
+                raise gate.GateError(
+                    "no test started: give --entry-account or --entry-pod, not the 2 options"
+                )
             if args.entry_pod:
                 from nookku import gate_pod
 

@@ -42,10 +42,11 @@ The cases of the frames of the connection between the bridge and the runner (SPE
 | `hellos` | `payload`, the text of the payload of a hello, or `hex` for bytes that are not UTF-8. `role`: the role that the bridge waits for. `token`: the token of the test. | The reason that the bridge refuses the hello, or `null`. |
 | `exits` | `payload`, the text of the payload of an `X` frame. | The exit code, or the reason that the bridge refuses the frame. |
 | `starts` | `argv`, `cwd` and `env` of a start object. | `true` if the bridge sends the start object, `false` if it refuses it. |
+| `orders` | `frames`, the kinds of the frames of a connection with the role `entry` after the hello, in their order. Each kind is a frame of the runner, but `G` is the frame of the bridge that asks for the files. | The reason that the bridge refuses the first frame that breaks an order rule, or `null`. |
 
 ## `pod_copy.json`
 
-The cases of the project copy (SPEC.md section 7.15, "A run with the pod runner"). `private` is the list of the answer key paths of a toy shop project. Each case gives a `path` of the project, with `/` between its parts, and `copied`: `true` if the path is in the copy. The cases do not include the rule for a special file or for a second name of an answer key file, because that rule reads the file system.
+The cases of the project copy (SPEC.md section 7.15, "A run with the pod runner"). `private` is the list of the answer key paths of a toy shop project. Each case gives a `path` of the project, with `/` or a backslash between its parts, and `copied`: `true` if the path is in the copy. The cases do not include the rule for a special file or for a second name of an answer key file, because that rule reads the file system.
 
 ## `pod_files.json`
 

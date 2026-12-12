@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,8 +14,9 @@ from typing import Any
 import pytest
 from pod_fake import FakeStarter
 
-from nookku import discovery, gate, gate_pod, gate_trust, pod_stop, runner_pod
+from nookku import discovery, entry_log, gate, gate_pod, gate_trust, pod_copy, pod_stop, runner_pod
 from nookku.cli import main
+from nookku.runner_account import AccountError
 
 SUBJECT = "sha256:ab12cd34"
 AGENT = """import json, os, sys
@@ -197,6 +200,131 @@ def test_a_stdio_mcp_server_is_refused_before_the_first_test(shop: Shop) -> None
     shop.refuses("the pod runner cannot run the stdio MCP server stock")
 
 
+@pytest.mark.parametrize(
+    ("answer", "part"),
+    [
+        (
+            {"backends": [{"name": "stock", "env": "SHOP_STOCK_URL", "url": "http://stock:8080"}]},
+            "the backend stock",
+        ),
+        (
+            {"model_apis": [{"api": "anthropic", "env": "ANTHROPIC_BASE_URL", "url": None}]},
+            "the model API anthropic",
+        ),
+        (
+            {
+                "mcp_servers": [
+                    {
+                        "name": "orders",
+                        "transport": "http",
+                        "env": "SHOP_ORDERS_MCP",
+                        "command": None,
+                        "url": "http://orders:8090/mcp",
+                    }
+                ]
+            },
+            "the HTTP MCP server orders",
+        ),
+        (
+            {
+                "databases": [
+                    {
+                        "name": "orders",
+                        "kind": "postgres",
+                        "env": "SHOP_DATABASE_URL",
+                        "address": "orders-db:5432/shop",
+                        "record": "proxy",
+                    }
+                ]
+            },
+            "the database orders",
+        ),
+        (
+            {
+                "databases": [
+                    {
+                        "name": "carts",
+                        "kind": "sqlite",
+                        "env": None,
+                        "address": "carts.db",
+                        "record": "driver",
+                    }
+                ]
+            },
+            "the database carts with a driver trace",
+        ),
+    ],
+    ids=["backend", "model_api", "http_mcp_server", "database_proxy", "driver_trace"],
+)
+def test_a_part_that_a_proxy_or_the_receiver_must_record_is_refused_before_the_first_test(
+    answer: dict[str, Any], part: str, shop: Shop
+) -> None:
+    discovery.register(shop.root, discovery.make(**answer))
+    shop.refuses(f"the pod runner cannot record {part}: an entry pod cannot connect")
+
+
+def test_an_entry_with_the_otlp_receiver_is_refused_before_the_first_test(shop: Shop) -> None:
+    shop.configure(otel=True)
+    shop.refuses("the pod runner cannot use the OTLP receiver of the entry")
+
+
+def test_a_project_above_a_limit_of_the_copy_is_refused_before_the_first_test(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (shop.root / "stock.json").write_text("{}")
+    monkeypatch.setattr(pod_copy, "PATHS", 1)
+    shop.refuses("the project is above the limit of the project copy")
+
+
+def test_the_project_copy_has_no_private_folder_of_nookku(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folders = {"NOOKKU_HOME": "seals", "VERBATIM_RELAY_HOME": "old-seals"}
+    folders["NOOKKU_TEST_KEY_DIR"] = "test-key"
+    for variable, name in folders.items():
+        (shop.root / name).mkdir()
+        (shop.root / name / "secret").write_text("toy shop secret")
+        monkeypatch.setenv(variable, str(shop.root / name))
+    # A second name of the answer key, and a link to it in a folder of answer keys.
+    (shop.root / "data").mkdir()
+    (shop.root / "data" / "returns.json").write_text('{"refund": "30 days"}')
+    (shop.root / "keys" / "returns.json").unlink()
+    (shop.root / "keys" / "returns.json").symlink_to("../data/returns.json")
+    _, ledger, result = shop.run()
+    assert result["verdict"] == "pass", ledger
+    for pod in shop.starter.pods.values():
+        copied = sorted(
+            p.relative_to(pod.folder / "project").as_posix()
+            for p in (pod.folder / "project").rglob("*")
+        )
+        assert copied == ["data", "shop.py"]
+
+
+def test_a_failed_delete_after_a_proven_stop_is_in_the_bridge_log(shop: Shop) -> None:
+    shop.starter.fail.add("delete")
+    _, ledger, result = shop.run()
+    assert result["verdict"] == "pass", ledger
+    for row, manifest in zip(ledger["tests"], shop.manifests(ledger), strict=True):
+        assert manifest["entry_stopped"] is True and gate_trust.pod_record(manifest["entry_pod"])
+        log = (shop.tests / row["test"] / "bridge.log").read_text()
+        assert "cannot delete the entry pod: the pod starter cannot delete the entry pod" in log
+    assert not any(pod.deleted for pod in shop.starter.pods.values())
+    shop.starter.fail.clear()
+
+
+def test_a_text_of_a_run_names_its_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    for trust, name in ((gate_trust.POD, "pod"), (gate_trust.ACCOUNT, "account")):
+        text = gate_trust.not_recorded({gate_trust.FIELD: trust})
+        assert text == f"the entry {name} stop was not recorded. Start a new gate run"
+    monkeypatch.setattr(entry_log, "DRAIN_WAIT", 0.05)
+    read, write = os.pipe()
+    with open(write, "wb"), io.BytesIO() as output:
+        log = entry_log.EntryLog(open(read, "rb"), output, "pod")  # noqa: SIM115
+        with pytest.raises(AccountError, match="after the entry pod stop"):
+            log.finish(proven=True)
+        log.thread.join(5)
+
+
 def test_an_unset_variable_of_entry_env_is_refused_before_the_first_test(
     shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -223,7 +351,8 @@ def test_the_option_entry_pod_refuses_a_run_with_no_pod_starter(
     error = json.loads(capsys.readouterr().out)["error"]
     assert error == "no test started: this version of Nookku has no client for a pod starter"
     assert main([*args, "--entry-pod", "--entry-account", "shop-entry"]) == 2
-    assert "give --entry-account or --entry-pod, not the 2 options" in capsys.readouterr().out
+    refusal = "no test started: give --entry-account or --entry-pod, not the 2 options"
+    assert refusal in capsys.readouterr().out
     assert sorted(shop.root.rglob("*")) == before
     # The gate file requires the mode: a run with no runner option starts no test.
     assert main(args) == 2

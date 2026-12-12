@@ -14,6 +14,7 @@ NOT_REQUEST = "the request is not a pod object"
 NOT_CREATED = "the create answer is not a pod object"
 OTHER_POD = "the pod does not have the name and the namespace of the request"
 OTHER_MARKS = "the pod does not have the labels and the annotations of the request"
+OTHER_OWNERS = "the pod does not have the owner references and the finalizers of the request"
 OTHER_SPEC = "the pod spec is not the spec of the request: "
 
 # The keys that the cluster API sets when a request does not have them. The lists are fixed, from
@@ -34,6 +35,9 @@ ADDED_CONTAINER = frozenset(
     {"imagePullPolicy", "terminationMessagePath", "terminationMessagePolicy"}
 )
 _CONTAINER_LISTS = ("containers", "initContainers")
+# The tolerations that the cluster API adds to each pod.
+DEFAULT_ACCOUNT = "default"
+TOLERATED = frozenset({"node.kubernetes.io/not-ready", "node.kubernetes.io/unreachable"})
 
 
 def _is_pod(value: Any) -> bool:
@@ -55,6 +59,29 @@ def _added(where: tuple[str | int, ...]) -> frozenset[str]:
     return frozenset()
 
 
+def _toleration(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) <= {"effect", "key", "operator", "tolerationSeconds"}
+        and value.get("effect") == "NoExecute"
+        and value.get("operator") == "Exists"
+        and value.get("key") in TOLERATED
+        and type(value.get("tolerationSeconds", 0)) is int
+    )
+
+
+def _added_value(key: str, value: Any, wanted: dict[str, Any]) -> bool:
+    """True if a permitted added key of `spec` has a permitted value. A wrong value of 3 of
+    the keys can weaken the isolation of the pod. Each other key passes with any value."""
+    if key == "serviceAccountName":
+        return bool(value == DEFAULT_ACCOUNT)
+    if key == "serviceAccount":
+        return bool(value == wanted.get("serviceAccountName", DEFAULT_ACCOUNT))
+    if key == "tolerations":
+        return isinstance(value, list) and all(_toleration(item) for item in value)
+    return True
+
+
 def _path(where: tuple[str | int, ...]) -> str:
     out = ""
     for part in where:
@@ -69,7 +96,7 @@ def _difference(wanted: Any, found: Any, where: tuple[str | int, ...]) -> str | 
         added = _added(where)
         for key in sorted(set(wanted) | set(found)):
             if key not in wanted:
-                if key in added:
+                if key in added and _added_value(key, found[key], wanted):
                     continue
                 return _path((*where, key))
             if key not in found:
@@ -92,7 +119,7 @@ def _difference(wanted: Any, found: Any, where: tuple[str | int, ...]) -> str | 
 
 def problem(request: Any, created: Any) -> str | None:
     """The reason that the created pod is not the pod of the request, or None. The rules and
-    their order are the 5 rules of SPEC.md section 7.15, "The check of a created pod"."""
+    their order are the 6 rules of SPEC.md section 7.15, "The check of a created pod"."""
     if not _is_pod(request):
         return NOT_REQUEST
     if not _is_pod(created):
@@ -101,12 +128,15 @@ def problem(request: Any, created: Any) -> str | None:
     for key in ("name", "namespace"):
         if not isinstance(wanted.get(key), str) or not wanted[key] or found.get(key) != wanted[key]:
             return OTHER_POD
-    for key in ("labels", "annotations"):
-        one, other = wanted.get(key), found.get(key)
-        if (one if one is not None else {}) != (other if other is not None else {}) or not all(
-            isinstance(value, dict) for value in (one, other) if value is not None
-        ):
-            return OTHER_MARKS
+    for keys, empty, reason in (
+        (("labels", "annotations"), {}, OTHER_MARKS),
+        (("ownerReferences", "finalizers"), [], OTHER_OWNERS),
+    ):
+        for key in keys:
+            one, other = wanted.get(key, empty), found.get(key, empty)
+            one, other = (empty if one is None else one), (empty if other is None else other)
+            if type(one) is not type(empty) or _difference(one, other, ()) is not None:
+                return reason
     if not isinstance(request.get("spec"), dict) or "spec" not in created:
         return OTHER_SPEC + "spec"
     path = _difference(request["spec"], created["spec"], ("spec",))

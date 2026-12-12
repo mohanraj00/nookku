@@ -46,6 +46,11 @@ OTHER_ROLE = "the hello has another role"
 WRONG_TOKEN = "the hello has a wrong token"
 NOT_EXIT = "the exit object is not valid"
 NOT_START = "the start object is not valid"
+NOT_ENTRY = "the frame is not a frame of the role entry"
+AFTER_END = "the frame comes after the end of its output stream"
+NOT_ASKED = "the file frame comes before the bridge asked for the files"
+FILES_ENDED = "the file frame comes after the end of the file stream"
+SECOND_EXIT = "the frame is a second exit of the entry"
 
 
 class FrameError(ValueError):
@@ -112,6 +117,40 @@ def exit_code(payload: bytes) -> int:
     if type(code) is not int or not -255 <= code <= 255:
         raise FrameError(NOT_EXIT)
     return code
+
+
+class Order:
+    """The order rules for the frames of a runner with the role `entry`, after the hello."""
+
+    def __init__(self) -> None:
+        self._open = {b"O": True, b"E": True}
+        # "no": the bridge did not ask for the files. "yes": it asked. "end": the stream ended.
+        self._files = "no"
+        self._exited = False
+
+    def asked(self) -> None:
+        """The bridge sent `G`."""
+        if self._files == "no":
+            self._files = "yes"
+
+    def problem(self, kind: bytes) -> str | None:
+        """The reason that the bridge refuses the next frame of the runner, or None."""
+        if kind in (b"H", b"P"):
+            return NOT_ENTRY
+        stream = kind.upper()
+        if stream in self._open:
+            if not self._open[stream]:
+                return AFTER_END
+            self._open[stream] = kind == stream
+        elif stream == b"F":
+            if self._files != "yes":
+                return NOT_ASKED if self._files == "no" else FILES_ENDED
+            self._files = "yes" if kind == b"F" else "end"
+        elif kind == b"X":
+            if self._exited:
+                return SECOND_EXIT
+            self._exited = True
+        return None
 
 
 def _folder(cwd: Any) -> bool:

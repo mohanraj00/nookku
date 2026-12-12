@@ -7,7 +7,9 @@ import ast
 import contextlib
 import json
 import os
+import signal
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -106,7 +108,7 @@ class Entry:
 @pytest.fixture
 def runner(starter: FakeStarter, shop: Path) -> Iterator[PodRunner]:
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         yield runner
 
 
@@ -142,7 +144,10 @@ def test_the_entry_gets_the_start_object_and_the_streams_carry_each_byte(
     assert len(request["address"]["token"]) >= 43
     assert request["limits"] == {"deadline": runner_pod.DEADLINE}
     pod = starter.pods["nookku-entry-00000001"]
-    scratch = str(pod.folder / "scratch")
+    # The runner made the scratch folder of the entry in the scratch mount, for its own user.
+    made = pod.folder / "scratch" / pod_entry.FOLDER
+    assert stat.S_IMODE(made.stat().st_mode) == 0o700 and made.stat().st_uid == os.getuid()
+    scratch = str(made)
     assert test.first["argv"] == ["agent.py", "stock", ""]
     assert Path(test.first["cwd"]) == (pod.folder / "project").resolve()
     env = test.first["env"]
@@ -202,7 +207,7 @@ def test_the_project_copy_has_no_state_folder_no_git_folder_and_no_answer_key(
     (shop / "run.sh").write_text("#!/bin/sh\n")
     (shop / "run.sh").chmod(0o755)
     with PodRunner(starter) as runner:
-        runner.project(shop, ["keys"])
+        runner.project(shop, ["keys"], ["keys"])
         test = Entry(runner, shop)
         test.stop()
     project = starter.pods["nookku-entry-00000001"].folder / "project"
@@ -282,7 +287,7 @@ def test_a_file_with_a_bad_name_or_a_size_above_the_limit_gives_no_copy(
     to = tmp_path / "test-folder"
     to.mkdir()
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         test.stop()
         assert runner.record is not None
@@ -298,7 +303,7 @@ def test_a_file_stream_that_does_not_end_in_the_time_limit_gives_no_copy(
     monkeypatch.setattr(runner_pod, "COLLECT_LIMIT", 0.3)
     starter.text = lambda text: _with_files(text, "    return\n")
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         test.stop()
         assert runner.record is not None
@@ -312,7 +317,7 @@ def test_a_file_frame_before_the_bridge_asks_closes_the_connection(
     mark = '    kind, payload = link.read()\n    if kind != b"S":'
     starter.text = lambda text: text.replace(mark, "    link.send(b'F', b'x')\n" + mark, 1)
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         scratch = runner.scratch()
         proc = runner.start([sys.executable, "agent.py"], shop, scratch, {})
         assert proc.stdout is not None and proc.stdout.read() == b""
@@ -339,7 +344,7 @@ def test_a_frame_that_breaks_a_rule_closes_the_connection(
     mark = '    kind, payload = link.read()\n    if kind != b"S":'
     starter.text = lambda text: text.replace(mark, f"    {frame}\n" + mark, 1)
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         scratch = runner.scratch()
         proc = runner.start([sys.executable, "agent.py"], shop, scratch, {})
         assert proc.stdout is not None and proc.stdout.read() == b"", about
@@ -378,7 +383,8 @@ def test_an_entry_that_does_not_stop_gets_the_stop_of_its_container(
     started = time.monotonic()
     test.stop(grace=0.2)
     assert time.monotonic() - started < 30
-    assert test.proc.returncode is None
+    # The runner stops the entry before the file copy. Its exit can come before the stop.
+    assert test.proc.returncode in (None, -signal.SIGKILL)
     assert runner.record is not None
 
 
@@ -423,7 +429,7 @@ def test_a_stop_that_the_proof_refuses_is_not_a_stop(
 ) -> None:
     monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
     with pytest.raises(PodNotStopped, match=reason), PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         starter.change = change
         try:
@@ -442,7 +448,7 @@ def test_a_runner_with_another_exit_code_gives_no_proof(
     monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
     starter.text = lambda text: text.replace("STOP = 3\n", "STOP = 255\n", 1)
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         with pytest.raises(PodNotStopped, match=pod_stop.NOT_STOP_EXIT):
             test.stop()
@@ -465,7 +471,179 @@ def test_the_stop_is_proven_when_the_delete_fails(
     starter.fail.add("delete")
     test.stop()
     assert runner.record is not None
+    # The bridge writes the failed delete to bridge.log of the test.
+    assert runner.delete_error is not None and "cannot delete the entry pod" in runner.delete_error
     starter.fail.clear()
+    runner.collect(test.scratch, shop.parent)
+    runner.scratch()
+    assert runner.delete_error is None
+
+
+def test_an_error_of_the_pod_starter_that_is_not_an_os_error_does_not_skip_the_delete(
+    runner: PodRunner, starter: FakeStarter, shop: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(pod: dict[str, Any]) -> None:
+        raise RuntimeError("the toy client has a defect")
+
+    monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.2)
+    test = Entry(runner, shop)
+    starter.change = broken
+    with pytest.raises(PodNotStopped, match="cannot read the entry pod"):
+        test.stop(grace=0)
+    assert starter.pods["nookku-entry-00000001"].deleted
+    with pytest.raises(PodError, match="no proven stop"):
+        runner.scratch()
+
+
+def test_a_create_answer_with_no_pod_name_deletes_the_pod_of_the_request(
+    starter: FakeStarter, shop: Path
+) -> None:
+    def no_name(pod: dict[str, Any]) -> None:
+        del pod["metadata"]["name"]
+
+    starter.admit = no_name
+    with PodRunner(starter) as runner:
+        runner.project(shop, [], [])
+        scratch = runner.scratch()
+        with pytest.raises(PodError, match="not the pod of the request"):
+            runner.start([sys.executable, "agent.py"], shop, scratch, {})
+        assert starter.pods["nookku-entry-00000001"].deleted
+
+
+def test_a_failed_move_leaves_no_part_of_the_entry_files_in_the_test_folder(
+    runner: PodRunner, shop: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test = Entry(runner, shop)
+    test.say(b"file app-state/orders.jsonl=mug\n")
+    test.stop()
+    to = tmp_path / "test-folder"
+    to.mkdir()
+
+    def part(source: str, target: str) -> None:
+        # A move to another file system copies, and the copy can stop after a part.
+        Path(target).mkdir()
+        (Path(target) / "orders.jsonl").write_text("m")
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(runner_pod.shutil, "move", part)
+    with pytest.raises(PodError, match="cannot finish the entry file copy"):
+        runner.collect(test.scratch, to)
+    assert list(to.iterdir()) == []
+
+
+def _pair() -> tuple[runner_pod._Link, socket.socket]:
+    ours, peer = socket.socketpair()
+    for sock in (ours, peer):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    return runner_pod._Link(ours), peer
+
+
+def test_a_frame_has_one_time_limit_for_a_runner_that_reads_slowly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner_pod, "SEND_LIMIT", 0.5)
+    link, peer = _pair()
+    done = threading.Event()
+
+    def slow() -> None:
+        # Each read takes bytes, so a limit for each send call does not end.
+        with contextlib.suppress(OSError):
+            while not done.wait(0.02) and peer.recv(1):
+                pass
+
+    reader = threading.Thread(target=slow, daemon=True)
+    reader.start()
+    started = time.monotonic()
+    with pytest.raises(OSError):
+        link.send(b"I", b"m" * pod_frames.DATA)
+    assert 0.4 < time.monotonic() - started < 5
+    # A part of the frame is on the connection, so the bridge closed it.
+    assert link.sock.fileno() == -1
+    done.set()
+    peer.close()
+    reader.join(5)
+
+
+def test_the_stop_does_not_wait_for_a_frame_that_the_runner_does_not_take(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner_pod, "STOP_SEND", 0.3)
+    link, peer = _pair()
+    errors: list[BaseException] = []
+
+    def blocked() -> None:
+        try:
+            link.send(b"I", b"m" * pod_frames.DATA)
+        except OSError as error:
+            errors.append(error)
+
+    sender = threading.Thread(target=blocked, daemon=True)
+    sender.start()
+    time.sleep(0.2)
+    assert sender.is_alive()
+    # The time limit of a frame includes the wait for the frame before it.
+    started = time.monotonic()
+    with pytest.raises(OSError):
+        link.send(b"i", limit=runner_pod.STOP_SEND)
+    assert time.monotonic() - started < 5
+    sender.join(5)
+    assert not sender.is_alive() and len(errors) == 1
+    peer.close()
+    # The stop does not wait for the frame of another thread: it closes the connection.
+    link, peer = _pair()
+    sender = threading.Thread(target=blocked, daemon=True)
+    sender.start()
+    time.sleep(0.2)
+    started = time.monotonic()
+    link.quit()
+    assert time.monotonic() - started < 2
+    sender.join(5)
+    assert not sender.is_alive() and len(errors) == 2
+    peer.close()
+
+
+def test_a_stop_tells_a_runner_that_reads_to_stop() -> None:
+    link, peer = _pair()
+    link.quit()
+    assert peer.recv(16) == pod_frames.frame(b"Q")
+    assert peer.recv(16) == b""
+    peer.close()
+
+
+def test_process_1_stops_each_other_process_before_the_file_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[tuple[int, int]] = []
+    reaped: list[tuple[int, int]] = []
+
+    def kill(pid: int, number: int) -> None:
+        sent.append((pid, number))
+        if len(sent) == 3:
+            raise ProcessLookupError
+
+    def reap(pid: int, options: int) -> tuple[int, int]:
+        reaped.append((pid, options))
+        return (4242, 9) if len(reaped) == 1 else (0, 0)
+
+    entry = subprocess.Popen([sys.executable, "-c", "pass"])
+    entry.wait()
+    pod_entry.quiet(entry, True, kill, reap)
+    assert sent == [(-1, signal.SIGKILL)] * 3
+    assert reaped[0] == (-1, os.WNOHANG) and len(reaped) == 3
+    # A process that does not end gives an error, and the runner then sends no file.
+    monkeypatch.setattr(pod_entry, "QUIET", 0.2)
+    with pytest.raises(TimeoutError):
+        pod_entry.quiet(None, True, lambda pid, number: None, lambda pid, options: (0, 0))
+    # Only process 1 of a container sends a signal to each process.
+    with pytest.raises(RuntimeError):
+        pod_entry.quiet(None, True)
+
+
+def test_a_runner_that_is_not_process_1_stops_only_the_entry() -> None:
+    entry = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+    pod_entry.quiet(entry, False)
+    assert entry.returncode == -signal.SIGKILL
 
 
 def _hello(address: dict[str, Any], payload: bytes) -> socket.socket:
@@ -486,7 +664,7 @@ def test_a_connection_with_a_wrong_token_gets_no_byte_and_no_role(
 
     starter.before = before
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         # The 3 connections came before the runner. The bridge closed each one and sent nothing.
         for sock in socks:
@@ -515,7 +693,7 @@ def test_a_connection_with_no_hello_does_not_stop_the_start(
 
     starter.before = before
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         assert socks[0].recv(1) == b""
         test.stop()
@@ -540,7 +718,7 @@ def test_a_hello_that_comes_1_byte_at_a_time_ends_at_the_time_limit(
 
     starter.before = lambda address: threading.Thread(target=slow, args=(address,)).start()
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         test.stop()
         assert runner.record is not None
@@ -556,7 +734,7 @@ def test_the_runner_stops_at_the_input_limit_of_an_entry_that_does_not_read(
 ) -> None:
     starter.text = lambda text: text.replace("INPUT = 16 * 1024**2\n", "INPUT = 300000\n", 1)
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         assert test.proc.stdin is not None and test.proc.stdout is not None
         test.proc.stdin.write(b"sleep\n")
@@ -578,7 +756,7 @@ def test_a_runner_that_does_not_connect_in_the_time_limit_fails_the_start(
     monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
     starter.text = lambda text: "import time\ntime.sleep(600)\n"
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         scratch = runner.scratch()
         with pytest.raises(PodError, match="did not connect with the role project") as error:
             runner.start([sys.executable, "agent.py"], shop, scratch, {})
@@ -602,7 +780,7 @@ def test_a_pod_with_no_running_entry_container_fails_the_start(
 
     starter.change = waiting
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         scratch = runner.scratch()
         with pytest.raises(PodError, match="did not show a running entry container"):
             runner.start([sys.executable, "agent.py"], shop, scratch, {})
@@ -616,7 +794,7 @@ def test_a_pod_that_an_admission_step_changed_fails_the_start(
 
     starter.admit = sidecar
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         scratch = runner.scratch()
         with pytest.raises(PodError, match=r"not the pod of the request: .*spec\.containers"):
             runner.start([sys.executable, "agent.py"], shop, scratch, {})
@@ -680,7 +858,7 @@ def test_the_runner_stops_when_the_bridge_closes_the_listener(
     starter: FakeStarter, shop: Path
 ) -> None:
     with PodRunner(starter) as runner:
-        runner.project(shop, [])
+        runner.project(shop, [], [])
         test = Entry(runner, shop)
         assert test.say(b"stock\n") == b"stock\n"
     # The end of the run stops a pod that a test left, and deletes it.

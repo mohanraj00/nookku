@@ -1370,6 +1370,12 @@ Before it makes a gate folder, the run refuses in each of these cases. It exits 
 - The run has no pod starter. The variable `NOOKKU_POD_STARTER` gives the address of the pod starter.
 - The egress answer of the project has a stdio MCP server with a variable (section 7.12). The wrapper of such a server uses an abstract Unix socket and the user ID of its peer, and the two do not cross a pod boundary.
 - A variable of `entry_env` is not set, as for the account runner.
+- A proxy of the test must record a part of the egress answer: a backend, a model API, an HTTP MCP server with a variable, or a Postgres database with a variable and the record `proxy`.
+- A part of the egress answer has the record `driver`. A driver trace needs the OTLP receiver.
+- An entry of the gate file uses the OTLP receiver: its config key `otel` is not `false`.
+- The project copy is above a limit, or a read for it fails ("The project copy").
+
+The 3 refusals for a proxy, for a driver trace and for the OTLP receiver are a limit of this version. The proxies and the receiver listen on the loopback address of the Workspace container, and an entry in another pod cannot connect to that address. The refusals end when the bridge can listen on the address of its pod.
 
 The run has no path check, because the entry has no file system of the Workspace container. The Workspace container needs no right on the cluster API.
 
@@ -1383,6 +1389,18 @@ The run has no path check, because the entry has no file system of the Workspace
 
 The pod starter makes the pod object from its own template. A request gives no image, no command and no volume. The template has 1 init container and 1 container with the name `entry`, as the stop proof needs. Process 1 of each of the 2 containers is the runner program: with the role `project` in the init container, and with the role `entry` in the container `entry`. If an operation fails, the test fails as for a stop that is not proven.
 
+The template starts the runner in each of the 2 containers with the command `python3 -I -S -c TEXT ROLE`. `TEXT` is the `runner` of the request, and `ROLE` is `project` or `entry`. The template gives these variables to the 2 containers:
+
+| Variable | Value |
+|---|---|
+| `NOOKKU_RUNNER_HOST` | The `host` of `address`. |
+| `NOOKKU_RUNNER_PORT` | The `port` of `address`. |
+| `NOOKKU_RUNNER_TOKEN` | The `token` of `address`. |
+| `NOOKKU_RUNNER_PROJECT` | The project folder of the pod. If the variable is not set, the folder is `/nookku/project`. |
+| `NOOKKU_RUNNER_SCRATCH` | The scratch mount of the pod. If the variable is not set, the mount is `/nookku/scratch`. |
+
+The runner makes one connection for each role, and the limit for the connect is [30 seconds](src/nookku/pod_entry.py). The image needs `python3` with the standard library. The file copy of the runner uses the module `ctypes`, and I did not measure which images have it. An image with no `ctypes` gives no file of the entry, and the test fails.
+
 **The check of a created pod.** An admission step of the cluster can change a pod before the cluster API stores it, for example to add a container. Thus the bridge compares `pod` with `request` before it accepts a connection of the runner. The check is a function of the 2 objects, and it reads nothing else. The rules are in order, and the check gives the reason of the first rule that fails:
 
 | Rule | The check needs | Reason |
@@ -1390,18 +1408,27 @@ The pod starter makes the pod object from its own template. A request gives no i
 | 1 | `request` is a JSON object with the `kind` `Pod`. | `the request is not a pod object` |
 | 2 | `pod` is a JSON object with the `kind` `Pod`. | `the create answer is not a pod object` |
 | 3 | `metadata.name` and `metadata.namespace` of `request` are strings that are not empty, and `pod` has the same 2 values. | `the pod does not have the name and the namespace of the request` |
-| 4 | `metadata.labels` of `pod` is the same object as in `request`, and so is `metadata.annotations`. An absent key is the same as an empty object. | `the pod does not have the labels and the annotations of the request` |
-| 5 | `spec` of `pod` is the `spec` of `request`, with the compare rule below. | `the pod spec is not the spec of the request: ` and the path of the first difference |
+| 4 | `metadata.labels` of `pod` is the same object as in `request`, with the compare rule below, and so is `metadata.annotations`. An absent key is the same as an empty object. | `the pod does not have the labels and the annotations of the request` |
+| 5 | `metadata.ownerReferences` of `pod` is the same list as in `request`, with the compare rule below, and so is `metadata.finalizers`. An absent key is the same as an empty list. An owner or a finalizer can change the life of the pod. | `the pod does not have the owner references and the finalizers of the request` |
+| 6 | `spec` of `pod` is the `spec` of `request`, with the compare rule below. | `the pod spec is not the spec of the request: ` and the path of the first difference |
 
-The compare rule of rule 5 is for 2 values, the value of `request` and the value of `pod`:
+The compare rule is for 2 values, the value of `request` and the value of `pod`:
 
-- 2 objects are the same if each key of the 2 objects is the same. The compare reads the keys in sorted order. A key of `request` must be in `pod`. A key that only `pod` has is a difference, but not if it is a permitted added key.
+- 2 objects are the same if each key of the 2 objects is the same. The compare reads the keys in sorted order. A key of `request` must be in `pod`. A key that only `pod` has is a difference. In rule 6, it is not a difference if it is a permitted added key with a permitted value.
 - 2 lists are the same if they have the same length and each element is the same as the element at its position.
 - 2 other values are the same if they have the same JSON type and the same value. Thus `false` is not `0`.
 
-The permitted added keys are the keys that the cluster API sets when a request does not have them. In `spec`: `dnsPolicy`, `preemptionPolicy`, `priority`, `schedulerName`, `serviceAccount`, `serviceAccountName`, `terminationGracePeriodSeconds` and `tolerations`. In each element of `spec.containers` and of `spec.initContainers`: `imagePullPolicy`, `terminationMessagePath` and `terminationMessagePolicy`. The list is a fixed list. I made it from the default values of the cluster API, with no measurement on a cluster. A path names each key with a dot and each list position in brackets, for example `spec.containers[0].image`. The path of a list with another length is the path of the list.
+The permitted added keys are the keys that the cluster API sets when a request does not have them. In `spec`: `dnsPolicy`, `preemptionPolicy`, `priority`, `schedulerName`, `serviceAccount`, `serviceAccountName`, `terminationGracePeriodSeconds` and `tolerations`. In each element of `spec.containers` and of `spec.initContainers`: `imagePullPolicy`, `terminationMessagePath` and `terminationMessagePolicy`. The list is a fixed list. I made it from the default values of the cluster API, with no measurement on a cluster. A key that is not in the list gives a refusal, not an acceptance.
 
-If the check gives a reason, the bridge deletes the pod and the test fails as for a stop that is not proven. The cases are in [`conformance/gate_entry_trust/pod_spec.json`](conformance/gate_entry_trust/pod_spec.json).
+A wrong value of 3 of the added keys can weaken the isolation of the pod, so each has a rule for its value:
+
+- `serviceAccountName` must be `default`. The service account is the identity of the pod for the cluster API.
+- `serviceAccount` must be the `serviceAccountName` of `request`, or `default` if `request` has none.
+- `tolerations` must be a list. Each element is an object with the `effect` `NoExecute`, the `operator` `Exists`, and the `key` `node.kubernetes.io/not-ready` or `node.kubernetes.io/unreachable`. It can also have `tolerationSeconds`, an integer, and no other key. Another toleration can put the pod on a node that the cluster keeps for other work.
+
+Each other added key passes with any value: `dnsPolicy`, `preemptionPolicy`, `priority`, `schedulerName` and `terminationGracePeriodSeconds` in `spec`, and the 3 keys of a container. These keys do not change the containers, the volumes, the identity or the namespaces of the pod. A path names each key with a dot and each list position in brackets, for example `spec.containers[0].image`. The path of a list with another length is the path of the list.
+
+If the check gives a reason, the bridge deletes the pod and the test fails as for a stop that is not proven. If the create answer has no pod name, the bridge deletes the pod with the name of `request`. The cases are in [`conformance/gate_entry_trust/pod_spec.json`](conformance/gate_entry_trust/pod_spec.json).
 
 **The connection of the runner.** The runner program is one text of Python, with the standard library only ([`pod_entry.py`](src/nookku/pod_entry.py)). The bridge listens on the `host` of the pod starter. The runner connects with TCP, one connection for each role. Each side sends frames. A frame is 1 byte for the kind, 4 bytes for the length of the payload as an unsigned number in network byte order, and the payload.
 
@@ -1430,24 +1457,26 @@ The bridge makes a new token for each entry pod, from [32 random bytes](src/nook
 
 - The first frame is the hello, and it comes in [10 seconds](src/nookku/runner_pod.py). The bridge compares the token in constant time. If the hello is late or not valid, has another role than the bridge waits for, or has a wrong token, the bridge closes the connection and sends nothing. It then waits for the next connection.
 - The bridge accepts each role one time for a pod: first `project`, then `entry`. The entry can read the token of its runner. A later connection with the token gets no role.
-- The bridge closes the connection for a frame with an unknown kind, a frame above its limit, an `F` frame before the bridge sent `G`, an `O` or `E` frame after the end of its stream, an `X` frame that is not valid, or a second `X` frame. For the test, this is a closed connection.
+- The bridge closes the connection for a frame with an unknown kind, a frame above its limit, an `H` or a `P` frame after the hello, an `F` or `f` frame before the bridge sent `G` or after the end of the file stream, an `O` or `E` frame after the end of its stream, a second end of a stream, an `X` frame that is not valid, or a second `X` frame. For the test, this is a closed connection.
 - A closed connection before the end of the test is the end of the entry for the tap: the turn fails as for an entry that exited.
-- If the runner does not take a frame of the bridge in [60 seconds](src/nookku/runner_pod.py), the bridge closes the connection.
+- Each frame of the bridge has one limit of [60 seconds](src/nookku/runner_pod.py), from the start of its send to its last byte. The limit includes the time that the frame waits for an earlier frame. If the runner does not take the full frame in that time, the bridge closes the connection. A runner that reads slowly does not get more time.
+- At the stop, the bridge does not wait for a frame that the runner does not take. A frame of the stop has a limit of [1 second](src/nookku/runner_pod.py). The bridge does not send `Q` while another frame is in a send. In each of these conditions it closes the connection, and the stop proof and the delete of the pod come next.
 
 The runner exits with the code 3 if it gets `Q`, if the connection closes or if a frame is not valid. It has no other exit of its own in the role `entry`. The runner holds at most [16777216 bytes (16 MiB)](src/nookku/pod_entry.py) of input for an entry that does not read its standard input. Above that limit, it exits with the code 3. Each byte from the runner is data from the entry, and the stop proof does not use it.
 
-The cases of the frame headers, the hello, the exit object and the start object are in [`conformance/gate_entry_trust/pod_frames.json`](conformance/gate_entry_trust/pod_frames.json).
+The cases of the frame headers, the hello, the exit object, the start object and the order of the frames are in [`conformance/gate_entry_trust/pod_frames.json`](conformance/gate_entry_trust/pod_frames.json).
 
 **The project copy.** The init container gets a copy of the project folder as a tar stream and writes it to the project folder of the pod. The container `entry` mounts that folder with read access only. A path of the project is in the copy if none of these is true ([`pod_copy.json`](conformance/gate_entry_trust/pod_copy.json)):
 
 - Its first part is the state folder `.nookku` or the old state folder `.verbatim-relay`.
 - One of its parts is `.git`. A Git folder can hold a copy of an answer key.
 - It is in the tests folder of the run, if that folder is in the project folder. A test folder can hold a copy of an answer key.
+- It is in a private folder of Nookku, if that folder is in the project folder: the seal folder (`NOOKKU_HOME`), the old seal folder (`VERBATIM_RELAY_HOME`) and the folder of the test gateway key (`NOOKKU_TEST_KEY_DIR`).
 - It is an answer key or is in a folder of answer keys: the path of the app spec answer key of an entry of the gate file, or a path of the policy key `answer_keys`.
 
-Each compare of a part ignores case and uses the Unicode form NFC. The copy has regular files, folders and symbolic links. A link stays a link, and the copy does not read its target. The copy does not have a special file, or a regular file that is the same file as an answer key by its device and its file number. The copy has at most [1073741824 bytes (1 GiB) of file data and 100,000 paths](src/nookku/pod_copy.py). These are chosen values. If the project is above a limit or a read fails, the test fails before the entry starts.
+Each compare of a part ignores case and uses the Unicode form NFC. A backslash in a path is a mark between 2 parts, as `/` is, so a file name with a backslash cannot pass as a path that is not private. The copy has regular files, folders and symbolic links. A link stays a link, and the copy does not read its target. The copy does not have a special file, or a regular file that is the same file as an answer key by its device and its file number. This rule also applies to the target of an answer key path that is a link, and to the target of a link in a folder of answer keys. The bridge compares the device and the file number again when it opens a file for the copy. The copy has at most [1073741824 bytes (1 GiB) of file data and 100,000 paths](src/nookku/pod_copy.py). These are chosen values. The run makes this check before the first test and refuses a project that is above a limit. If the project is above a limit at the start of a later test, or a read fails, that test fails before the entry starts. The reason does not name a file of the project.
 
-**The files of the entry.** The scratch folder of the pod is `HOME`, `TMPDIR` and `NOOKKU_TEST_DIR` of the entry. Before the stop, the bridge sends `G`, and the runner sends the files of `app-state/` and the model session files as the file stream. No trusted process can read the scratch folder after the end of the container. The file stream has the form and the limits of the file copy of the account runner ([`entry_probe.py`](src/nookku/entry_probe.py)): a line with a JSON object for each file, with exactly the keys `type` (`file`), `name` and `size`, then the bytes of the file, and a last line `{"end": true}`. The bridge checks each line and writes each file itself, into a new folder. It refuses the stream in each of these cases:
+**The files of the entry.** The runner makes the folder `entry` in the scratch mount, and its own user ID is the owner. This folder is the scratch folder: `HOME`, `TMPDIR` and `NOOKKU_TEST_DIR` of the entry. The file copy refuses a folder that the user ID of the runner does not own, and I did not measure the owner of the scratch mount of a pod. The proof in a kind cluster must measure it. Before the stop, the bridge sends `G`. The runner then stops each other process of the container, and it sends the files of `app-state/` and the model session files as the file stream. No trusted process can read the scratch folder after the end of the container. The file stream has the form and the limits of the file copy of the account runner ([`entry_probe.py`](src/nookku/entry_probe.py)): a line with a JSON object for each file, with exactly the keys `type` (`file`), `name` and `size`, then the bytes of the file, and a last line `{"end": true}`. The bridge checks each line and writes each file itself, into a new folder. It refuses the stream in each of these cases:
 
 - A name is not a path below `app-state/` or a path of a model session file, has a part that is empty, `.` or `..`, has more than 32 parts, or occurs 2 times.
 - A size is not an integer from 0 to 67108864 (64 MiB), the stream has more than 10,000 files, or the sizes give more than 536870912 bytes (512 MiB).
@@ -1462,9 +1491,9 @@ If the bridge refuses the stream, it copies no entry file, the test fails and no
 2. It accepts the connection with the role `project`, sends the project copy and waits for `P`.
 3. It accepts the connection with the role `entry`. It then reads the pod until the status of the container `entry` has a state with only the key `running` and a `containerID`. This is the seen container ID of the stop proof.
 4. It sends the start object. The limit for the steps 1 to 4 is [120 seconds for the 2 connections and 30 seconds for the container ID](src/nookku/runner_pod.py).
-5. At the end of the test, it sends `i` and waits for the exit of the entry, as for the account runner. It sends `G` and reads the file stream.
+5. At the end of the test, it sends `i` and waits for the exit of the entry, as for the account runner. It sends `G`. The runner is process 1 of the container. It sends SIGKILL to each other process of the container and waits for the end of each one, for at most [10 seconds](src/nookku/pod_entry.py). Thus no process can change a file during the copy. A runner that is not process 1 stops only the entry process, so the template of the pod starter must make the runner process 1 of the container. If a process does not end in that time, the runner exits with the code 3 and sends no file. The bridge then reads the file stream. The bytes of the stream stay data from the entry.
 6. It sends `Q` and closes the connection. It reads the pod until the stop proof has no reason, for at most [60 seconds](src/nookku/runner_pod.py).
-7. After the proof, it writes `"entry_stopped": true` and `entry_pod` to the manifest, and it deletes the pod. `entry_pod.image` is the `imageID` of the container `entry` in the read pod of the proof. If that pod has no `imageID`, the stop is not proven.
+7. After the proof, it writes `"entry_stopped": true` and `entry_pod` to the manifest, and it deletes the pod. `entry_pod.image` is the `imageID` of the container `entry` in the read pod of the proof. If that pod has no `imageID`, the stop is not proven. If the delete fails after the proof, the stop stays proven, because the container cannot start again. The bridge then writes the failed delete to `bridge.log` of the test, and the pod object stays in the cluster.
 
 Each time limit is a chosen value. If the proof does not come in its limit, the bridge deletes the pod and the stop is not proven. Then the test has the reason of the proof, no later test starts, and the aggregate verdict is never `pass`. A failed step 1 to 4 has the same result, because the bridge cannot prove the stop of a pod that did not run its runner. The bridge does not observe the targets of the proxies for a test of the pod runner, so the test has no `entry-targets.json`. The entry has no process ID in the Workspace container, so the manifest keys `entry_pid` and `entry_pid_start` have the value `null`.
 
