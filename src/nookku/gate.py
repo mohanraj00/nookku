@@ -21,8 +21,8 @@ import nookku.outside_failures as outside_failures
 from nookku import (
     bridge,
     discovery,
-    gate_account,
     gate_evidence,
+    gate_pod,
     gate_proofs,
     gate_targets,
     gate_totals,
@@ -54,6 +54,7 @@ from nookku.gate_write import PROOFS as PROOFS
 from nookku.gate_write import restore as _restore
 from nookku.record import RecordError, json_text, loads
 from nookku.runner_account import AccountError, AccountRunner
+from nookku.runner_pod import EntryRunner, PodRunner, PodStarter, trust_of
 
 GATES = "gates"
 RUN = "run.json"
@@ -198,17 +199,25 @@ def ledger_row(
 
 
 def run(
-    root: Path, gate_path: Path, subject: str, entry_account: str | None = None
+    root: Path,
+    gate_path: Path,
+    subject: str,
+    entry_account: str | None = None,
+    pod: PodStarter | None = None,
 ) -> tuple[Path, list[str]]:
     """Run each declared test, write the result folder, and return it with the lines of each
     test run. Raise GateError if the gate file or the subject is not valid or no egress answer
     exists. Then no test runs and no folder is written. Raise seal.WriteError if the result
-    cannot be sealed."""
-    if entry_account is None:
+    cannot be sealed. With `entry_account` or with `pod`, a pod starter, the run uses the
+    untrusted entry mode."""
+    if entry_account is None and pod is None:
         return _run(root, gate_path, subject)
     completed = None
     try:
-        with AccountRunner(entry_account) as runner:
+        made: EntryRunner = (
+            PodRunner(pod) if pod is not None else AccountRunner(entry_account or "")
+        )
+        with made as runner:
             # The platform and account checks come before the move of an old state folder.
             problem = move_old_state(root)
             if problem:
@@ -224,7 +233,7 @@ def run(
 
 
 def _run(
-    root: Path, gate_path: Path, subject: str, runner: AccountRunner | None = None
+    root: Path, gate_path: Path, subject: str, runner: EntryRunner | None = None
 ) -> tuple[Path, list[str]]:
     problem = subject_problem(subject)
     if problem:
@@ -235,7 +244,7 @@ def _run(
         raise GateError(f"cannot read the gate file {gate_path}: {e}") from None
     tests = parse(data)
     if read_top(data).get(gate_trust.FIELD) and runner is None:
-        raise GateError("no test started: the gate file requires --entry-account")
+        raise GateError("no test started: the gate file requires --entry-account or --entry-pod")
     declared_proofs = parse_proofs(data)
     egress = discovery.pending(root)
     if egress is None:
@@ -245,7 +254,7 @@ def _run(
     env = None
     if runner is not None:
         try:
-            env = gate_account.prepare(runner, root, gate_path.absolute(), tests_dir, tests)
+            env = gate_pod.prepare(runner, root, gate_path.absolute(), tests_dir, tests, egress)
         except (GateError, bridge.BridgeError, discovery.AnswerError) as refusal:
             raise GateError(f"no test started: {refusal}") from None
     folder = _new_folder(root)
@@ -319,7 +328,7 @@ def _run(
             if runner is not None and play is not None:
                 assert replay_pin is not None
                 base_info = _base_evidence(play, replay_pin["files"], RECORDED_FILES)
-                problem = _base_problem(want, replay_pin, base_info, gate_trust.ACCOUNT)
+                problem = _base_problem(want, replay_pin, base_info, trust_of(runner))
                 if problem is not None:
                     rows.append(ledger_row(test["name"], None, problem, pinned, replay_pin))
                     lines.append(f"Test {test['name']}: did not run. {problem}")
@@ -348,7 +357,7 @@ def _run(
     proof_rows, proof_bytes = [], {}
     for n, proof in enumerate(declared_proofs, 1):
         path = base / proof["path"]
-        problem = None if runner is None else gate_account.read_proof(runner, path)
+        problem = None if runner is None else gate_pod.read_proof(runner, path)
         body, modified, error = read_proof(path) if problem is None else (None, None, problem)
         proof_rows.append(proof_row(proof["path"], body, modified, int(time.time()), error))
         if body is not None:
@@ -363,7 +372,7 @@ def _run(
     if "proofs" in read_top(data):
         ledger["proofs"] = proof_rows
     if runner is not None:
-        ledger[gate_trust.FIELD] = gate_trust.ACCOUNT
+        ledger[gate_trust.FIELD] = trust_of(runner)
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
     gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)

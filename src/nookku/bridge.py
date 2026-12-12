@@ -62,7 +62,7 @@ from nookku.config import has_entry as has_entry
 from nookku.record import RecordError, Writer, loads, read_rows, turns
 from nookku.runner import TRUSTED
 from nookku.runner import group_exists as _group
-from nookku.runner_account import AccountRunner
+from nookku.runner_pod import EntryRunner
 from nookku.state import (
     TESTS_DIRS,
     TestsDirError,
@@ -711,7 +711,7 @@ def end(
         return None if folder is None else finish_stopped(root, folder)
     if test is not None and cur["test"] != test:
         return None
-    if cur.get(gate_trust.FIELD) == gate_trust.ACCOUNT:
+    if gate_trust.runner_of(cur.get(gate_trust.FIELD)) is not None:
         raise BridgeError("the gate run ends its own test")
     if tester_session:
         _write_json(state(root) / ENDING, {"test": cur["test"], "tester_session": tester_session})
@@ -1271,7 +1271,7 @@ def run_script(
     gate: bool = False,
     play: Path | None = None,
     *,
-    account: AccountRunner | None = None,
+    account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
 ) -> tuple[bool, list[str], Path]:
     from nookku.bridge_script import run_script as run

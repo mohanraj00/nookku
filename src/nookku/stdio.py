@@ -19,7 +19,7 @@ from pathlib import Path
 from nookku import contract, entry_log
 from nookku.record import Writer, lone_surrogate
 from nookku.runner import TRUSTED, TrustedRunner
-from nookku.runner_account import AccountRunner
+from nookku.runner_pod import EntryRunner
 from nookku.state import DURING_HEADER, TOKEN_HEADER
 
 # The agent timeout of both taps, HTTP and stdio. Each tap answers well before the relay
@@ -50,7 +50,7 @@ class Agent:
         timeout: float = TIMEOUT,
         env: dict[str, str] | None = None,
         runner: TrustedRunner = TRUSTED,
-        account: AccountRunner | None = None,
+        account: EntryRunner | None = None,
         scratch: Path | None = None,
     ):
         self.runner = runner

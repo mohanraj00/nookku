@@ -1,6 +1,6 @@
 # Cases of the untrusted entry mode
 
-These files give the cases of the untrusted entry mode of a gate run (SPEC.md section 7.15). I wrote each case and each expected value by hand. `tests/test_gate.py` runs the cases of `verify.json` and `evidence.json`, and `tests/test_pod_stop.py` runs the cases of `pod_stop.json`. The tests of the pod runner run the cases of `pod_spec.json`, `pod_frames.json`, `pod_copy.json` and `pod_files.json`.
+These files give the cases of the untrusted entry mode of a gate run (SPEC.md section 7.15). I wrote each case and each expected value by hand. `tests/test_gate.py` runs the cases of `verify.json` and `evidence.json`, and `tests/test_pod_stop.py` runs the cases of `pod_stop.json`. `tests/test_pod_cases.py` runs the cases of `pod_spec.json`, `pod_frames.json`, `pod_copy.json` and `pod_files.json`.
 
 ## `verify.json`
 

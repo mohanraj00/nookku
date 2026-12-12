@@ -10,7 +10,7 @@ from typing import Any
 from nookku import bridge, script
 from nookku.bridge_runtime import running
 from nookku.record import Writer
-from nookku.runner_account import AccountRunner
+from nookku.runner_pod import EntryRunner
 from nookku.state import manifest_of
 
 
@@ -21,7 +21,7 @@ def _running(
     entry_name: str | None,
     egress: dict[str, Any] | None,
     play: Path | None,
-    account: AccountRunner | None,
+    account: EntryRunner | None,
     entry_env: dict[str, str] | None,
 ) -> Iterator[dict[str, Any]]:
     if account is None:
@@ -54,7 +54,7 @@ def run_script(
     egress: dict[str, Any] | None = None,
     gate: bool = False,
     play: Path | None = None,
-    account: AccountRunner | None = None,
+    account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
 ) -> tuple[bool, list[str], Path]:
     """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the

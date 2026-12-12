@@ -227,13 +227,18 @@ def prepare(
     runner.check_runtime(root, paths=paths)
     for entry in dict.fromkeys(test["entry"] for test in tests):
         bridge.load_config(root, entry)
-    requested = read_config(root).get("entry_env", [])
+    env = entry_variables(root)
+    check_recorded_stdio(tests_dir, tests)
+    return env
+
+
+def entry_variables(root: Path) -> dict[str, str]:
+    """The variables that the config key `entry_env` names, with their values."""
     env = {}
-    for name in requested:
+    for name in read_config(root).get("entry_env", []):
         if name not in os.environ:
             raise GateError(f"the variable {name} of entry_env is not set")
         env[name] = os.environ[name]
-    check_recorded_stdio(tests_dir, tests)
     return env
 
 

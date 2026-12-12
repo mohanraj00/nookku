@@ -19,6 +19,7 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
     run.add_argument("file", type=Path, help="the gate file (SPEC.md section 7.15)")
     run.add_argument("--subject", required=True, help="the digest of the tested thing")
     run.add_argument("--entry-account", help="the dedicated Linux account for the entry")
+    run.add_argument("--entry-pod", action="store_true", help="run each entry in its own pod")
     verify = kinds.add_parser("verify", help="check a gate result against its seal")
     verify.add_argument("gate", nargs="?", help="a gate id or folder (default: the newest)")
     verify.add_argument("--entry-trust", choices=["untrusted"], help="require the entry mode")
@@ -60,7 +61,13 @@ def command(
     if args.gate_command == "run":
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
-            if args.entry_account is None:
+            if args.entry_pod and args.entry_account is not None:
+                raise gate.GateError("give --entry-account or --entry-pod, not the 2 options")
+            if args.entry_pod:
+                from nookku import gate_pod
+
+                folder, lines = gate.run(root, path, args.subject, pod=gate_pod.starter())
+            elif args.entry_account is None:
                 folder, lines = gate.run(root, path, args.subject)
             else:
                 folder, lines = gate.run(root, path, args.subject, args.entry_account)

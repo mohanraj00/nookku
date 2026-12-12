@@ -593,7 +593,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The root comes first, before a message of the move below, also in output with stderr
         # in the same pipe.
         print(f"Project root: {args.root.resolve()}", flush=True)
-    if args.command == "gate" and args.gate_command == "run" and args.entry_account is not None:
+    untrusted = args.command == "gate" and args.gate_command == "run"
+    if untrusted and (args.entry_account is not None or args.entry_pod):
         # gate.run moves an old state folder after its platform and account checks.
         return gate_cli.command(args, _tests_dir_error)
     if isinstance(getattr(args, "root", None), Path):
