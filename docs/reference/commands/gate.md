@@ -1,6 +1,6 @@
 # `nookku gate`
 
-Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`.
+Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. Not in a release yet: the test key `answers` of a gate file comes in the next release.
 
 ```text
 nookku gate run FILE --subject DIGEST [--entry-account NAME] [--root PATH] [--tests-dir PATH] [--json]
@@ -9,7 +9,7 @@ nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
 ```
 
-`nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run)). Each test runs as `nookku run --script --verdict` does. A test with `"recorded": true` in its `replay` object runs as `nookku replay --recorded --verdict` does, with the recorded responses of its base test. A gate file can also give total limits: the most [findings](../glossary.md#findings) of one check in all its tests or in a group of its tests. The output has one line for each total limit. The result folder is `.nookku/gates/<gate id>/`. The command then verifies the result as `nookku gate verify` does. Only a person runs `nookku gate run`: the [relay](../glossary.md#relay) denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md) shows the steps.
+`nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run)). Each test runs as `nookku run --script --verdict` does. A test with `"recorded": true` in its `replay` object runs as `nookku replay --recorded --verdict` does, with the recorded responses of its base test. A gate file can also give total limits: the most [findings](../glossary.md#findings) of one check in all its tests or in a group of its tests. The output has one line for each total limit. A test can name its own answer key with the key `answers`, and the run refuses the gate file if it cannot use the key file ([Gate a release](../../how-to/gate-a-release.md#give-a-test-its-own-answer-key)). The result folder is `.nookku/gates/<gate id>/`. The command then verifies the result as `nookku gate verify` does. Only a person runs `nookku gate run`: the [relay](../glossary.md#relay) denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md) shows the steps.
 
 `nookku gate verify` checks a gate result against its [seal](../glossary.md#seal) and the pinned files of its tests, and computes the result again. The relay lets the model run it, because it only reads.
 

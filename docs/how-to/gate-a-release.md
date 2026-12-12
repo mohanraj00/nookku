@@ -1,6 +1,6 @@
 # Gate a release with a set of tests
 
-Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`.
+Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. Not in a release yet: the test key `answers` of a gate file comes in the next release.
 
 A gate run runs a declared set of [scripted tests](../reference/glossary.md#scripted-test) and writes one sealed result. The result has the verdict of each test, one aggregate verdict and the subject digest that you give, for example the digest of the image that you test. [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives the format and each check.
 
@@ -25,7 +25,7 @@ Put the gate file and the scripts in the project. The paths are relative to the 
 
 ## Check the answers with an answer key
 
-A test of a gate file has no key `answer_key`. The app spec declares the answer key, and each test with that spec checks it ([app-spec.md](../reference/app-spec.md#answer-key), [SPEC.md section 7.17](../../SPEC.md#717-answer-key)). Add the section `Answer key` to the app spec, for example the toy shop key of stock counts:
+A test of a gate file has no key `answer_key`. The app spec declares the answer key, and each test with that spec checks it, if the test does not name [its own key](#give-a-test-its-own-answer-key) ([app-spec.md](../reference/app-spec.md#answer-key), [SPEC.md section 7.17](../../SPEC.md#717-answer-key)). Add the section `Answer key` to the app spec, for example the toy shop key of stock counts:
 
 ```markdown
 ## Answer key
@@ -45,6 +45,34 @@ Then give the test a limit of `answer_key_mismatch`. With the limit 0, one reply
 - A key that the check cannot use fails the test with each limit.
 - To stop the [harness model](../reference/glossary.md#harness-model) from a read of the key, run `nookku policy set answer_keys keys/stock.json`.
 - Nookku 0.6.2 and older accepted the key `answer_key` in a test, and the test always failed. In 0.7.0, `nookku gate run` refuses such a gate file, runs no test and exits with 2. The error names the `Answer key` section. Remove the key from the test and declare the key in the app spec.
+
+## Give a test its own answer key
+
+One project can have more than one answer key, for example one key for each group of cases. A test names its own key with the key `answers`, and the app spec does not change ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The answer key of a test", [#806](https://github.com/mohanraj00/nookku/issues/806)). The toy shop has one app spec, one [entry](../reference/glossary.md#entry) and these key files:
+
+- `keys/stock.json`: questions about stock counts, with the rule `number`;
+- `keys/refusals.json`: questions that the shop must refuse, with the rule `exact` on the field `outcome`.
+
+One gate file has one test for each key:
+
+```json
+{"v": 1, "tests": [
+ {"name": "stock", "script": "scripts/stock.jsonl",
+  "limits": {"answer_key_mismatch": 0, "answer_key_missing": 0},
+  "answers": {"file": "keys/stock.json", "field": "count", "match": "number", "tolerance": "0.5"}},
+ {"name": "refusals", "script": "scripts/refusals.jsonl",
+  "limits": {"answer_key_mismatch": 0, "answer_key_missing": 0},
+  "answers": {"file": "keys/refusals.json", "field": "outcome", "match": "exact"}}]}
+```
+
+- `file` is the path of the key file, relative to the folder of the gate file. The file has the form of each key file ([app-spec.md](../reference/app-spec.md#answer-key)).
+- `match`, `tolerance` and `field` are the rule of the key, as the columns `Match`, `Tolerance` and `Field` of the `Answer key` table give it. `tolerance` is a string, for example `"0.5"`. `number` needs it, and `exact` must not have it. `field` is optional.
+- A test with `answers` checks only the questions of its own key. Thus the test `stock` gets no `answer_key_missing` [finding](../reference/glossary.md#findings) for a question of `keys/refusals.json`.
+- A test with no `answers` uses the key of the app spec, as before. A gate file with no key `answers` gives the same result as before.
+- Protect the keys from the [harness model](../reference/glossary.md#harness-model) before the run: `nookku policy set answer_keys keys`. The path of a folder protects each key file in it. If the policy key does not protect the key file of a test, the run refuses the gate file.
+- The run reads each key file before the first test. If it cannot use a key file, it refuses the gate file: it runs no test, writes no folder and exits with 2. The error names the test.
+- The [seal](../reference/glossary.md#seal) covers the key of each test. The gate folder has the copy `inputs/<name>/answers.json`, and the [test folder](../reference/glossary.md#test-folder) has `answer_key.json`. The result of the test has the check `answers`, and `nookku gate verify` computes it again. Thus a changed copy makes the result unusable.
+- The gate file version stays 1. Nookku 1.2.0 and older refuse a gate file with the key `answers`, run no test and exit with 2.
 
 ## Compare a test with a base test
 

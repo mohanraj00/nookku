@@ -60,6 +60,11 @@ def running(
     folder = tests_dir(root) / test
     log = partial(bridge._log, folder=folder)
     config = bridge.load_config(root, entry_name)
+    # A gate test with its own answer key uses that key in place of the key of the app spec
+    # (SPEC.md section 7.15, "The answer key of a test").
+    own_key = bridge._start_key(folder)
+    if own_key is not None:
+        config.answer_key, config.answer_key_data = own_key
     copy = script.copy_in(folder)
     persona = folder / simulated_user.COPY
     pid_start = process_start(os.getpid())

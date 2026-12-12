@@ -10,7 +10,7 @@ import math
 import os
 from typing import Any
 
-from nookku import state, verdict
+from nookku import answer_key, state, verdict
 from nookku.record import json_text, loads
 from nookku.trace import CHECKS
 
@@ -25,7 +25,10 @@ TOTAL_KEYS = {"check", "most", "group"}
 # The most keys in the field path of a bound. This is a chosen value.
 MAX_FIELD = 32
 PROOF_KEYS = {"path", "max_age", "bound"}
-KEYS = {"name", "script", "entry", "limits", "persona", "replay"}
+KEYS = {"name", "script", "entry", "limits", "persona", "replay", "answers"}
+# The keys of the answer key of a test (#806), and the name of its copy in inputs/<test name>/.
+ANSWERS_KEYS = {"file", "match", "field", "tolerance"}
+ANSWERS_COPY = "answers.json"
 # The keys of the replay check of a test. `recorded` is optional (#758).
 REPLAY_KEYS = {"base", "changed", "recorded"}
 # The declared files of a test, and their names in inputs/<test name>/. The script name gets
@@ -131,6 +134,7 @@ def parse(data: bytes) -> list[dict[str, Any]]:
                 raise GateError(f"{where}: the limit of {check} is not a whole number")
         row["limits"] = dict(limits)
         row["replay"] = _replay(test["replay"], where) if "replay" in test else None
+        row["answers"] = _answers(test["answers"], where) if "answers" in test else None
         out.append(row)
     _totals(top, [row["name"] for row in out])
     return out
@@ -255,3 +259,23 @@ def _replay(value: Any, where: str) -> dict[str, Any]:
     if not isinstance(recorded, bool):
         raise GateError(f"{where}: the replay recorded must be true or false")
     return {"base": value["base"], "changed": value["changed"], "recorded": recorded}
+
+
+def _answers(value: Any, where: str) -> dict[str, Any]:
+    """The answer key of a test: the path of the key file and its rule, as the manifest key
+    `answer_key` gives the rule (SPEC.md section 7.15, "The answer key of a test")."""
+    if not isinstance(value, dict) or not {"file", "match"} <= set(value) <= ANSWERS_KEYS:
+        raise GateError(
+            f'{where}: answers must be an object with the keys "file" and "match", and optional '
+            '"field" and "tolerance"'
+        )
+    file = _path(value["file"], f"{where}: answers: file")
+    match, tolerance, field = value["match"], value.get("tolerance"), value.get("field", "")
+    problem = answer_key.rule_problem(match, tolerance, field)
+    if problem is None and "tolerance" in value and tolerance is None:
+        problem = "the tolerance must be a string such as 0.5"
+    if problem is None and "field" in value and not field:
+        problem = "the field must be a dot path such as count"
+    if problem is not None:
+        raise GateError(f"{where}: answers: {problem}")
+    return {"file": file, "field": field, "match": match, "tolerance": tolerance}
