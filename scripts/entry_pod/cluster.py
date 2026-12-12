@@ -39,7 +39,7 @@ RUN pip install --no-index --no-cache-dir /tmp/*.whl && rm /tmp/*.whl
 COPY proof/ /proof/
 """
 ENTRY_FILE = f"""FROM {BASE_IMAGE}
-COPY proof/net.py /proof/net.py
+COPY proof/net.py proof/first.py /proof/
 """
 GB = 1000**3
 # The proof does not start, and does not continue, below this free space. A chosen value.
@@ -140,6 +140,13 @@ def image_digest(text: str, name: str) -> str:
         if line.split()[:1] == [name] and found is not None:
             return found.group()
     raise ProofError(f"the node does not have the image {name}")
+
+
+def import_references(names: str) -> list[str]:
+    """The references that `kind load` adds to an image: import-DATE@DIGEST, with the digest of the
+    archive. With such a reference, the cluster gives it as the `imageID` of a container. An image
+    from a registry does not have it."""
+    return [name for name in names.split() if "/import-" in name and "@sha256:" in name]
 
 
 def restricted_pod(
@@ -279,6 +286,11 @@ class Images:
             # The kubelet sees the new reference after an event of containerd.
             wait(f"the image {ref}", lambda ref=ref: c.node("crictl", "inspecti", "-q", ref), 30)
             self.refs[kind] = ref
+        added = import_references(c.node("ctr", "-n", "k8s.io", "images", "ls", "-q"))
+        for name in added:
+            c.node("ctr", "-n", "k8s.io", "images", "rm", name)
+        # The kubelet gives the references of the CRI, which sees the removal after an event.
+        wait("the removal", lambda: "/import-" not in c.node("crictl", "images", "--digests"), 30)
 
     def sizes(self) -> dict[str, int]:
         """The bytes of each image that the proof uses, as Docker gives them."""

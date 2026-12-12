@@ -5,6 +5,7 @@ import importlib
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -103,6 +104,25 @@ def test_the_digest_of_an_image_comes_from_its_own_row(host):
     assert host.image_digest(table, name) == "sha256:" + "2" * 64
     with pytest.raises(host.ProofError, match="does not have the image"):
         host.image_digest(table, "docker.io/library/other:1")
+
+
+def test_only_the_references_of_kind_load_are_removed(host):
+    digest = "@sha256:" + "3" * 64
+    names = [
+        f"docker.io/library/import-2026-12-12{digest}",
+        f"docker.io/library/nookku-entry-pod-entry{digest}",
+        "docker.io/library/nookku-entry-pod-entry:1",
+        "sha256:" + "3" * 64,
+    ]
+    assert host.import_references("\n".join(names)) == names[:1]
+
+
+def test_the_entry_image_has_each_program_that_a_pod_runs(proof, host):
+    source = Path(proof.__file__).read_text(encoding="utf-8")
+    programs = {"net.py", *re.findall(r'program="(\w+\.py)"', source)}
+    assert programs == {"net.py", "first.py"}
+    for name in programs:
+        assert f"proof/{name}" in host.ENTRY_FILE
 
 
 def test_the_clean_up_removes_only_the_objects_of_the_proof(host, monkeypatch):

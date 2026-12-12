@@ -450,7 +450,11 @@ class Proof:
         self.c.apply(restricted_pod(name, namespace, labels, image, command))
         at = ("-n", namespace, f"pod/{name}")
         try:
-            self.c.k("wait", "--for=jsonpath={.status.phase}=Succeeded", "--timeout=90s", *at)
+            try:
+                self.c.k("wait", "--for=jsonpath={.status.phase}=Succeeded", "--timeout=90s", *at)
+            except ProofError as error:
+                log = self.c.k("logs", "--tail=5", *at, check=False).decode("utf-8", "replace")
+                raise ProofError(f"{error}. The log of {name}: {log[-500:]}") from None
             return json.loads(self.c.k("logs", *at))
         finally:
             self.c.k("delete", *at, "--wait=true", check=False)
