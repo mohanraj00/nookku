@@ -1,10 +1,44 @@
 # Release proofs of 1.3.0
 
-This page gives the runs of the 1.3.0 release candidate ([#841](https://github.com/mohanraj00/nookku/issues/841)). The spec version stays 1.0.
+I ran 13 proofs with no model and the seeded faults of the 1.3.0 release candidate on macOS, in the worktree of the branch `claude/prep-1.3.0`. The base is adddbecc, the last commit of part 4 of [#788](https://github.com/mohanraj00/nookku/issues/788). At the time of the runs, `main` did not have this commit. The runs used the branch at e91714d3, which sets the version to 1.3.0 ([#841](https://github.com/mohanraj00/nookku/issues/841)). The spec version stays 1.0.
+
+The runs were from 07:55 to 07:57 UTC on 2026-12-12. The results files give the local date, 2026-12-11.
+
+No proof with a model, with Docker or with kind ran at e91714d3. [The carried records](#the-carried-records) name them. [The gate comparison](#the-gate-comparison-with-120) gives the results of 1.2.0 and 1.3.0 with the files of each other.
+
+## Runs with no model
+
+Each command ran from the root of the worktree, one at a time, with the Python of a virtual environment outside the worktree (`python` in the table).
+
+| Proof | Command | Result | Data |
+|---|---|---|---|
+| Backend proxy | `python scripts/proof_backend.py` | pass, run 1 | [results](../backend/results.json) |
+| Model API proxy | `python scripts/proof_model_api.py` | pass, run 1 | [results](../model-api/results.json) |
+| Action with no approval | `python scripts/proof_approvals.py` | pass, run 1 | [results](../approvals/results.json) |
+| Second message during a slow turn | `python scripts/proof_second_message.py` | pass, run 1 | [results](../second-message/results.json) |
+| Replay with the recorded backends | `python scripts/proof_replay.py` | pass, run 1 | [results](../replay/results.json) |
+| Rollout gate | `python scripts/proof_rollout_gate.py` | pass, run 1 | [results](../rollout-gate/results.json) |
+| MCP tasks | `python scripts/proof_mcp_tasks.py` | pass, run 1 | [results](../mcp-tasks/results.json) |
+| OpenInference import | `python scripts/proof_openinference.py` | pass, run 1 | [results](../openinference/results.json) |
+| Tap of each streamed transport | `python scripts/proof_tap_streams.py` | pass, run 1 | [results](../tap-streams/results.json) |
+| Output of the tutorial | `python scripts/proof_tutorial.py` | pass, run 1 | [run](tutorial-1.3.0/run.json), [output](tutorial-1.3.0/output.txt) |
+| Simulated user with a declared command | `python scripts/proof_simulated_user.py --runner command` | pass, run 1 | [results](../simulated-user/command.json) |
+| Driver trace of a database | `python scripts/proof_driver_trace.py` | pass, run 1 | [results](../driver-trace/results.json) |
+| Call that the in-app trace does not show | `UV_EXCLUDE_NEWER=2026-12-03T23:59:59Z python scripts/proof_inapp_trace.py` | pass, run 1 | [results](../inapp-trace/results.json) |
+
+No run failed. The in-app trace proof uses only packages that were on PyPI by 2026-12-03, for the reason that [the failed run of 1.2.0](claude-code-1.2.0.md#the-failed-run) gives.
+
+In each results file, only the date, the version, the test ids, the port of a toy service and the times changed from the record of 1.2.0, with one exception. The records of the MCP tasks, the OpenInference import and the streamed transports name codex-cli 0.177.3, the Codex on PATH. The records of 1.2.0 name 0.169.0. These proofs do not use Codex.
+
+`proof_tutorial.py` with no model writes `proofs/tutorial/`, and replaces the record of the `--model` run of 0.6.0. So I moved the 2 files of this run to [tutorial-1.3.0/](tutorial-1.3.0/), as in 1.2.0. In the output, the date, the version and the test ids changed from the [output of 1.2.0](tutorial-1.2.0/output.txt). `findings.json` in the output also has the new count `retrieval_miss` and the new key `no_source`.
+
+## The seeded faults
+
+`nookku faults --json > proofs/release/faults-1.3.0.json` ran with no model, at run 1. It found 150 of 150 faults in 68 cases, and each of the 36 checks has a fault ([data](faults-1.3.0.json)). 1.2.0 found 127 of 127 faults in 61 cases ([data](faults-1.2.0.json)).
 
 ## The gate comparison with 1.2.0
 
-On 2026-12-11 (local date), I ran the same toy shop gates with nookku 1.2.0 and with the 1.3.0 release candidate, on macOS with Python 3.13.12 and with no model. Each version was in its own virtual environment outside the checkout. 1.2.0 came from a `git archive` of the tag `v1.2.0`. For each gate file, the 2 versions ran `nookku gate run` in the same project, and then each version ran `nookku gate verify` on each gate folder.
+On 2026-12-11 (local date), I ran the same toy shop gates with nookku 1.2.0 and with the 1.3.0 release candidate, on macOS with Python 3.13.12 and with no model. Each version was in its own virtual environment outside the checkout. The code of the candidate was the same as `src/nookku/` at e91714d3. 1.2.0 came from a `git archive` of the tag `v1.2.0`. For each gate file, the 2 versions ran `nookku gate run` in the same project, and then each version ran `nookku gate verify` on each gate folder.
 
 | Gate | `gate run` of 1.2.0 | `gate run` of 1.3.0 | `gate verify` of 1.3.0 on the folder of 1.2.0 | `gate verify` of 1.2.0 on the folder of 1.3.0 |
 |---|---|---|---|---|
@@ -48,3 +82,25 @@ The other files gave these results:
 - **The pod runner.** I made 1 gate folder with the toy pod starter of [tests/pod_fake.py](../../tests/pod_fake.py), with no cluster. `nookku gate verify` of 1.3.0 exited with 0. 1.2.0 exited with 2 and the text `result.json does not have a valid entry_trust.` 1.2.0 refuses the option `--entry-pod` with exit 2.
 
 This is 1 run of each gate on 1 computer. It did not test a gate of the second account (`--entry-account`), because that mode needs Linux.
+
+## The carried records
+
+These proofs did not run at e91714d3, and each keeps its last record:
+
+| Proof | Why it did not run | Last record |
+|---|---|---|
+| P1 to P4, the key guard, the simulated user with Claude Code, and P5 to P8 | They use a model. See the text below the table. | [1.1.0](claude-code-1.1.0.md#runs-with-the-model) |
+| The hook gate of Codex, P1 to P4 in Codex, and the hook keys | The Codex relay and its hook gate did not change. See the text below the table. | [1.1.0](claude-code-1.1.0.md#runs-with-codex) |
+| `HEAD /api/hello`, and the timeout of a hook | They test Claude Code. The tested version in CI did not change (2.1.319). | [1.1.0](claude-code-1.1.0.md#runs-with-no-model) |
+| Client trace of a queue, and LiteLLM gateway logs | They use Docker. | [1.1.0](claude-code-1.1.0.md#runs-with-the-network) |
+| Claude Code of each Agent SDK release | It reads the Agent SDK releases, not nookku. | [1.1.0](claude-code-1.1.0.md#runs-with-the-network) |
+| HTTP tap at a cluster Service URL | It uses kind. `tap.py` did not change. | [1.1.0](claude-code-1.1.0.md#runs-with-kind) |
+| Gate entry in its own pod | It uses kind. It ran on 2026-12-11 (local date) and passed, with the code of a3fb7c63. See the text below the table. | [results](../entry-pod/results.json) |
+| Koodam TestKey on kind, and the Koodam release samples | The CI jobs `kind-testkey` and `release-samples` of the PR run them. | [ci.yml](../../.github/workflows/ci.yml) |
+| `proof_cluster.py` | It uses kind and a login. | [results.md](../../docs/results.md#claude-code-in-a-koodam-workspace) |
+
+From v1.2.0 to adddbecc, the relay files `hook.py`, `kit.py`, `claude_gate.py` and `codex_gate.py` in `src/nookku/`, the HTTP tap `tap.py` and the folder `plugins/` have no change. In e91714d3, only the version and the hook hashes of the plugin change. In `stdio.py`, a type and the runner label of the entry log changed, not the bytes of a message or a reply. The bridge changed. The tutorial proof sends 3 messages through the hook, the bridge and the stdio tap with no model, and its audit found no break ([output](tutorial-1.3.0/output.txt)).
+
+The last Codex records are from codex-cli 0.169.0. The computer of these runs now has codex-cli 0.177.3, and no proof ran the Codex relay with that version.
+
+After a3fb7c63, only comments changed in the code of the pod runner (`pod_spec.py`) and in the deploy file. The citation evidence of [#819](https://github.com/mohanraj00/nookku/issues/819) also came after that commit, and it changed the trace and the verdict.
