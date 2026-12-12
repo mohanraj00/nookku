@@ -1,6 +1,6 @@
 # Verdict cases
 
-Each folder is one case of the verdict (SPEC.md section 7.14). `case.json` gives the app spec files (`files`, as path and text), or a manifest (`manifest`), and the `counts` of `findings.json`, or `null` for no `findings.json`. A case of the adjudications (SPEC.md section 7.17) also gives `answers`, the list of `findings.json`, and `adjudications`, the text of `adjudications.jsonl`. `expect_verdict.json` is the expected `verdict.json`. I wrote each expected file by hand. `tests/test_verdict.py` reads the limits of the spec files into the manifest, writes `findings.json`, writes `adjudications.jsonl` if the case has it, builds `verdict.json`, and compares the 2 files.
+Each folder is one case of the verdict (SPEC.md section 7.14). `case.json` gives the app spec files (`files`, as path and text), or a manifest (`manifest`), and the `counts` of `findings.json`, or `null` for no `findings.json`. A case of the adjudications (SPEC.md section 7.17) also gives `answers`, the list of `findings.json`, and `adjudications`, the text of `adjudications.jsonl`. A case of the citation evidence (SPEC.md section 8.6) also gives `citations`, the list of `findings.json`. `expect_verdict.json` is the expected `verdict.json`. I wrote each expected file by hand. `tests/test_verdict.py` reads the limits of the spec files into the manifest, writes `findings.json`, writes `adjudications.jsonl` if the case has it, builds `verdict.json`, and compares the 2 files.
 
 | Case | It shows |
 |---|---|
@@ -21,3 +21,5 @@ Each folder is one case of the verdict (SPEC.md section 7.14). `case.json` gives
 | `adjudications_turn_with_no_mismatch` | A row for a turn whose answer matches is a problem. |
 | `adjudications_other_question` | A row with the question of another turn is a problem. |
 | `retrieval_limit` | 2 `retrieval_miss` findings and a limit of 1 in the app spec (SPEC.md section 7.17). The class fails, so the verdict is `fail`. |
+| `citation_evidence` | A manifest with `citation_evidence` `app` and 4 rows of `citations`: 1 with `record` evidence and 3 with `app` evidence (SPEC.md section 8.6). The limit 0 of `citation_not_read` passes, and `citation_evidence` gives `app_only` 3. |
+| `citation_evidence_no_list` | The same manifest, and a `findings.json` with no list `citations`. `app_only` is `null`, and the problem fails the verdict. |

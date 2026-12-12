@@ -32,6 +32,15 @@
  ],
  "egress": null,
  "trace_points": null,
+ "no_source": [
+  "backend_error",
+  "model_api_error",
+  "questions_lost",
+  "database_error",
+  "proxy_call_without_span",
+  "unseen_call",
+  "model_error"
+ ],
  "counts": {
   "agent_error": 0,
   "repeated_reply": 0,

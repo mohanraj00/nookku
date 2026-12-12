@@ -9,6 +9,7 @@
   "classes": {"type": "list", "required": true, "items": "object"},
   "problems": {"type": "list", "required": true, "items": "string"},
   "adjudications": {"type": "object", "required": false},
+  "citation_evidence": {"type": "object", "required": false},
   "issues": {"type": "list", "required": false, "items": "object"}
  },
  "objects": {
@@ -17,6 +18,9 @@
    "count": "integer or null",
    "most": "integer or null",
    "verdict": "string"
+  },
+  "citation_evidence": {
+   "app_only": "integer or null"
   },
   "adjudications": {
    "mismatches": "integer or null",
