@@ -20,3 +20,4 @@ Each folder is one case of the verdict (SPEC.md section 7.14). `case.json` gives
 | `adjudications_no_author` | A row with an author of only white space is a problem. |
 | `adjudications_turn_with_no_mismatch` | A row for a turn whose answer matches is a problem. |
 | `adjudications_other_question` | A row with the question of another turn is a problem. |
+| `retrieval_limit` | 2 `retrieval_miss` findings and a limit of 1 in the app spec (SPEC.md section 7.17). The class fails, so the verdict is `fail`. |

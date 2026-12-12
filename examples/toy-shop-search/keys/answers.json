@@ -1,0 +1,19 @@
+{
+  "source": "the help articles of search_mcp.py of the toy shop search example",
+  "version": "1",
+  "answers": [
+    {
+      "question": "Can I return an opened box?",
+      "retrieval": {"items": ["returns-2", "returns-5"], "k": 3, "least": 2}
+    },
+    {
+      "question": "Do you ship to Pune?",
+      "answer": "shipping-1",
+      "retrieval": {"items": ["shipping-1"], "k": 3, "least": 1}
+    },
+    {
+      "question": "How long is the warranty of a teapot?",
+      "retrieval": {"items": ["warranty-1", "warranty-3"], "k": 3, "least": 1}
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+ "source": "the help articles of the toy shop, 2026-12-01",
+ "version": "3",
+ "answers": [
+  {
+   "question": "Can I return an opened box?",
+   "retrieval": {
+    "items": [
+     "returns-2"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  },
+  {
+   "question": "How long is the warranty?",
+   "retrieval": {
+    "items": [
+     "warranty-1"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  },
+  {
+   "question": "Do you ship to Pune?",
+   "retrieval": {
+    "items": [
+     "shipping-1"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  },
+  {
+   "question": "Can I change my order?",
+   "retrieval": {
+    "items": [
+     "orders-7"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  },
+  {
+   "question": "Where is my refund?",
+   "retrieval": {
+    "items": [
+     "refunds-1"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  },
+  {
+   "question": "What is the return time?",
+   "retrieval": {
+    "items": [
+     "4471"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  },
+  {
+   "question": "Do you repair mugs?",
+   "retrieval": {
+    "items": [
+     "4471"
+    ],
+    "k": 5,
+    "least": 1
+   }
+  }
+ ]
+}

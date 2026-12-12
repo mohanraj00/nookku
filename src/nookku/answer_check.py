@@ -44,6 +44,9 @@ def answer_results(
             continue
         reply = r.get("reply")
         rule = answers[question]
+        if "answer" not in rule and "fields" not in rule:
+            # Only a retrieval rule: the check compares no value of the reply (SPEC.md 7.17).
+            continue
         if "fields" not in rule:
             row = _answer_row(reply, key["field"], rule)
             out.append({"turn": i, "question": question, **row})
@@ -96,7 +99,8 @@ def answers_not_in_key(
             said.append(f"{name}the key gives {f['answer']}, and the reply gives {got}")
         detail = f"{json.dumps(r['question'])}: " + "; ".join(said)
         out.append(_found("answer_key_mismatch", r["turn"], detail))
-    seen = {r["question"] for r in results}
+    # Each asked question, also a question with only a retrieval rule, which has no row.
+    seen = {r.get("input") for r in exchanges if isinstance(r.get("input"), str)}
     for question in key["answers"]:
         if question not in seen:
             detail = f"{json.dumps(question)}: no turn asked it"

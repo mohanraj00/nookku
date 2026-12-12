@@ -238,6 +238,24 @@ def _fields(a: dict[str, Any], n: int, match: str, tolerance: str | None) -> lis
     return out
 
 
+def _retrieval(rule: Any, n: int) -> dict[str, Any]:
+    """The retrieval rule of answer n of a key file: its `items`, its `k` and its `least`
+    (SPEC.md section 7.17, "The retrieval rule of an answer"). Raise ValueError if the rule is
+    not valid. A number with a point or an exponent is a Decimal here, so it is not an integer."""
+    where = f"answer {n}: the retrieval"
+    if not isinstance(rule, dict) or set(rule) != {"items", "k", "least"}:
+        raise ValueError(f"{where} must be an object with the keys items, k and least")
+    items, k, least = rule["items"], rule["k"], rule["least"]
+    ok = isinstance(items, list) and items and all(isinstance(i, str) and i for i in items)
+    if not ok or len(set(items)) != len(items):
+        raise ValueError(f"{where} items must be 1 or more different strings that are not empty")
+    if not _whole(k) or k < 1:
+        raise ValueError(f"{where} k must be an integer, 1 or more")
+    if not _whole(least) or not 1 <= least <= len(items):
+        raise ValueError(f"{where} least must be an integer from 1 to the count of items")
+    return {"items": list(items), "k": k, "least": least}
+
+
 def in_scope(locator: str, scope: list[str]) -> bool:
     """True if the locator is a locator of the scope, or starts with a prefix of the scope (a
     string that ends with `*`, with no `*`)."""
@@ -247,7 +265,9 @@ def in_scope(locator: str, scope: list[str]) -> bool:
 def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
     """The source, the version and the answers of a key file: a dict from each question to its
     `answer`, its `match` and its `tolerance` (a Decimal, or None for exact), or to its `fields`
-    (each with its `field` and this rule), and its citation `scope`, only if the answer has one.
+    (each with its `field` and this rule), and its citation `scope` and its `retrieval` rule,
+    only if the answer has one. An answer with only a retrieval rule has no `answer` and no
+    `fields`.
     `match` and `tolerance` are the rule of the app spec, for an answer or a field with no rule
     of its own. Raise ValueError with the reason if the file breaks the rule of SPEC.md 7.17."""
     try:
@@ -269,10 +289,17 @@ def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
             raise ValueError(f"answer {n} has no question string")
         if question in out:
             raise ValueError(f"answer {n} has the question of an earlier answer")
-        if "fields" in a:
+        if "retrieval" in a and "answer" not in a and "fields" not in a:
+            # An answer with only a retrieval rule: the check compares no value of the reply.
+            if "match" in a or "tolerance" in a:
+                raise ValueError(f"answer {n} has no answer, so it takes no match or tolerance")
+            out[question] = {}
+        elif "fields" in a:
             out[question] = {"fields": _fields(a, n, match, tolerance)}
         else:
             out[question] = _rule(a, f"answer {n}", match, tolerance)
+        if "retrieval" in a:
+            out[question]["retrieval"] = _retrieval(a["retrieval"], n)
         scope = a.get("scope")
         if "scope" in a and not (scope and is_scope(scope)):
             raise ValueError(f"answer {n}: the scope must be a list of 1 or more locators")

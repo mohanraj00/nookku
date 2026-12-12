@@ -1,0 +1,111 @@
+{
+ "source": "the help articles of the toy shop, 2026-12-01",
+ "version": "2",
+ "answers": [
+  {
+   "question": "Can I return an opened box?",
+   "retrieval": {
+    "items": [
+     "returns-2",
+     "returns-5"
+    ],
+    "k": 5,
+    "least": 2
+   }
+  },
+  {
+   "question": "How long is the warranty?",
+   "retrieval": {
+    "items": [
+     "warranty-1",
+     "warranty-3"
+    ],
+    "k": 3,
+    "least": 2
+   }
+  },
+  {
+   "question": "Do you ship to Pune?",
+   "retrieval": {
+    "items": [
+     "shipping-1",
+     "shipping-4"
+    ],
+    "k": 5,
+    "least": 2
+   }
+  },
+  {
+   "question": "Can I change my order?",
+   "retrieval": {
+    "items": [
+     "orders-7"
+    ],
+    "k": 2,
+    "least": 1
+   }
+  },
+  {
+   "question": "Where is my refund?",
+   "retrieval": {
+    "items": [
+     "refunds-1"
+    ],
+    "k": 2,
+    "least": 1
+   }
+  },
+  {
+   "question": "Is the teapot manual online?",
+   "retrieval": {
+    "items": [
+     "manuals-3"
+    ],
+    "k": 2,
+    "least": 1
+   }
+  },
+  {
+   "question": "Do you sell gift cards?",
+   "retrieval": {
+    "items": [
+     "gifts-1",
+     "gifts-2"
+    ],
+    "k": 2,
+    "least": 2
+   }
+  },
+  {
+   "question": "Do you repair mugs?",
+   "retrieval": {
+    "items": [
+     "repairs-1"
+    ],
+    "k": 2,
+    "least": 1
+   }
+  },
+  {
+   "question": "What is the return time?",
+   "answer": "30 days",
+   "retrieval": {
+    "items": [
+     "4471"
+    ],
+    "k": 1,
+    "least": 1
+   }
+  },
+  {
+   "question": "Do you wrap gifts?",
+   "retrieval": {
+    "items": [
+     "gifts-9"
+    ],
+    "k": 3,
+    "least": 1
+   }
+  }
+ ]
+}
