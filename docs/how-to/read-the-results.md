@@ -1,6 +1,6 @@
 # Read the results of a test
 
-Release: nookku 1.2.0. Not in a release yet: the config key `citation_evidence`, the key `no_source` of `findings.json` and the citation evidence of a tool span come in the next release.
+Release: nookku 1.3.0. New in 1.3.0: the config key `citation_evidence`, the key `no_source` of `findings.json` and the citation evidence of a tool span.
 
 After a test, the [test folder](../reference/glossary.md#test-folder) holds the records, the [trace](../reference/glossary.md#trace), the [audit](../reference/glossary.md#audit), the [seal](../reference/glossary.md#seal) and, if the model ran, a report. This page tells you how to read these files in order. Read the seal first. If a file changed after the end of the test, do not trust the other results.
 
@@ -235,7 +235,7 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
 
 `items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 36 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
 
-A count of 0 does not always show that a check passed. Some checks read a record that a test does not always have, for example a model session or a backend proxy record. From the next release, `findings.json` has the key `no_source`: the list of the checks that had no source to read in this test ([SPEC.md section 8.6](../../SPEC.md#86-findings), "Checks with no source"). A test with no model record, no proxy record and no span gives a list of 13 checks, for example `reply_not_from_model` and `tool_error` ([expected file](../../conformance/trace/no_source/expect_findings.json) of the conformance case `no_source`, [method](../../tests/test_trace.py)). The list changes no count and no verdict. Before you set a limit of 0 for a check, make sure that the check is not in this list.
+A count of 0 does not always show that a check passed. Some checks read a record that a test does not always have, for example a model session or a backend proxy record. From 1.3.0, `findings.json` has the key `no_source`: the list of the checks that had no source to read in this test ([SPEC.md section 8.6](../../SPEC.md#86-findings), "Checks with no source"). A test with no model record, no proxy record and no span gives a list of 13 checks, for example `reply_not_from_model` and `tool_error` ([expected file](../../conformance/trace/no_source/expect_findings.json) of the conformance case `no_source`, [method](../../tests/test_trace.py)). The list changes no count and no verdict. Before you set a limit of 0 for a check, make sure that the check is not in this list.
 
 A finding is a fact, not yet an issue. For example, a tool error can be the correct result of a request for an order that does not exist. The findings do not change the exit code of the audit.
 

@@ -1,6 +1,6 @@
 # FAQ
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 ## Why not tell the model to relay each message exactly?
 
@@ -44,7 +44,7 @@ No, the test copies its session files and adds each tool call to the trace. Isol
 
 ## Can I gate code that I do not trust?
 
-Yes, on Linux, with a second account for the [entry](reference/glossary.md#entry). By default, a gate run trusts the tested code. [Gate code that you do not trust](how-to/gate-untrusted-code.md) gives the claim, the setup and the limits. The option is new in 1.2.0.
+Yes, in 2 ways: on Linux with a second account for the [entry](reference/glossary.md#entry), or in a cluster with the entry in its own pod. By default, a gate run trusts the tested code. [Gate code that you do not trust](how-to/gate-untrusted-code.md) gives the claim, the setup and the limits. The second account is new in 1.2.0, and the entry pod is new in 1.3.0.
 
 ## Does Nookku send my data to a server?
 

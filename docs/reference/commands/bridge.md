@@ -1,6 +1,6 @@
 # `nookku bridge`
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 The background process of a test ([architecture.md](../../architecture.md#the-bridge)). `start` runs it.
 

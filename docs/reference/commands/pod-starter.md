@@ -1,6 +1,6 @@
 # `nookku pod-starter`
 
-Release: nookku 1.2.0. The command is not in a release yet.
+Release: nookku 1.3.0. New in 1.3.0: the command `nookku pod-starter`.
 
 ```text
 nookku pod-starter --namespace NAME --image IMAGE --trusted-image IMAGE --token-file FILE [--listen HOST:PORT] [--cpu QUANTITY] [--memory QUANTITY] [--storage QUANTITY] [--user ID] [--deadline SECONDS] [--api URL] [--api-token-file FILE] [--api-ca-file FILE]

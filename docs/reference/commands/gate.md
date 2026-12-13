@@ -1,6 +1,6 @@
 # `nookku gate`
 
-Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. Not in a release yet: the test key `answers` of a gate file comes in the next release.
+Release: nookku 1.3.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. New in 1.3.0: the option `--entry-pod`, and the test key `answers` of a gate file.
 
 ```text
 nookku gate run FILE --subject DIGEST [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
@@ -21,7 +21,7 @@ The flags of `run` and `verify`:
 
 - `FILE`, for `run` only: the gate file. It is required.
 - `--entry-account NAME`, for `run` only. Run the [entry](../glossary.md#entry) under the dedicated Linux account.
-- `--entry-pod`, for `run` only. Run the entry of each test in its own pod ([SPEC.md section 7.15](../../../SPEC.md#a-run-with-the-pod-runner)). The option is not in a release yet. Its proof ran in a kind cluster ([results.md](../../results.md#an-untrusted-gate-entry-in-its-own-pod)). Do not use it with `--entry-account`. The variables `NOOKKU_POD_STARTER` and `NOOKKU_POD_STARTER_TOKEN_FILE` give the URL and the token of the pod starter ([`nookku pod-starter`](pod-starter.md)). If the [bridge](../glossary.md#bridge) cannot use the pod starter, or the probe of the network policy does not pass, the command starts no test and exits with 2.
+- `--entry-pod`, for `run` only. Run the entry of each test in its own pod ([SPEC.md section 7.15](../../../SPEC.md#a-run-with-the-pod-runner)). The option is new in 1.3.0. Its proof ran in a kind cluster ([results.md](../../results.md#an-untrusted-gate-entry-in-its-own-pod)). Do not use it with `--entry-account`. The variables `NOOKKU_POD_STARTER` and `NOOKKU_POD_STARTER_TOKEN_FILE` give the URL and the token of the pod starter ([`nookku pod-starter`](pod-starter.md)). If the [bridge](../glossary.md#bridge) cannot use the pod starter, or the probe of the network policy does not pass, the command starts no test and exits with 2.
 - `--entry-trust untrusted`, for `verify` only. Require the untrusted entry mode.
 - `--no-entry-supplied`, for `verify` only. Require empty evidence lists. Use it with `--entry-trust untrusted`.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.

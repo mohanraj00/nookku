@@ -1,6 +1,6 @@
 # `nookku register`
 
-Release: nookku 1.2.0.
+Release: nookku 1.3.0.
 
 ```text
 nookku register [--root PATH] [--file PATH] [--json]

@@ -1,6 +1,6 @@
 # App spec
 
-Release: nookku 1.2.0. New in 0.7.0: the `Bind` column of the `Approvals` table. Not in a release yet: the test key `answers` of a gate file, the `Retrieval` section and the retrieval rule of an answer come in the next release.
+Release: nookku 1.3.0. New in 0.7.0: the `Bind` column of the `Approvals` table. New in 1.3.0: the test key `answers` of a gate file, the `Retrieval` section and the retrieval rule of an answer.
 
 The app spec tells the [evaluation](glossary.md#evaluation) what the app must do. It is one or more Markdown files in your project. The config key [`spec`](config.md#test-keys) names them. At the end of a test, the evaluation prompt names each file, and the model reads them first ([SPEC.md section 9.2](../../SPEC.md#92-evaluation-prompt)).
 

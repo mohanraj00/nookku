@@ -1,6 +1,6 @@
 # Gate a release with a set of tests
 
-Release: nookku 1.2.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. Not in a release yet: the test key `answers` of a gate file comes in the next release.
+Release: nookku 1.3.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.3.0: the test key `answers` of a gate file.
 
 A gate run runs a declared set of [scripted tests](../reference/glossary.md#scripted-test) and writes one sealed result. The result has the verdict of each test, one aggregate verdict and the subject digest that you give, for example the digest of the image that you test. [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives the format and each check.
 

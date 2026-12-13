@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Release: nookku 1.2.0. New in 0.7.0: the sealed refusal record of a refused start.
+Release: nookku 1.3.0. New in 0.7.0: the sealed refusal record of a refused start.
 
 If you see a problem but no error text, find the problem in [Symptoms](#symptoms). If you have an error text, find it in the sections after Symptoms. Each of these sections gives a real error text from the code, its cause and the fix. The source file of each text is in parentheses. A part in angle brackets, for example `<test-id>`, changes from run to run.
 
@@ -29,7 +29,7 @@ First, look in the [test folder](reference/glossary.md#test-folder) `.nookku/tes
 
 (argparse, from `nookku init`) **Cause.** You have version 0.1.0 from PyPI. It has no tests and no entry. Check with `nookku --version`.
 
-**Fix.** Run `uv tool upgrade nookku`. The docs are for version 1.2.0.
+**Fix.** Run `uv tool upgrade nookku`. The docs are for version 1.3.0.
 
 ### `nookku: command not found`
 
@@ -439,3 +439,11 @@ If your app needs the project root as its working folder, the sessions stay in y
 (kit.py) **Cause.** The argument is not a test id, and it is not the path of a folder in `.nookku/tests` of the project.
 
 **Fix.** Give the test id, for example `nookku verify 20261001-120000-ab12`, or the path of the test folder, for example `nookku verify .nookku/tests/20261001-120000-ab12`. If the test is in another project, give the path of its test folder, or give the test id and add `--root` with the path of that project. A relative path starts at the current folder, not at `--root`.
+
+## Gate run
+
+### `nookku: no test started: the probe of the network policy did not pass: the probe container did not end with the reason Error and the exit code 4`
+
+(pod_probe.py) **Cause.** The probe of `nookku gate run --entry-pod` gave no clear result, so the gate starts no test and exits with 2. One cause is a node with a high load: the probe program started no try for more than 1 second in its last 10 seconds. The probe then ends with the exit code 1, because it shows nothing ([SPEC.md section 7.15](../SPEC.md#the-pod-runner)).
+
+**Fix.** Run the gate again. If it gives the same text again, examine the load of the node.

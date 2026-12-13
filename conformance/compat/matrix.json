@@ -233,7 +233,7 @@
    }
   },
   {
-   "from": "unreleased",
+   "from": "1.3.0",
    "to": null,
    "package": "nookku",
    "spec": "1.0",
