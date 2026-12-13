@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pod_fake import ADDRESS, COMPONENT, IMAGE, TRUSTED_IMAGE, FakeStarter
+from pod_fake import ADDRESS, COMPONENT, IMAGE, TRUSTED_IMAGE, Address, FakeStarter
 
 from nookku import (
     backend,
@@ -106,9 +106,14 @@ def test_the_probe_refuses_a_cluster_that_does_not_enforce_the_network_policy(
     assert pod.deleted and pod.entry is not None and pod.entry.returncode == 0
 
 
+def test_a_toy_listener_with_no_delay_is_closed_before_its_pod_starts() -> None:
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection((ADDRESS, Address(0.0).port), timeout=5)
+
+
 def test_the_probe_permits_a_policy_that_is_late_for_a_new_pod(starter: FakeStarter) -> None:
     starter.delay = 0.5
-    starter.times.update(PROBE_CONNECT=1.2, PROBE_RESULT=0.4)
+    starter.times.update(PROBE_CONNECT=2.0, PROBE_RESULT=0.4)
     with PodRunner(starter) as runner:
         runner.probe()
     [pod] = starter.others.values()
@@ -205,6 +210,7 @@ def test_a_policy_that_is_not_active_for_an_entry_pod_fails_the_start(
     # STOP_LIMIT keeps its value: with no container ID, no read can prove the stop, so the bridge
     # deletes the pod after 1 read.
     starter.entry_late = True
+    starter.times["SETTLE_LIMIT"] = 1.5
     (shop / "agent.py").write_text("open('../started', 'w').close()\n" + AGENT)
     with PodRunner(starter) as runner:
         runner.probe()
