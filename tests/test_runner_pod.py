@@ -25,7 +25,7 @@ from nookku import gate_trust, pod_entry, pod_frames, pod_stop, runner_pod
 from nookku.runner_account import AccountError
 from nookku.runner_pod import PodError, PodNotStopped, PodRunner
 
-AGENT = """import json, os, sys
+AGENT = """import json, os, sys, time
 scratch = os.environ["NOOKKU_TEST_DIR"]
 first = {"argv": sys.argv, "cwd": os.getcwd(), "env": dict(os.environ)}
 sys.stdout.write(json.dumps(first) + "\\n")
@@ -44,8 +44,9 @@ for line in sys.stdin.buffer:
         os._exit(int(line[5:]))
     elif line.startswith(b"kill"):
         os.kill(os.getppid(), 9)
+        # The signal can stop the runner late, so write nothing after it.
+        time.sleep(600)
     elif line.startswith(b"sleep"):
-        import time
         time.sleep(600)
     sys.stderr.buffer.write(b"err " + line)
     sys.stderr.buffer.flush()
