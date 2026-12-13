@@ -99,6 +99,8 @@ files = ["src"]
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-q"
+# Print the stack of each thread if a test runs for more than 10 minutes.
+faulthandler_timeout = 600
 
 [tool.coverage.run]
 source = ["nookku"]
