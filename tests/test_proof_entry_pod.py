@@ -213,7 +213,10 @@ class Bench:
         egress = {"model_apis": [], "backends": list(backends), "mcp_servers": []}
         egress.update(databases=[], other=[])
         self.inside.prepare(case, mode, 1, {"egress": egress, **given})
-        return self.inside.gate(case)
+        out = self.inside.gate(case)
+        # pytest shows this text if a check fails.
+        print(f"the error of the gate: {out['error']}. The tests: {out.get('tests')}")
+        return out
 
 
 @pytest.fixture

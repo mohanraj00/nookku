@@ -49,7 +49,8 @@ def closed_port() -> int:
 
 class Address:
     """An address that a pod connects to until the network policy is active for the pod. Then
-    the listener closes, so the kernel refuses each connection. `seen` counts the connections."""
+    the listener closes, so the kernel refuses each connection. With the delay 0, the listener
+    is closed before the pod starts. `seen` counts the connections."""
 
     def __init__(self, delay: float | None) -> None:
         self.seen = 0
@@ -58,7 +59,10 @@ class Address:
         self.port = int(self._sock.getsockname()[1])
         self._end = None if delay is None else time.monotonic() + delay
         self._closed = threading.Event()
-        threading.Thread(target=self._run, daemon=True).start()
+        if delay == 0:
+            self._sock.close()
+        else:
+            threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
         with self._sock:
@@ -93,8 +97,10 @@ class Pods:
     the file `api` of its folder has the port. `entry_late` and `api_open` say that the policy
     never stops the connections of an entry pod or of a probe pod to the cluster API. A probe
     pod connects to the bridge only with no policy. With a policy and a delay, it connects to
-    another address of the toy cluster in place of the bridge. `times` gives short values for
-    the constants of the runner, and `python` gives the program `python3` of an image."""
+    another address of the toy cluster in place of the bridge. `times` gives the values for the
+    constants of the runner, and `python` gives the program `python3` of an image. The 2 limits
+    `GAP` and `SETTLE_LIMIT` are long, so a pause of a slow computer does not change a result.
+    A test that reaches `SETTLE_LIMIT` gives a short value."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -110,8 +116,9 @@ class Pods:
         self.api_open = False
         self.times = {
             "TRY": 0.02,
+            "GAP": 60.0,
             "SETTLE": 0.1,
-            "SETTLE_LIMIT": 1.5,
+            "SETTLE_LIMIT": 60.0,
             "PROBE_CONNECT": 0.3,
             "PROBE_RESULT": 0.2,
         }

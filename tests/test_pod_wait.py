@@ -230,5 +230,5 @@ def test_a_probe_that_did_not_run_in_its_last_seconds_shows_nothing(
 def test_the_runner_has_each_constant_1_time() -> None:
     """The toy cluster changes these values in the text of the runner."""
     text = inspect.getsource(pod_entry)
-    for name in ("TRY", "SETTLE", "SETTLE_LIMIT", "PROBE_CONNECT", "PROBE_RESULT"):
+    for name in ("TRY", "GAP", "SETTLE", "SETTLE_LIMIT", "PROBE_CONNECT", "PROBE_RESULT"):
         assert text.count(f"\n{name} = ") == 1
