@@ -439,3 +439,11 @@ If your app needs the project root as its working folder, the sessions stay in y
 (kit.py) **Cause.** The argument is not a test id, and it is not the path of a folder in `.nookku/tests` of the project.
 
 **Fix.** Give the test id, for example `nookku verify 20261001-120000-ab12`, or the path of the test folder, for example `nookku verify .nookku/tests/20261001-120000-ab12`. If the test is in another project, give the path of its test folder, or give the test id and add `--root` with the path of that project. A relative path starts at the current folder, not at `--root`.
+
+## Gate run
+
+### `nookku: no test started: the probe of the network policy did not pass: the probe container did not end with the reason Error and the exit code 4`
+
+(pod_probe.py) **Cause.** The probe of `nookku gate run --entry-pod` gave no clear result, so the gate starts no test and exits with 2. One cause is a node with a high load: the probe program started no try for more than 1 second in its last 10 seconds. The probe then ends with the exit code 1, because it shows nothing ([SPEC.md section 7.15](../SPEC.md#the-pod-runner)).
+
+**Fix.** Run the gate again. If it gives the same text again, examine the load of the node.
