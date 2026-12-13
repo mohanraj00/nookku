@@ -4,7 +4,7 @@ Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/pr
 
 ## 1.3.0
 
-Released 2026-12-12.
+Released 2026-12-13.
 
 This release keeps the contracts of 1.2.0: `verdict.json` version 1, the gate result version 1, the gate file version 1, and the read of each older row version. No record changes its row version, so the spec version stays 1.0. The finding record format is now 1.1 for an answer key mismatch, and it adds 1 key. The release adds an answer key for each test of a gate file, the retrieval check, the citation evidence of a tool span, the list of the checks with no source, and the untrusted gate entry in its own pod. 1.2.0 and 1.3.0 refuse the gate results of each other, so verify a gate result with the version that made it. A user of 1.2.0 needs a step only in the cases of [upgrade.md](docs/how-to/upgrade.md#130). [compatibility.md](docs/reference/compatibility.md#the-formats-of-130) gives the formats of 1.3.0.
 
