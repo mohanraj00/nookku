@@ -535,7 +535,7 @@ def test_a_late_network_policy_gives_a_pass_and_the_entry_does_not_connect_to_th
     change the init container."""
     pods = service.cluster.pods
     pods.delay = 0.5
-    pods.times.update(PROBE_CONNECT=1.2, PROBE_RESULT=0.4)
+    pods.times.update(PROBE_CONNECT=2.0, PROBE_RESULT=0.4)
     changed = shop.root.parent / "python3"
     roles = shop.root.parent / "roles"
     changed.write_text(
@@ -573,6 +573,7 @@ def test_a_policy_that_is_not_active_for_an_entry_pod_never_gives_a_pass(
 ) -> None:
     monkeypatch.setattr(runner_pod, "STOP_LIMIT", 0.3)
     shop.starter.entry_late = True
+    shop.starter.times["SETTLE_LIMIT"] = 1.5
     (shop.root / "shop.py").write_text("open('../started', 'w').close()\n" + AGENT)
     _, ledger, result = shop.run()
     assert result["verdict"] != "pass"
