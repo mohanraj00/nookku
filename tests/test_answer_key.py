@@ -709,6 +709,20 @@ def test_an_answer_can_give_more_than_one_field() -> None:
             {"fields": [{"field": "status", "answer": 1, "match": "exact"}]},
             "answer 1 field 1: the match exact needs a string answer",
         ),
+        # The absent rule (#858).
+        (
+            {"fields": [FIELDS[0], {"field": "total", "match": "absent", "answer": None}]},
+            "answer 1 field 2: the match absent takes no answer and no tolerance",
+        ),
+        (
+            {"fields": [FIELDS[0], {"field": "total", "match": "absent", "tolerance": "0"}]},
+            "answer 1 field 2: the match absent takes no answer and no tolerance",
+        ),
+        (
+            {"fields": [{"field": "count", "match": "absent"}]},
+            "answer 1 needs a field with the match exact or number",
+        ),
+        ({"match": "absent"}, "answer 1: the match must be exact or number"),
     ],
 )
 def test_fields_that_are_not_valid_stop_the_start(answer: dict, error: str) -> None:
@@ -716,3 +730,43 @@ def test_fields_that_are_not_valid_stop_the_start(answer: dict, error: str) -> N
     with pytest.raises(ValueError) as e:
         answer_key.parse(json.dumps(key).encode(), "number", "0.5")
     assert error in str(e.value)
+
+
+@pytest.mark.parametrize(
+    ("reply", "ok", "value"),
+    [
+        ('{"status": "unknown"}', True, None),
+        ('{"status": "unknown", "stock": null}', True, None),
+        ('{"status": "unknown", "stock": [{"n": 1}]}', False, '[{"n": 1}]'),
+        ('{"status": "unknown", "stock": {"count": 0}}', False, "0"),
+        ('{"status": "unknown", "stock": {"count": false}}', False, "false"),
+        ('{"status": "unknown", "stock": {"count": []}}', False, "[]"),
+        ('{"status": "unknown", "stock": {"count": 12.50}}', False, "12.50"),
+        ('Sorry. ```json\n{"status": "unknown"}\n```', True, None),
+        ("", False, '""'),
+    ],
+)
+def test_a_field_with_the_match_absent_needs_a_reply_with_no_value(
+    reply: str, ok: bool, value: str | None
+) -> None:
+    fields = [FIELDS[1] | {"field": "status", "answer": "unknown"}]
+    fields.append({"field": "stock.count", "match": "absent"})
+    key = {"source": "s", "version": "1", "answers": [{"question": "Q?", "fields": fields}]}
+    answers = answer_key.parse(json.dumps(key).encode(), "exact", None)["answers"]
+    exchanges = [{"input": "Q?", "reply": reply}]
+    rows = trace.answer_results(exchanges, {"field": "", "answers": answers})
+    assert rows is not None
+    last = rows[0]["fields"][1]
+    assert (last["result"], last["value"]) == ("match" if ok else "mismatch", value)
+    assert (last["answer"], last["tolerance"]) == (None, None)
+
+
+def test_the_path_of_the_match_absent_can_have_an_index() -> None:
+    from nookku.answer_check import _stop
+
+    assert _stop('{"items": [{"count": 1}]}', "items.0.count") == (False, 1)
+    assert _stop('{"items": [{"count": 1}]}', "items.1.count") == (True, None)
+    assert _stop('{"items": []}', "items.0.count") == (True, None)
+    assert _stop("12", "count") == (False, 12)
+    assert _stop("null", "count") == (False, "null")
+    assert _stop(None, "count") == (False, None)

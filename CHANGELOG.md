@@ -2,6 +2,11 @@
 
 Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/project/nookku/#history), [verbatim-relay](https://pypi.org/project/verbatim-relay/#history)). 0.2.0 has no upload, so its date is the day of [its tag](https://github.com/mohanraj00/nookku/commit/v0.2.0).
 
+## Unreleased
+
+- **A value that must be absent.** A field of an answer of the answer key can have the match `absent` (#858). The reply must then give no value at the path, or `null`. Thus a test fails a reply such as `{"status": "unknown", "count": 12}`, where the app says that it does not know and gives a number. The list of fields needs 1 or more other fields with `exact` or `number`.
+- **Compatibility of the match `absent`.** A key file with no `absent` gives the same result as before. Nookku 1.3.0 and older refuse a key file with it. In `findings.json`, `answer` is `null` for such a field. The finding record format does not change: its matches are a closed set, so `nookku finding export` exits with 2 for a confirmed mismatch that fails only a field with `absent`.
+
 ## 1.3.0
 
 Released 2026-12-13.

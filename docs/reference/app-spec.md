@@ -151,6 +151,17 @@ An answer can check more than one field of the reply. Give it `fields` in place 
 ]}
 ```
 
+A field can also have the match `absent`. The reply must then give no value at the path: no such field, or `null`. Use it for a question that the app cannot answer, so that a reply with `unknown` and a guessed number fails. `absent` takes no `answer` and no `tolerance`, and the list needs 1 or more other fields with `exact` or `number`:
+
+```json
+{"question": "How many kites?", "fields": [
+ {"field": "status", "answer": "unknown", "match": "exact"},
+ {"field": "count", "match": "absent"}
+]}
+```
+
+An empty string, an empty list and `0` are values, so they fail. A reply that is not JSON fails too. The check cannot find a wrong path, so use the same path in a question that has a value. Nookku 1.3.0 and older refuse a key file with `absent`.
+
 An answer can also have `scope`, the source locators that a reply to its question can cite. A string that ends with `*` is a prefix. In a turn that asks the question, the `citation_out_of_scope` check uses this scope in place of the config key [`citation_scope`](config.md#test-keys):
 
 ```json

@@ -1,0 +1,134 @@
+{
+ "source": "the stock list of the toy shop, 2026-12-01",
+ "version": "5",
+ "answers": [
+  {
+   "question": "How many kites?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many drums?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many trains?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many dolls?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many yo-yos?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many balls?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many kazoos?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many swings?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "unknown",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "match": "absent"
+    }
+   ]
+  },
+  {
+   "question": "How many blue mugs?",
+   "fields": [
+    {
+     "field": "status",
+     "answer": "in_stock",
+     "match": "exact"
+    },
+    {
+     "field": "stock.count",
+     "answer": 12,
+     "match": "number",
+     "tolerance": "0"
+    }
+   ]
+  }
+ ]
+}
