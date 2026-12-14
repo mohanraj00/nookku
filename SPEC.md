@@ -1947,6 +1947,17 @@ Thus one key can hold counts and names:
 }
 ```
 
+**The absent rule of a field.** An object of `fields` can have the `match` `absent`. It says that the reply must give no value at the path, for example no count next to the status `unknown`. Such an object has no `answer` and no `tolerance`. At least 1 other object of the same `fields` must have the match `exact` or `number`, because a reply with no information also has no value. `absent` is not a match of an answer with no `fields`, of the `Answer key` row or of the key `answers` of a gate file (section 7.15).
+
+```json
+{"question": "How many kites?", "fields": [
+ {"field": "status", "answer": "unknown", "match": "exact"},
+ {"field": "count", "match": "absent"}
+]}
+```
+
+Nookku 1.3.0 and older refuse a key file with `absent`, so a test with such a key does not start there.
+
 **The retrieval rule of an answer.** An answer can have `retrieval`, the rule of the retrieval check of its question (below, "The retrieval check"). `retrieval` is an object with these 3 keys only:
 
 | Key | Type | Meaning |
@@ -1978,9 +1989,12 @@ The check uses the rule of the answer of the question:
 
 - `exact`: the value matches if it is a string with the same bytes as `answer`.
 - `number`: the value is a JSON number, or a string that is a decimal number (an optional `-`, 1 to 30 digits, and an optional point with 1 to 30 digits) after the check removes the white space at its start and its end. A boolean is not a number. The check compares decimal values, with no binary float error. The value matches if the difference from `answer` is the tolerance of the rule or less.
-- No value, or a value of a different type, does not match.
+- `absent`: the check follows the path from the JSON of the reply, with the JSON rule of `reply_not_from_model` (section 8.6). The field matches if a name is not in its object, if an index is not in its list, or if a value on the path is `null`. It does not match if the check finds a different value at the path, also an empty string, an empty list, `0` or `false`. It does not match if a value before the end of the path is a string, a number or a boolean, or if a name points into a list. A turn with no reply, a reply that is not JSON and the reply `null` do not match.
+- For `exact` and `number`, no value, or a value of a different type, does not match.
 
-A turn whose answer has `fields` matches only if each field matches. The value of a field is the value at its path in the JSON of the reply. A reply with no value at the path has no value for that field, so the turn does not match.
+The check cannot know if a path of `absent` has the wrong name. A key file can show this: use the same path with `exact` or `number` in a question that has a value. The check reads only the path. It does not find a number in a different field or in the text of the reply.
+
+A turn whose answer has `fields` matches only if each field matches. The value of a field is the value at its path in the JSON of the reply. With `exact` or `number`, a reply with no value at the path does not match, so the turn does not match.
 
 **The answers.** The trace records each checked turn, a match and a mismatch. `findings.json` of a test with an answer key has the key `answers` (section 8.6): a list with one object for each checked turn, in turn order, or `null` if the check cannot use the key.
 
@@ -1988,10 +2002,10 @@ A turn whose answer has `fields` matches only if each field matches. The value o
 |---|---|---|
 | `turn` | integer | The number of the turn, from 1. |
 | `question` | string | The question of the key, which is the `input` of the turn. |
-| `match` | string | The match of the rule: `exact` or `number`. |
-| `tolerance` | string or null | The tolerance of the rule, or `null` for `exact`. |
-| `answer` | string | The answer of the key as JSON text, with 200 characters at most and then `...`. |
-| `value` | string or null | The value of the reply as JSON text, with the same limit, or `null` for no value. |
+| `match` | string | The match of the rule: `exact` or `number`, or `absent` in an object of `fields`. |
+| `tolerance` | string or null | The tolerance of the rule, or `null` for `exact` and `absent`. |
+| `answer` | string or null | The answer of the key as JSON text, with 200 characters at most and then `...`, or `null` for `absent`. |
+| `value` | string or null | The value of the reply as JSON text, with the same limit, or `null` for no value. For `absent`, it is the value that stopped the match: the value at the path, the value where the path stopped, or the full reply text if the reply is not JSON. |
 | `result` | string | `match` or `mismatch`. |
 
 A row of an answer with `fields` has `turn`, `question`, `fields` and `result`, and no `match`, `tolerance`, `answer` or `value`. `fields` holds one object for each field of the answer, in the order of the key. Each object has `field` (the dot path) and the keys `match`, `tolerance`, `answer`, `value` and `result` of the table, for that field. The `result` of the row is `match` only if each field has `match`.
@@ -3026,7 +3040,7 @@ Each record has each of these fields, and each object of a record has each key t
 | `test` | string | The test id. |
 | `script` | object | `messages`: the `input` of each `exchange` row of `tap.jsonl`, in order (section 2.1). Message `n` is the message of turn `n` (section 8.3), byte for byte as the agent received it. The list has 1 message or more. `sha256`: the SHA-256 of the script copy of a scripted test (section 7.10), or `null` for a test with no script. |
 | `turn` | object or null | `number`: the turn, from 1 to 999999999. `input`: message `number` of `script`. `reply`: the `reply` of the `exchange` row of the turn, or `null` if the turn has no reply. The field is `null` only for an issue row with no turn. |
-| `expected` | object or null | The expected value of a mismatch, with its rule (section 7.17). `value`: the answer of the key, as a string. For the match `number`, it is the decimal number with no exponent, for example `"112"`, so that no digit is lost. `match`: `exact` or `number`. `tolerance`: the tolerance as a string, a decimal number with no exponent, or `null` for `exact`. `field`: the dot path of the value in the JSON of the reply, or an empty string for the full reply text. For an answer with `fields` (section 7.17), the object gives the first field of the key that does not match. `key_file`: the `file` of the manifest key `answer_key` (section 7.17), which names the key file of the test: the file of the `Answer key` row of the app spec, or the file of the key `answers` of a gate test (section 7.15). The key is optional: a record of version `1.0` does not have it. The field is `null` for an issue row. |
+| `expected` | object or null | The expected value of a mismatch, with its rule (section 7.17). `value`: the answer of the key, as a string. For the match `number`, it is the decimal number with no exponent, for example `"112"`, so that no digit is lost. `match`: `exact` or `number`. `tolerance`: the tolerance as a string, a decimal number with no exponent, or `null` for `exact`. `field`: the dot path of the value in the JSON of the reply, or an empty string for the full reply text. For an answer with `fields` (section 7.17), the object gives the first field of the key with the match `exact` or `number` that does not match. `key_file`: the `file` of the manifest key `answer_key` (section 7.17), which names the key file of the test: the file of the `Answer key` row of the app spec, or the file of the key `answers` of a gate test (section 7.15). The key is optional: a record of version `1.0` does not have it. The field is `null` for an issue row. |
 | `observed` | string or null | For a mismatch, the `value` of its `answers` row (section 7.17), or of the field of `expected` for an answer with `fields`: the value of the reply as JSON text, with 200 characters at most and then `...`, or `null` for no value. It is text for a person. `turn.reply` has each byte. The field is `null` for an issue row. |
 | `issue` | object or null | For an issue row: `class`, `evidence` and `text` of the row (section 9.4). The classes of section 9.3 are not a closed set of this format, so a reader accepts a class that it does not know. The field is `null` for a mismatch. |
 | `adjudication` | object | Who confirmed the defect. `outcome`: `agent_wrong`. `reason`: the reason of the adjudication row, or the text of the issue row. `author`: the name that the person gave, or `null` for a model row. `author_type`: `human` or `model`. A mismatch always has `human`. `ts`: the Unix time of the adjudication row, or `null` for an issue row. |
@@ -3090,6 +3104,7 @@ The export fails closed. It prints no record and exits with 2 if one of these is
 - The seal of the test folder is not intact (section 7.4). For a test of a gate run, the copy of the seal must also be `same`.
 - A record of the test folder is not valid: `tap.jsonl`, `adjudications.jsonl` with the rules of the reader of section 7.17, `evaluation.json` (section 9.4), or the answer key copy (section 7.17).
 - A turn of an adjudication or of an issue row is not a turn of `tap.jsonl`.
+- A confirmed mismatch has no field with the match `exact` or `number` that does not match, only fields with `absent` (section 7.17). `match` is a closed set of major version 1, so a record of this version cannot hold the rule.
 - The subject breaks the rule of section 7.15, or a test has no `--subject`.
 - For a gate run: the seal of the gate folder is not intact with a `same` copy, `run.json` and `result.json` do not agree on the subject, a test folder does not exist, or a pinned file of a test other than `verdict.json` does not have its pinned SHA-256 in the seal of the test.
 

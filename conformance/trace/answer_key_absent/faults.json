@@ -1,0 +1,32 @@
+{
+ "faults": [
+  {
+   "check": "agent_error",
+   "turn": 7
+  },
+  {
+   "check": "answer_key_mismatch",
+   "turn": 3
+  },
+  {
+   "check": "answer_key_mismatch",
+   "turn": 4
+  },
+  {
+   "check": "answer_key_mismatch",
+   "turn": 5
+  },
+  {
+   "check": "answer_key_mismatch",
+   "turn": 6
+  },
+  {
+   "check": "answer_key_mismatch",
+   "turn": 7
+  },
+  {
+   "check": "answer_key_mismatch",
+   "turn": 8
+  }
+ ]
+}

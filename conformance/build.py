@@ -2702,7 +2702,7 @@ def answer_case(
 ) -> dict:
     tap = []
     for n, (question, reply) in enumerate(turns, 1):
-        row = ex(question, reply, v="0.2")
+        row = ex(question, reply, 200 if reply is not None else 500, v="0.2")
         row["ts"], row["started"] = T0 + 20 * n, T0 + 20 * n - 10
         tap.append(row)
     text = key_text(key)
@@ -2885,6 +2885,98 @@ ANSWER_KEY_FIELDS_CASE = answer_case(
         fields_row(2, '"sold_out"'),
         fields_row(3, None),
         answer_row(4, FIELDS_TURNS, "exact", None, '"none"', '"none"'),
+    ],
+)
+# The absent rule of a field (SPEC.md section 7.17, #858). The shop does not know the count of 8
+# articles, so the status must be unknown and the reply must give no count. Turn 1 has no count
+# and turn 2 has a null count, so the 2 turns match. Turn 3 gives the status unknown and a count,
+# turn 4 an empty count, and turn 5 a count object where the path stops at a string. Turn 6 is
+# not JSON, turn 7 has the status 500 and no reply, and turn 8 is the JSON null. Question 9 shows that the path is
+# right: its answer has a value there.
+ABSENT_ARTICLES = ("kites", "drums", "trains", "dolls", "yo-yos", "balls", "kazoos", "swings")
+ABSENT_KEY = {
+    "source": "the stock list of the toy shop, 2026-12-01",
+    "version": "5",
+    "answers": [
+        {
+            "question": f"How many {name}?",
+            "fields": [
+                {"field": "status", "answer": "unknown", "match": "exact"},
+                {"field": "stock.count", "match": "absent"},
+            ],
+        }
+        for name in ABSENT_ARTICLES
+    ]
+    + [
+        {
+            "question": "How many blue mugs?",
+            "fields": [
+                {"field": "status", "answer": "in_stock", "match": "exact"},
+                {"field": "stock.count", "answer": 12, "match": "number", "tolerance": "0"},
+            ],
+        }
+    ],
+}
+ABSENT_TURNS: list[tuple[str, str | None]] = [
+    ("How many kites?", '{"status": "unknown"}'),
+    ("How many drums?", '{"status": "unknown", "stock": {"count": null}}'),
+    ("How many trains?", '{"status": "unknown", "stock": {"count": 12}}'),
+    ("How many dolls?", '{"status": "unknown", "stock": {"count": ""}}'),
+    ("How many yo-yos?", '{"status": "unknown", "stock": "12 left"}'),
+    ("How many balls?", "We do not know."),
+    ("How many kazoos?", None),
+    ("How many swings?", "null"),
+    ("How many blue mugs?", '{"status": "in_stock", "stock": {"count": 12}}'),
+]
+
+
+def absent_row(turn: int, status: str | None, count: str | None, ok: bool) -> dict:
+    known = turn == 9
+    last = {
+        "field": "stock.count",
+        "match": "number" if known else "absent",
+        "tolerance": "0" if known else None,
+        "answer": "12" if known else None,
+        "value": count,
+        "result": "match" if ok else "mismatch",
+    }
+    asked = field_row("status", "exact", None, '"in_stock"' if known else '"unknown"', status)
+    return {"turn": turn, "question": ABSENT_TURNS[turn - 1][0], "fields": [asked, last]}
+
+
+def absent_found(turn: int, detail: str) -> dict:
+    question = ABSENT_TURNS[turn - 1][0]
+    return {"check": "answer_key_mismatch", "turn": turn, "detail": f'"{question}": {detail}'}
+
+
+NO_STATUS = 'status: the key gives "unknown", and the reply gives no value; '
+NO_COUNT = "stock.count: the key gives no value, and "
+ANSWER_KEY_ABSENT_CASE = answer_case(
+    "20261214-090000-ak07",
+    ABSENT_KEY,
+    ABSENT_TURNS,
+    "",
+    "exact",
+    None,
+    [
+        {"check": "agent_error", "turn": 7, "detail": "the agent gave status 500"},
+        absent_found(3, NO_COUNT + "the reply gives 12"),
+        absent_found(4, NO_COUNT + 'the reply gives ""'),
+        absent_found(5, NO_COUNT + 'the reply gives "12 left"'),
+        absent_found(6, NO_STATUS + NO_COUNT + 'the reply gives "We do not know."'),
+        absent_found(7, NO_STATUS + NO_COUNT + "the turn has no reply"),
+        absent_found(8, NO_STATUS + NO_COUNT + 'the reply gives "null"'),
+    ],
+    [
+        absent_row(1, '"unknown"', None, True),
+        absent_row(2, '"unknown"', None, True),
+        absent_row(3, '"unknown"', "12", False),
+        absent_row(4, '"unknown"', '""', False),
+        absent_row(5, '"unknown"', '"12 left"', False),
+        absent_row(6, None, '"We do not know."', False),
+        absent_row(7, None, None, False),
+        absent_row(8, None, '"null"', False),
+        absent_row(9, '"in_stock"', "12", True),
     ],
 )
 ANSWER_KEY_TEXT_CASE = answer_case(
@@ -9591,6 +9683,7 @@ TRACE_CASES = {
     "answer_key": ANSWER_KEY_CASE,
     "answer_key_rules": ANSWER_KEY_RULES_CASE,
     "answer_key_fields": ANSWER_KEY_FIELDS_CASE,
+    "answer_key_absent": ANSWER_KEY_ABSENT_CASE,
     "approvals_elicitation": APPROVALS_ELICITATION_CASE,
     "approvals_interrupt": APPROVALS_INTERRUPT_CASE,
     "approvals_not_valid": APPROVALS_NOT_VALID_CASE,

@@ -460,18 +460,25 @@ class _Test:
 def _first_mismatch(
     name: str, number: int, rules: list[dict[str, Any]], row: Any
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The rule of the first field of an answer that did not match, and its row in the `fields`
-    of the `answers` row of the turn (SPEC.md section 7.17). Raise ExportError if the row does
-    not have the fields of the key."""
+    """The rule of the first field of an answer with the match exact or number that did not
+    match, and its row in the `fields` of the `answers` row of the turn (SPEC.md section 7.17).
+    Raise ExportError if the row does not have the fields of the key, or if only fields with the
+    match absent did not match: version 1 of the record cannot hold that rule (section 10.3)."""
     found = row.get("fields") if isinstance(row, dict) else None
     same = isinstance(found, list) and [
         f.get("field") if isinstance(f, dict) else None for f in found
     ] == [r["field"] for r in rules]
     if same:
         assert isinstance(found, list)
-        for rule, f in zip(rules, found, strict=True):
-            if f.get("result") == "mismatch":
+        wrong = [(r, f) for r, f in zip(rules, found, strict=True) if f.get("result") == "mismatch"]
+        for rule, f in wrong:
+            if rule["match"] in MATCHES:
                 return rule, f
+        if wrong:
+            raise ExportError(
+                f"Test {name}: turn {number} fails only the match absent of its answer key, and a "
+                f"finding record of version {MAJOR} cannot hold that rule."
+            )
     text = f"Test {name}: the answers row of turn {number} does not have a field that mismatched."
     raise ExportError(text)
 

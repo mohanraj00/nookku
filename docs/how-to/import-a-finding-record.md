@@ -27,6 +27,8 @@ For a [gate run](gate-a-release.md), the subject is the subject of the gate run:
 nookku finding export --gate gate-20261120-101400-9f8e7d6c > findings.jsonl
 ```
 
+An answer key can have a field with the match `absent`. A record cannot hold this rule. If a confirmed mismatch fails only such a field, the export prints no record, names the turn and exits with 2.
+
 The output has one record on each line. The command prints no record if the [seal](../reference/glossary.md#seal) of a test is not intact.
 
 ## 3. Check the records

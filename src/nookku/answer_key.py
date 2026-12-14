@@ -34,6 +34,8 @@ COLUMNS = ("file", "match")
 # The copy of the key file in the test folder (SPEC.md section 7.17).
 COPY = "answer_key.json"
 MATCHES = ("exact", "number")
+# The match of an object of `fields` that says that the reply gives no value at the path.
+ABSENT = "absent"
 # A tolerance: a decimal number of 0 or more, with 1 to 9 digits before and after the point.
 TOLERANCE = re.compile(r"[0-9]{1,9}(\.[0-9]{1,9})?")
 # A number in a string of a reply.
@@ -234,7 +236,14 @@ def _fields(a: dict[str, Any], n: int, match: str, tolerance: str | None) -> lis
         if any(o["field"] == path for o in out):
             raise ValueError(f"{where} has the field of an earlier field")
         assert isinstance(f, dict)
+        if f.get("match") == ABSENT:
+            if "answer" in f or "tolerance" in f:
+                raise ValueError(f"{where}: the match absent takes no answer and no tolerance")
+            out.append({"field": path, "answer": None, "match": ABSENT, "tolerance": None})
+            continue
         out.append({"field": path, **_rule(f, where, match, tolerance)})
+    if all(f["match"] == ABSENT for f in out):
+        raise ValueError(f"answer {n} needs a field with the match exact or number")
     return out
 
 

@@ -470,3 +470,26 @@ def test_a_record_of_an_answer_with_fields_holds_the_first_field_that_did_not_ma
     }
     assert record["observed"] == json.dumps(reply)
     assert record["id"] == f"{folder.name}/answer_key_mismatch/2"
+
+
+# Version 1 of the record has a closed set of matches, so it cannot hold the rule absent (#858).
+@pytest.mark.parametrize("wrong_count", [True, False])
+def test_a_record_never_holds_a_field_with_the_match_absent(
+    wrong_count: bool, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _shop(tmp_path)
+    fields: list[dict[str, Any]] = [{"field": "reply", "match": "absent"}]
+    # The reply of the turn has a count from 0 to 99. The tolerance decides if it matches.
+    limit = "0" if wrong_count else "99"
+    fields.append({"field": "count", "answer": 99, "match": "number", "tolerance": limit})
+    key = {**STOCK_KEY, "answers": [{"question": SCRIPT[1], "fields": fields}]}
+    (root / "keys" / "stock.json").write_text(json.dumps(key))
+    folder = _test(root, capsys)
+    _adjudicate(root, folder, "agent_wrong")
+    capsys.readouterr()
+    code, records, err = _export(root, capsys, folder.name, "--subject", SUBJECT)
+    if wrong_count:
+        assert code == 0 and records[0]["expected"]["field"] == "count"
+    else:
+        assert (code, records) == (2, [])
+        assert "turn 2 fails only the match absent of its answer key" in err
