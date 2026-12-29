@@ -1162,6 +1162,7 @@ def where(harness: str, line: int, result_line: int | None = None) -> dict:
 def counts(**n: int) -> dict:
     checks = (
         "agent_error",
+        "entry_failed",
         "repeated_reply",
         "reply_not_from_model",
         "citation_not_read",
@@ -1222,6 +1223,7 @@ def no_source(case: dict, findings: dict) -> list[str]:
     proxies = isinstance(egress, dict) and isinstance(egress.get("proxies"), dict)
     span = otel and keys.get("citation_evidence") == "app"
     has = {
+        "entry_failed": "entry_exit" not in manifest or manifest["entry_exit"] is not None,
         "reply_not_from_model": match == "off" or session or model_api,
         "citation_not_read": not cites
         or session
@@ -2742,6 +2744,52 @@ def answer_case(
         },
     }
 
+
+def exit_case(test: str, end: dict | None, detail: str | None) -> dict:
+    """A test with 1 good turn and the end of its entry (SPEC.md section 7.2, #861). `detail` is
+    the detail of the finding entry_failed, or None for no finding."""
+    tap = window(10, 20, reply="We have 12 teapots.")
+    found = [{"check": "entry_failed", "turn": None, "detail": detail}] if detail else []
+    return {
+        "tap": [tap],
+        "manifest": {"test": test, "entry_exit": end, "model_sessions": []},
+        "sessions": {},
+        "trace": [],
+        "findings": {
+            "v": "0.2",
+            "test": test,
+            "turns": 1,
+            "items": 0,
+            "sessions": [],
+            "otel": None,
+            "backend": None,
+            "model_api": None,
+            "mcp": None,
+            "database": None,
+            "counts": counts(**({"entry_failed": 1} if detail else {})),
+            "findings": found,
+        },
+    }
+
+
+ENTRY_EXIT_CODE_CASE = exit_case(
+    "20261229-090000-ex01",
+    {"code": 1, "signal": None, "stopped_by": None},
+    "the entry ended with exit code 1",
+)
+ENTRY_EXIT_ZERO_CASE = exit_case(
+    "20261229-090000-ex02", {"code": 0, "signal": None, "stopped_by": None}, None
+)
+ENTRY_EXIT_SIGNAL_CASE = exit_case(
+    "20261229-090000-ex03",
+    {"code": None, "signal": "SIGSEGV", "stopped_by": None},
+    "the entry ended with signal SIGSEGV",
+)
+# Nookku sent SIGTERM, and the entry caught it and exited with 1. It did not fail by itself.
+ENTRY_EXIT_STOPPED_CASE = exit_case(
+    "20261229-090000-ex04", {"code": 1, "signal": None, "stopped_by": "SIGTERM"}, None
+)
+ENTRY_EXIT_UNKNOWN_CASE = exit_case("20261229-090000-ex05", None, None)
 
 ANSWER_KEY_CASE = answer_case(
     "20261113-090000-ak01",
@@ -9684,6 +9732,11 @@ TRACE_CASES = {
     "answer_key_rules": ANSWER_KEY_RULES_CASE,
     "answer_key_fields": ANSWER_KEY_FIELDS_CASE,
     "answer_key_absent": ANSWER_KEY_ABSENT_CASE,
+    "entry_exit_code": ENTRY_EXIT_CODE_CASE,
+    "entry_exit_zero": ENTRY_EXIT_ZERO_CASE,
+    "entry_exit_signal": ENTRY_EXIT_SIGNAL_CASE,
+    "entry_exit_stopped": ENTRY_EXIT_STOPPED_CASE,
+    "entry_exit_unknown": ENTRY_EXIT_UNKNOWN_CASE,
     "approvals_elicitation": APPROVALS_ELICITATION_CASE,
     "approvals_interrupt": APPROVALS_INTERRUPT_CASE,
     "approvals_not_valid": APPROVALS_NOT_VALID_CASE,

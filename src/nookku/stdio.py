@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 
-from nookku import contract, entry_log
+from nookku import contract, entry_exit, entry_log
 from nookku.record import Writer, lone_surrogate
 from nookku.runner import TRUSTED, TrustedRunner
 from nookku.runner_pod import EntryRunner, trust_of
@@ -59,6 +59,8 @@ class Agent:
         # Variables that the bridge adds to the environment of the agent, for example OTLP.
         self.env = env or {}
         self.failed: str | None = None
+        # The last signal that Nookku sent to the agent while it ran (SPEC.md section 7.2).
+        self.stopped_by: int | None = None
         self._lines: queue.Queue[bytes | None] = queue.Queue()
         # The requests whose line the tap wrote during the turn of another request: the request
         # id, and the reply line with its time, or None before the line comes.
@@ -268,14 +270,16 @@ class Agent:
 
     def kill(self, sig: int = signal.SIGKILL) -> None:
         # The gate stops the whole account at test end, before closing the tap.
-        if self.proc is not None and self.account is None:
-            self.runner.kill(self.proc, sig)
+        if self.proc is not None and self.account is None and self.runner.kill(self.proc, sig):
+            self.stopped_by = sig
 
     def stop(self, grace: float = 5.0) -> None:
         """Close stdin, then SIGTERM the process group, then SIGKILL it."""
         if self.proc is not None:
             if self.account is None:
-                self.runner.stop(self.proc, grace)
+                sent = self.runner.stop(self.proc, grace)
+                if sent is not None:
+                    self.stopped_by = sent
             else:
                 proven = False
                 try:
@@ -284,6 +288,13 @@ class Agent:
                 finally:
                     if self._error_log is not None:
                         self._error_log.finish(proven=proven)
+
+    def exit(self) -> dict[str, int | str | None] | None:
+        """How the agent ended, or None if Nookku does not know it (SPEC.md section 7.2). Call it
+        after stop(). In untrusted entry mode, the process of the tap is not the entry."""
+        if self.proc is None or self.account is not None or self.proc.returncode is None:
+            return None
+        return entry_exit.of(self.proc.returncode, self.stopped_by)
 
 
 def _no_reply(rid: str, timeout: float, strays: list[bytes]) -> str:

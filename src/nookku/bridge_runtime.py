@@ -22,6 +22,7 @@ from nookku import (
     bridge,
     db_proxy,
     discovery,
+    entry_exit,
     gate_targets,
     gate_trust,
     mcp_proxy,
@@ -128,6 +129,8 @@ def running(
         "approvals": config.approvals,
         # The search call of the retrieval check, or None (SPEC.md section 7.17).
         "retrieval": config.retrieval,
+        # How the entry ended. The bridge knows it after the stop (SPEC.md section 7.2).
+        entry_exit.KEY: None,
         "tester_sessions": [tester_session] if tester_session else [],
         "model_sessions": [],
         "codex_gate": {"start": bridge._start_gate(folder), "end": None},
@@ -428,6 +431,7 @@ def running(
                         watcher.stop()
                         watcher.poll()
                         agent.stop()
+                    manifest[entry_exit.KEY] = agent.exit()
                     if stop_error is None:
                         tap.record_rest()
                     if account is not None:

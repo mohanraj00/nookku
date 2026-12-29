@@ -1,0 +1,12 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock",
+   "script": "scripts/stock.jsonl",
+   "limits": {
+    "entry_failed": 0
+   }
+  }
+ ]
+}

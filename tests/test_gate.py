@@ -544,6 +544,8 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
     if "entry_trust" in given:
         for key in ("entry_trust", "entry_stopped", "entry_supplied"):
             manifest[key] = given[key]
+    if "entry_exit" in given:
+        manifest["entry_exit"] = given["entry_exit"]
     if "recorded" in given:
         # A test with the recorded backends of a base: the manifest key of SPEC.md section 7.10,
         # with the SHA-256 of each record of the base folder that the bridge copies.

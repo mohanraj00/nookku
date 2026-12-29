@@ -233,7 +233,7 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
 }
 ```
 
-`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 36 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
+`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 37 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
 
 A count of 0 does not always show that a check passed. Some checks read a record that a test does not always have, for example a model session or a backend proxy record. From 1.3.0, `findings.json` has the key `no_source`: the list of the checks that had no source to read in this test ([SPEC.md section 8.6](../../SPEC.md#86-findings), "Checks with no source"). A test with no model record, no proxy record and no span gives a list of 13 checks, for example `reply_not_from_model` and `tool_error` ([expected file](../../conformance/trace/no_source/expect_findings.json) of the conformance case `no_source`, [method](../../tests/test_trace.py)). The list changes no count and no verdict. Before you set a limit of 0 for a check, make sure that the check is not in this list.
 
@@ -262,11 +262,12 @@ Each finding in `findings.json` has `check`, `turn` and `detail`. A finding abou
 
 ### Trace checks
 
-The trace has 36 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
+The trace has 37 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
 
 | Check | Finding |
 |---|---|
 | `agent_error` | The agent gave a status that is not 200 for an exchange. |
+| `entry_failed` | The [entry](../reference/glossary.md#entry) ended by itself with an exit code that is not 0, or with a signal that Nookku did not send. For example, the toy shop agent answers each message and then cannot write its last receipt. `detail` names the code or the signal. The finding fails a verdict only with a limit of the class, because some agents exit with another code after the end of stdin ([SPEC.md section 7.2](../../SPEC.md#72-start-and-end)). |
 | `repeated_reply` | 2 or more consecutive turns have the same reply bytes, for example a fixed fallback text. The finding names each turn of the run in `turns`. The config key [`repeated_reply`](../reference/config.md#test-keys) sets the count, and 0 turns the check off. |
 | `reply_not_from_model` | The reply of a turn does not contain the text of a model output of that turn, for example because the app replaced the model text with a fixed decline text. A turn with no model output gives no finding. The config keys [`model_reply_field`](../reference/config.md#test-keys) and `model_reply_match` set the text to compare and the match, and `model_reply_match` `off` turns the check off. |
 | `citation_not_read` | A reply cites a source locator that no tool result of its turn contains, for example a policy page that the agent did not read. The config key [`citation_field`](../reference/config.md#test-keys) names the locators in the JSON of the reply, and the check runs only if it is set. With the config key [`citation_evidence`](../reference/config.md#test-keys) `app`, a tool span of the app in the turn also resolves a locator. Then `citations` of `findings.json` gives the evidence of each locator (`record`, `app` or `null`) with the file and the line, and the verdict line gives the count of the locators with only `app` evidence. |
@@ -432,6 +433,7 @@ A repeated text then shows as `(compact: the same text as [trace.jsonl:N], sha25
 | `version_untested`. | Run the proofs for the new harness version ([run-the-proofs.md](../contributing/run-the-proofs.md)). |
 | `missing_trace_point`. | Find the code of the app that sends the trace point, and check why the turn did not send it. If the spec is wrong, correct its `When`. |
 | `trace_points_unread`. | Correct the row or the table at the line that `detail` gives. Then the next test checks the trace point. |
+| `entry_failed`. | Read the last lines of `app.log` in the [test folder](../reference/glossary.md#test-folder). Correct the last step of the entry. If your agent always exits with this code, give the class no limit. |
 | `call_cut`. | Find the call in the transcript. Check what the app did with the work of the first turn when the second message came: did it finish the call, undo it, or leave it half done? If the app stops a call on purpose, keep the finding as a fact. |
 | `action_without_approval`. | Find the action in the transcript. If the app did the action with no approval, fix the app. If the approval has another form, correct the row of the `Approvals` table. |
 | `server_not_from_app`. | Give the app's model only the tools of the app ([isolate-agent-sdk.md](isolate-agent-sdk.md)). |

@@ -1700,6 +1700,7 @@ def test_normal_end_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     agent = Mock()
     agent.proc.pid = os.getpid()
     agent.stop.side_effect = lambda: order.append("entry stop")
+    agent.exit.return_value = None
     receiver = Mock()
     receiver.shutdown.side_effect = lambda: order.append("receiver")
     receiver.url = "http://127.0.0.1:1/"

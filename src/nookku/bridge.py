@@ -29,6 +29,7 @@ from nookku import (
     check_keys,
     db_proxy,
     discovery,
+    entry_exit,
     gate_trust,
     issues,
     model_api,
@@ -1392,6 +1393,9 @@ def _report(
         lines.append(trace.summary(findings))
     except (OSError, ValueError, KeyError) as e:
         lines.append(f"Trace: no valid findings.json ({e})")
+    end = entry_exit.line(manifest)
+    if end is not None:
+        lines.append(end)
     if gate:
         # The tests folder can be writable by another user, so the exit code uses only a
         # verdict that agrees with the copy of the seal (SPEC.md section 7.14).

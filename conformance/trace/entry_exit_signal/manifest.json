@@ -1,0 +1,9 @@
+{
+ "test": "20261229-090000-ex03",
+ "entry_exit": {
+  "code": null,
+  "signal": "SIGSEGV",
+  "stopped_by": null
+ },
+ "model_sessions": []
+}

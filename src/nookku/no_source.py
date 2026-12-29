@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from nookku import entry_exit
+
 KEY = "no_source"
 
 
@@ -24,6 +26,7 @@ def of_report(report: dict[str, Any], manifest: dict[str, Any], keys: dict[str, 
     record = session or model_api or backend or mcp or database
     # True: the check is off, or the test has a source of the check.
     has = {
+        entry_exit.CHECK: entry_exit.KEY not in manifest or entry_exit.known(manifest) is not None,
         "reply_not_from_model": keys["model_reply_match"] == "off" or session or model_api,
         "citation_not_read": not keys["citation_field"] or record or span,
         "tool_error": session or model_api or mcp,

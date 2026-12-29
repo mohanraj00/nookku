@@ -14,6 +14,12 @@
    "verdict": "fail"
   },
   {
+   "check": "entry_failed",
+   "count": null,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "repeated_reply",
    "count": null,
    "most": 1,
