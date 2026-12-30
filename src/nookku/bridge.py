@@ -93,7 +93,6 @@ from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
 
 if TYPE_CHECKING:
     from nookku.bridge_script import Limit
-    from nookku.bridge_script import Limit
 
 # Keep the old import name of the config path.
 CONFIG_FILE = FILE
