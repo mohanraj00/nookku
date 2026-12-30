@@ -976,6 +976,8 @@ The transcript shows a scripted turn as `script, turn N`, never as a typed turn.
 - **Fail closed.** If the tap got the reply of the message before it before the tap started to write the second message, the entry did not get it during a turn. The tap record shows this (section 8.3). `run` then fails with exit code 1 and the problem `Message <n> of the script has `during`, but the entry did not get it during turn <n-1>: the reply of turn <n-1> came first. Make the turn slower or the number smaller.` The test stays in the tests folder.
 - `nookku script save` writes no `during` key, so a script that it saves sends each message after the reply before it.
 
+**The owner of a test.** The process that runs a scripted test is the owner of the test: `nookku run`, or `nookku gate run` in the default mode. The bridge of the test runs in its own session, so a signal to the owner does not go to the bridge. The owner gives the bridge a pipe as its stdin and writes nothing to it. When the owner ends for any reason, also with SIGKILL, the system closes the pipe. The bridge then ends the test as for `end` (section 7.2): it stops the entry and its process group, writes the records and seals the test folder. The bridge starts this watch before it starts the entry. Thus the time limit of a program that calls Nookku does not leave the entry in operation. There are 3 limits. A child of the entry with its own session or its own process group is not in the group (section 4.2). If the bridge also gets SIGKILL, nothing stops the entry until `nookku end`. A test that `nookku start` starts has no owner, because it must continue after that command.
+
 **Simulated user.** `nookku run --persona <file> [--entry <name>]` runs a test in which a simulated user writes each message (#520). The harness model plays the user in a new session. It gets only the persona, the goal and the turns so far, not the app spec, the records or the findings. Nookku calls no model: it runs the runner of the config key `persona_runner` (section 7.1), `claude-code` if the config has no such key (#667). `--persona` and `--script` cannot be given together.
 
 - The persona file is a JSON object with only the keys `persona` and `goal`, 2 strings that are not empty or only white space, and `turns`, an integer from 1 to 50, the turn limit. The limit of 50 is a chosen value. The file must be UTF-8, and a string with a lone surrogate (section 2) is refused. `run` reads the file before the test starts, and a file that breaks a rule starts no test.
@@ -1269,7 +1271,7 @@ The cases in [`conformance/verdict/`](conformance/verdict/) give the spec files,
 
 A gate run is one declared set of scripted tests (section 7.10), with optional proof files. One command runs the set and writes one sealed result. The result holds the verdict of each test, the result of each proof file, one aggregate verdict and a subject digest from the caller. A program, for example a CI job or a rollout controller, reads it with no model. The checks of a gate run are deterministic: each one reads only records that a seal covers.
 
-**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups`, `totals` and `entry_trust`. Another key is refused. A key that occurs 2 times in one object is refused.
+**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups`, `totals`, `variants` and `entry_trust`. Another key is refused. A key that occurs 2 times in one object is refused.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -1278,6 +1280,7 @@ A gate run is one declared set of scripted tests (section 7.10), with optional p
 | `proofs` | list | Optional. 0 to 200 proof files (below, #572). |
 | `groups` | object | Optional. 0 to 200 groups of tests (below, #757). |
 | `totals` | list | Optional. 0 to 200 total limits (below, #757). |
+| `variants` | list | Optional. 1 to 200 fault variants (below, #859). |
 | `entry_trust` | string | Optional. The only value is `untrusted`. The run requires `--entry-account` or `--entry-pod`. |
 
 Each test is an object with these keys. A key that is not in this table is refused, so an older Nookku does not ignore a check that a later version adds.
@@ -1701,6 +1704,88 @@ A server that repeats its input can give a trusted row with text that the entry 
 - A total limit is not provable if one of its tests gives no such count: the test did not run, a check before `verdict` failed, `verdict.json` is not the computed verdict, the class has no valid count, or the test is inconclusive (below). The total then has no count. The test that did not run or that failed already fails the gate, and an inconclusive test already makes the gate `inconclusive`, so the total adds nothing. If a test with the verdict `pass` gives no count, the total adds a problem (below). Thus a gate never has the verdict `pass` with a total limit that is not provable.
 - The gate file version stays `1`. Nookku 1.0.0 and older refuse a gate file with a top key that is not `v`, `tests` or `proofs`. Thus an older Nookku runs no test of a gate file with the key `groups` or `totals`, and exits with 2. It does not ignore a total limit.
 
+**Fault variants.** A gate can be green because its tests ask nothing about the important behavior. A fault variant shows that a test of the gate can fail (#859). It is an entry of the app with 1 planted fault. The user makes it. Nookku does not change the code of an app. The gate runs the normal subject first and then each variant, and it passes only if it finds each planted fault. Each variant is an object with these keys. Another key is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | The name of the variant. It has the form of a test id (section 7) and is unique in the list, also when case is ignored. |
+| `entry` | string | The name of an entry in `entries` (section 7.1). |
+| `expect` | object | The finding that the variant must give: a link (below). |
+| `timeout_seconds` | integer | The time limit of all the tests of the variant together, from 1 to 86400 seconds. |
+| `tests` | list of strings | Optional. The part of the gate that the variant runs: 1 or more names of tests, each name one time. Without it, the variant runs each test. The variant runs them in the order of the gate file. |
+
+A link names one answer of one test. It is an object with these keys. Another key is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `test` | string | The name of a test of the gate file. |
+| `question` | string | The exact message of the script. |
+| `check` | string | `answer_key_mismatch`. This version accepts no other check. |
+| `turn` | integer | Optional. The number of the message in the script, from 1. It is necessary only if the script has the message more than one time. |
+
+The toy shop has the variant `old-stock`, which reads the count of yesterday:
+
+```json
+{"v": 1, "tests": [
+  {"name": "stock", "script": "scripts/stock.jsonl", "limits": {"answer_key_mismatch": 0},
+   "answers": {"file": "keys/stock.json", "field": "count", "match": "number", "tolerance": "0"}},
+  {"name": "refunds", "script": "scripts/refunds.jsonl"}],
+ "variants": [
+  {"name": "old-stock", "entry": "old-stock", "timeout_seconds": 60, "tests": ["stock"],
+   "expect": {"test": "stock", "question": "How many teapots?", "check": "answer_key_mismatch"}}]}
+```
+
+- The test of `expect` must be in the part. It must have the key `answers`, and its `limits` must have 0 for `answer_key_mismatch`.
+- Each test of the part must have the same `entry`, and no test of the part can have `replay`. The command of the entry of the variant must not be the command of the normal entry.
+- A gate file with `variants` cannot have `entry_trust`, and a run of it refuses `--entry-account` and `--entry-pod`. In these modes, Nookku does not know how the entry ended (section 7.2).
+- **The digest.** The caller gives the digest of each variant with `--variant NAME=DIGEST`, because a build can change it. It has the rule of the subject, and Nookku does not interpret it. 2 variants can have the same digest, for example 1 test image with 2 options. A missing digest, a digest of an unknown name, 2 digests for one name or a digest that is the subject is refused.
+- If the script of the test of `expect` has the message more than one time and the link has no `turn`, the run refuses the gate file.
+- Each refusal of this list has exit code 2. The run then starts no test and writes no folder.
+
+**A part of the gate.** A gate can have thousands of questions, so a variant can run a part of it. A part is a list of full tests. It is never a part of a script, because a test is one conversation, and fewer messages are another conversation.
+
+- `found` in a part is sufficient. The limit of the check is 0, so 1 wrong answer fails the gate, and the result of another test cannot change this.
+- `missed` in a part says only that these tests did not find the fault. The tests that did not run can find it.
+- Nookku computes the size of the part and this reason. It takes no reason from the user.
+- A total limit applies only to the normal subject, because a part can have fewer tests than the total.
+
+**The run of the variants.** The variants run only if the normal subject has the verdict `pass`. The run reads the proof files before the first variant. Each variant runs its tests from the copies in `inputs/`, with the entry of the variant and with no other change. Each test has its own test folder. The tests of a variant can change the state of the project, for example a database. The user must make this state new for each test.
+
+**The time limit of a variant.** At the limit, the gate stops the test: the bridge closes the stdin of the entry, and then it stops the process group with SIGTERM and with SIGKILL (section 7.2). The gate starts no other test of this variant. It writes the name of the test into `run.json`. The stop of the test comes after the limit, so a test can end some seconds later. The limit reads the clock from the start of the first test of the variant, so the end of each test before the last one counts.
+
+**The result of a variant.** The first row that applies gives the `result` and the `reason`:
+
+| Order | Facts | `result` | `reason` |
+|---|---|---|---|
+| 1 | The normal subject does not have the verdict `pass`. | `not_started` | `normal_not_passed` |
+| 2 | The script of the test of `expect` does not have the message, or not at `turn`. The variant does not run. | `missed` | `question_absent` |
+| 3 | The normal test has no checked answer for this turn, because the answer key does not have the question with an answer. The variant does not run. | `missed` | `question_not_checked` |
+| 4 | The time limit of the variant ended a test. | `timeout` | `time_limit` |
+| 5 | No test of the part started. | `not_started` | `start_failed` |
+| 6 | A test of the part has no test id, or `run.json` does not have one row for it. | `run_error` | `test_not_run` |
+| 7 | The check `evidence` of a test fails. | `run_error` | `record_not_valid` |
+| 8 | The check `turns` of a test fails: a message has no reply. | `run_error` | `no_reply` |
+| 9 | Another check of a test fails that is not `verdict` or `limits`, or `verdict.json` is not the computed verdict or has a problem. | `run_error` | `record_not_valid` |
+| 10 | The manifest of a test does not tell how the entry ended (section 7.2). | `run_error` | `entry_end_unknown` |
+| 11 | The entry failed at its end (section 7.2), and the entry of the same normal test did not end in the same way. | `run_error` | `entry_failed` |
+| 12 | A test has an outside failure that no good call followed (section 8.13). | `run_error` | `outside_failure` |
+| 13 | The answer of the variant is a mismatch, and a call failed that did not fail in the normal test (below). | `run_error` | `failed_call` |
+| 14 | The answer of the variant is a mismatch. | `found` | `zero_limit` |
+| 15 | The check `verdict` or `limits` of a test fails. | `wrong_finding` | `other_finding` |
+| 16 | Each check passes. | `missed` | `no_finding` |
+
+- Rows 7 to 12 read each test of the part, in the order of the rows: row 7 for each test, then row 8 for each test. Thus an error in one test is never hidden by a finding in another test.
+- A question with no reply gives an `answer_key_mismatch` finding (section 7.17). Row 8 comes before row 14, so it is never `found`. The same is true for a reply that did not come before the limit of the tap (section 4.3).
+- The answers of rows 3, 13 and 14 are the rows of `answers` in `findings.json` with the turn of the link.
+- **A failed call.** Row 13 reads the calls of the test of `expect`, from its start to the turn of the link. A call in no turn counts too. These are failed calls: a `tool_error`, `command_failed`, `span_error`, `database_error`, `model_error`, `egress_denied` or `questions_lost` finding, and an `http` item or a model API answer of `trace.jsonl` with an error, or with the status 401, 403 or 500 and more. For an `http` item and for a model API answer, a refused connection and the status 429 are not in this list, because row 12 reads them. A failed call of the same kind in the same turn of the normal test does not count: the normal app gave the correct answer with it.
+- `found` permits other findings. The object of the variant names each failed check.
+
+A variant that is not `found` adds the problem `The variant <name> is <result>: <reason>.` to `problems`, so the verdict is `fail`. There are 2 exceptions. If the normal subject does not have the verdict `pass`, a variant adds no problem. A variant with the reason `outside_failure` adds no problem, and the verdict is `inconclusive` if nothing else fails. Thus the verdict is `pass` only if the normal subject passes and each variant is `found`. Version 1 of the result gets no new verdict and no new exit code.
+
+A pass with variants shows that the gate finds these planted faults. It does not show that the gate finds another fault. If an app hides a failed call that no record shows, its wrong reply looks the same as a planted fault.
+
+The cases with a name that starts with `variant_` and `refused_variant_` in [`conformance/gate/`](conformance/gate/) give each result.
+
 **Proof files.** A proof file is a file that a test or an analysis made, for example a measure report. Each proof file is an object with these keys. Another key is refused.
 
 | Key | Type | Meaning |
@@ -1721,16 +1806,18 @@ The result of each proof file names each failure with one of these reasons:
 | `stale` | The age is less than 0 or more than `max_age`. |
 | `above_limit` | Only for a proof file with `bound`. The value of the field is more than `most`. The reason also occurs if the file is not UTF-8 JSON, has a key 2 times in one object, has no such field, or the value is not a number, because then the run cannot show that the value is in the bound. |
 
-**Run.** `nookku gate run <file> --subject <digest> [--entry-account NAME | --entry-pod] [--root DIR] [--tests-dir PATH] [--json]`:
+**Run.** `nookku gate run <file> --subject <digest> [--variant NAME=DIGEST ...] [--entry-account NAME | --entry-pod] [--root DIR] [--tests-dir PATH] [--json]`:
 
 1. It reads the gate file and checks the subject: 1 to 512 characters with no control character. Nookku does not interpret the subject. It reads the egress answer (section 7.11). It reads and checks the key file of each test with `answers` ("The answer key of a test"). If one of these is not valid, it runs no test, writes no folder and exits with 2.
 2. It makes the gate folder `.nookku/gates/<gate id>/`. The gate id is `gate-<date>-<time>-<8 hex digits>`. The random part keeps 2 gate ids different when 2 projects share `NOOKKU_HOME`, because the seal copies of all projects are in one folder. The folder is not in the tests folder, so a gate folder never looks like a test. It writes the bytes of the gate file as `gate.json`.
 3. Before the first test starts, it copies the bytes of each declared file of each test into `inputs/<name>/`: the script as `script.jsonl` or `script.json` (the form of section 7.10), the persona file as `persona`, and the key file of a test with `answers` as `answers.json`, from the bytes of step 1. If a script or a persona file cannot be read, or breaks a rule of section 7.10, that test does not run. Then each other test runs in order from the copy of its script, with the steps of `nookku run --script --verdict` (section 7.10). Thus a change of a source file during the run has no effect, also when an earlier test makes the change. The run also keeps the bytes of each copy. Before each test starts, the files in `inputs/<name>/` must be these bytes, or that test does not run. Before the run seals the folder, it writes `gate.json` and each copy again from these bytes, and the checks use these bytes. Thus a test that changes a later copy cannot change the result. Each test uses the same egress answer. After the last test, the run removes the answer, as a test start does.
-4. After the last test, it reads each proof file, and keeps its bytes. It writes each copy as `proofs/<n>`, where `<n>` is the number of the proof file in `proofs`, from 1. Before the run seals the folder, it writes each copy again from these bytes.
+4. After the last test of the normal subject, it reads each proof file, and keeps its bytes. It writes each copy as `proofs/<n>`, where `<n>` is the number of the proof file in `proofs`, from 1. Before the run seals the folder, it writes each copy again from these bytes. Then it runs each variant ("Fault variants").
 5. It writes `run.json`, then `result.json`, and seals the gate folder (section 7.4). The copy of the seal is `~/.nookku/seals/<gate id>.json`.
-6. It verifies the result with the rule of "Verify" below, and prints the lines of each test, one line for each test, and the aggregate verdict. The line of a recorded test has the text `recorded backends of <base>`. For each total limit, the output has the line `Total <check> in <scope>: <count>, <verdict>. The limit is <most>.`, or `Total <check> in <scope>: not provable. The limit is <most>.`
+6. It verifies the result with the rule of "Verify" below, and prints the lines of each test, one line for each test, and the aggregate verdict. The line of a recorded test has the text `recorded backends of <base>`. For each total limit, the output has the line `Total <check> in <scope>: <count>, <verdict>. The limit is <most>.`, or `Total <check> in <scope>: not provable. The limit is <most>.` For each variant, it has the line `Variant <name>: <result>. <text>`
 
 The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inconclusive`, and 1 if it is `fail` or the result cannot be sealed or verified.
+
+**A stop of the gate.** If `nookku gate run` gets SIGINT or SIGTERM, it ends the current test, starts no other test, and writes no result. In untrusted entry mode, it proves the stop of the entry as for each test. Then it ends with the same signal. The gate folder has no seal, so `nookku gate verify` cannot use it. If the gate gets SIGKILL, it can do nothing, for example at the time limit of a program that calls it. The bridge of a test in the default mode then ends the test itself (section 7.10, "The owner of a test"). In untrusted entry mode, the bridge is in the gate process, so processes of the entry can continue. The next run with the account stops them before its first test, and an entry pod ends at its own deadline.
 
 **`run.json`.** The ledger of the run:
 
@@ -1743,6 +1830,7 @@ The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inco
 | `entry_trust` | object | Only if the run uses the untrusted entry mode. It names the mode and the runner. |
 | `tests` | list | One row for each declared test, in the order of the gate file. |
 | `proofs` | list | Only if the gate file has the key `proofs`. One row for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the bytes that the run read, or `null`), `modified` (the modified time of the file in whole Unix seconds, or `null`), `checked` (the time of the read in whole Unix seconds) and `error` (why the run could not read the file, or `null`). |
+| `variants` | list | Only if the gate file has the key `variants`. One object for each variant, in the order of the gate file: `name`, `digest`, `timeout` (the name of the test that the time limit ended, or that did not start because of it, else `null`) and `tests` (one row for each test of the part that the run started or could not start, with the keys of a row of `tests`; an empty list if the variant did not run). The `files` of such a row also pin `trace.jsonl`. The row of `tests` of each test that an `expect` names pins `trace.jsonl` too. |
 
 Each row has `name`, `test` (the test id, or `null` if the test did not run), `error` (why the test did not run, or `null`), `entry`, `policy`, `spec`, `config_sha256` and `files`. The run reads `entry`, `policy`, `spec` and `config_sha256` from the project before the first test starts, as a test start does (sections 7.1 and 7.9). They are `null` if the test did not start. A tested entry can change a project file, so the run does not read them again between tests. `files` pins the SHA-256 of each file of the test folder that the checks read, from the copy of the test seal: `manifest.json`, `findings.json`, `verdict.json`, `audit.json`, `relay.jsonl` and the script copy. For a test with `replay`, `files` also pins `tap.jsonl`, and the row has `replay`: an object with `base` and `files`. Before the first test starts, `files` pins the SHA-256 of `relay.jsonl` and `tap.jsonl` of the base test, from the copy of its seal. Thus a test of the run cannot change the base. If the base test has no folder or no seal copy, `files` is empty. For a recorded test, the object also has `"recorded": true`, and `files` also pins `manifest.json`, `backend.jsonl`, `model_api.jsonl` and `mcp.jsonl` of the base test, each only if the copy of its seal names it. These are the manifest that gives the egress answer and the records that the players use (section 7.10). The object of another test has no key `recorded`. A later `nookku trace` of the test changes the test seal (section 7.4), so it breaks the gate result.
 
@@ -1767,6 +1855,21 @@ Each row has `name`, `test` (the test id, or `null` if the test did not run), `e
 | `proofs` | list of objects | One object for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the copy, or `null`), `age` (in seconds, or `null` if the file is missing), `value` (the number of the field of `bound`, or `null`), `verdict` (`pass` if `failures` is empty, else `fail`) and `failures`: one object `{"reason", "text"}` for each failure, in the order of the table of reasons. The key is in the result only if the gate file has the key `proofs`. Thus a gate file with no key `proofs` gives the result of Nookku 0.5.7, and a gate folder of 0.5.7 still verifies. |
 | `inconclusive` | list of objects | One object `{"test", "reason", "calls", "retried"}` for each row with more `calls` than `retried` of each inconclusive test (below). The key is in the result only if a test is inconclusive. |
 | `totals` | list of objects | One object for each declared total limit, in the order of the gate file: `check`, `group` (the name of the group, or `null` for all the tests), `most` (the declared limit), `tests` (the count of the tests of the total), `count` (the total, or `null` if the total is not provable), `verdict` (`pass` if `count` is `most` or less, `fail` if it is more, `null` if the total is not provable), `unproved` (the name of each test that gives no count, in the order of the gate file) and `text` (the reason of a total that is above its limit or not provable, else `null`). The key is in the result only if the gate file has the key `totals`. Thus a gate file with no total limit gives the result of Nookku 1.0.0, and a gate folder of 1.0.0 still verifies. |
+| `normal_verdict` | string | The verdict of the normal subject with no variant. The key is in the result only if the gate file has the key `variants`. |
+| `variants` | list of objects | One object for each variant, in the order of the gate file (below). The key is in the result only if the gate file has the key `variants`. Thus a gate file with no variant gives the same `run.json` and the same `result.json` as before. |
+
+Each object of `variants` has these keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name`, `entry`, `digest` | string | The values of the gate file and of the caller. `digest` is `null` if `run.json` has no valid digest. |
+| `expect` | object | The link: `test`, `question`, `check` and `turn`. `turn` is the number of the message in the script, or `null` if the script does not have it. |
+| `result`, `reason`, `text` | string | The result, its reason and one text for a person. |
+| `tests` | list of objects | One object `{"name", "test"}` for each test of the part. `test` is the test id, or `null` if the test did not run. |
+| `tests_total` | integer | The count of the tests of the gate file. |
+| `questions`, `questions_total` | integer or null | The count of the checked answers of the normal subject in the tests of the part, and in all its tests: the rows of `answers` in `findings.json`. `null` if the normal subject does not have the verdict `pass`. |
+| `failed` | list of objects | One object `{"test", "check"}` for each check that fails in a test of the variant. |
+| `outside_failures` | list of objects | Only if a test of the variant has an outside failure that no good call followed: the rows of `inconclusive`, for these tests. |
 
 **Version 1 of the result is frozen.** A rollout controller reads `v`, `verdict`, `subject`, `gate`, `reasons` and `problems`, and `files["result.json"]` of the copy of the seal. A later release of the same major version of Nookku can add an optional field to the result or to an object of a list, and a new value of `check`. It does not remove or rename a field of the table, it does not change a type, and it adds no value of `verdict`. Such a change needs a new major version of Nookku and a new value of `v`. A controller for version 1 stops if `v` is not the integer 1. The same rule holds for the exit codes of `nookku gate run` and `nookku gate verify`, and for the keys of the JSON object that `nookku gate verify --json` prints: `gate` and `result` if the result can be used, else `error`, with `gate` if a gate folder is found. [docs/reference/gate-result.md](docs/reference/gate-result.md) is the contract, with a JSON Schema of the result. The case is [`conformance/compat/gate_result_v1.json`](conformance/compat/gate_result_v1.json).
 
@@ -1827,7 +1930,7 @@ A total above its limit is a problem and not an object of `reasons`, because ver
 1. The seal of the gate folder is intact, and its copy is `same` (section 7.4).
 2. The process reads each file of the copy of the seal one time, and its SHA-256 is the SHA-256 in the copy. The copy covers `gate.json`, `run.json`, `result.json` and each copy of a proof file.
 3. For each test of `run.json`, the process reads each pinned file one time for the check `evidence` or for the evidence lists. For a test with `replay`, it also reads each pinned file of the base test one time, for the check `missing_base`. For a recorded test, these are also the manifest and the proxy records of the base.
-4. The result that the process computes again from these bytes is the same as `result.json`. Thus the process computes each total limit again from the pinned files of the tests. A result of Nookku 0.5.9 or older has no key `persona` in a test. If `result.json` is the computed result with no key `persona` in each test, the process uses `result.json`. The persona is a record only, so this changes no verdict.
+4. The result that the process computes again from these bytes is the same as `result.json`. Thus the process computes each total limit and the result of each variant again from the pinned files of the tests. A result of Nookku 0.5.9 or older has no key `persona` in a test. If `result.json` is the computed result with no key `persona` in each test, the process uses `result.json`. The persona is a record only, so this changes no verdict.
 
 With `--entry-trust untrusted`, a result with no `entry_trust` field or another mode cannot be used. Without this option, a result with no field keeps its old exit code and output. Removing the field from an untrusted result breaks verification because the sealed ledger still has it. If the field is present in `run.json` or `result.json`, it must be exactly `{"mode": "untrusted", "runner": "account"}` or exactly `{"mode": "untrusted", "runner": "pod"}` ("The pod runner"). Both forms of verify exit with 2 for any other value and name the file with the fault. `--entry-trust untrusted` accepts each of the 2 runners. A consumer that requires one runner compares `entry_trust.runner` of the verified result with that runner, for example in the output of `nookku gate verify --json`. Both also exit with 2 for a missing or invalid `verdict_limits` list in a test row of an untrusted ledger. See the cases in [`conformance/gate_entry_trust/`](conformance/gate_entry_trust/).
 
@@ -2312,7 +2415,7 @@ Nookku does not read the file at `path`. The `sha256` identifies the gate file, 
 **Record.** `nookku gate release <file> --gate <id> [--gate <id> ...] [--root DIR] [--json]`:
 
 1. It reads the release file. Each `--gate` names a gate id of the folder `.nookku/gates/` (section 7.15). There is at least one, each has the form of a gate id, and no id occurs 2 times. The command never selects a gate result by time. If one of these is not valid, it writes no folder and exits with 2.
-2. It reads the facts of each named gate result, in the order of `--gate`: the result of `nookku gate verify` (section 7.15, "Verify"), or the reason that the result cannot be used, and `files["result.json"]` of the copy of the gate seal.
+2. It reads the facts of each named gate result, in the order of `--gate`: the result of `nookku gate verify` (section 7.15, "Verify"), or the reason that the result cannot be used, and `files["result.json"]` of the copy of the gate seal. If the `subject` of the release file is the digest of a fault variant of one of these results (section 7.15, "Fault variants"), it writes no folder and exits with 2, also if the record would have the verdict `fail`. Thus a variant is never the subject of a release record.
 3. It makes the record folder `.nookku/releases/<record id>/`. The record id is `release-<date>-<time>-<8 hex digits>`, with the rule of a gate id. It writes the bytes of the release file as `release.json`, then `record.json`, and seals the folder (section 7.4). The copy of the seal is `~/.nookku/seals/<record id>.json`.
 4. It verifies the record with the rule of "Verify" below, and prints one line for each required gate file, one line for each refused gate result, and the release verdict.
 
@@ -2350,7 +2453,7 @@ Thus a release with an inconclusive gate result never has the verdict `pass`. Ve
 1. The seal of the record folder is intact, and its copy is `same` (section 7.4).
 2. The process reads each file of the copy of the seal one time, and its SHA-256 is the SHA-256 in the copy. The copy covers `release.json` and `record.json`.
 3. `named` of `record.json` is a list of gate ids with the rule of "Record".
-4. The process reads the facts of each named gate result again, with step 2 of "Record". The record that it computes again from `release.json`, `named` and these facts is the same as `record.json`.
+4. The process reads the facts of each named gate result again, with step 2 of "Record". The record that it computes again from `release.json`, `named` and these facts is the same as `record.json`. The subject is not the digest of a fault variant of one of these results.
 
 Thus a change of a named `result.json` after the record makes the record unusable. A change that breaks the gate seal gives a new refusal. A change with a new gate seal gives another `result_sha256`. `gate release verify` exits with 0 if the record can be used and its verdict is `pass`, with 1 if it can be used and its verdict is `fail`, with 3 if it can be used and its verdict is `inconclusive`, and with 2 if no record folder is found or the record cannot be used. With `--json`, both commands print an object with the form of `nookku gate verify --json`: `gate` (the path of the record folder) and `result` (the record) if the record can be used, else `error`, with `gate` if a record folder is found.
 

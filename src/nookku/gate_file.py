@@ -20,7 +20,15 @@ MAX_PROOFS = 200
 # The most groups and the most total limits of a gate file. These are chosen values (#757).
 MAX_GROUPS = 200
 MAX_TOTALS = 200
-TOP_KEYS = {"v", "tests", "proofs", "groups", "totals", "entry_trust"}
+# The most fault variants of a gate file, and the most seconds of one (#859). These are chosen.
+MAX_VARIANTS = 200
+MAX_SECONDS = 86400
+SUBJECT_MAX = 512
+TOP_KEYS = {"v", "tests", "proofs", "groups", "totals", "variants", "entry_trust"}
+VARIANT_KEYS = {"name", "entry", "expect", "timeout_seconds", "tests"}
+LINK_KEYS = {"test", "question", "check", "turn"}
+# The checks that a link can name. The gate limit of such a check must be 0 (SPEC.md 7.15).
+LINK_CHECKS = (verdict.MISMATCH,)
 TOTAL_KEYS = {"check", "most", "group"}
 # The most keys in the field path of a bound. This is a chosen value.
 MAX_FIELD = 32
@@ -44,6 +52,15 @@ REMOVED_ANSWER_KEY = (
 
 class GateError(ValueError):
     """A gate file or a subject that breaks a rule. No test runs."""
+
+
+def subject_problem(subject: str) -> str | None:
+    """Why the subject is not valid, or None. It is an opaque string from the caller."""
+    if not 1 <= len(subject) <= SUBJECT_MAX:
+        return f"the subject must have 1 to {SUBJECT_MAX} characters"
+    if any(ord(c) < 32 or ord(c) == 127 for c in subject):
+        return "the subject must have no control character"
+    return None
 
 
 def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -80,7 +97,7 @@ def read_top(data: bytes) -> dict[str, Any]:
     if not isinstance(top, dict) or not {"v", "tests"} <= set(top) <= TOP_KEYS:
         raise GateError(
             'the gate file must be an object with the keys "v" and "tests", and optional "proofs", '
-            '"groups", "totals" and "entry_trust"'
+            '"groups", "totals", "variants" and "entry_trust"'
         )
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise GateError(f"the gate file version must be {VERSION}")
@@ -137,7 +154,101 @@ def parse(data: bytes) -> list[dict[str, Any]]:
         row["answers"] = _answers(test["answers"], where) if "answers" in test else None
         out.append(row)
     _totals(top, [row["name"] for row in out])
+    _variants(top, out)
     return out
+
+
+def parse_variants(data: bytes) -> list[dict[str, Any]]:
+    """The declared fault variants of the bytes of a gate file, in order (SPEC.md section 7.15,
+    #859): name, entry, expect (a link), timeout_seconds and tests, the names of its part in the
+    order of the gate file. Raise GateError."""
+    return _variants(read_top(data), parse(data))
+
+
+def _variants(top: dict[str, Any], tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if "variants" not in top:
+        return []
+    variants = top["variants"]
+    if not isinstance(variants, list) or not 1 <= len(variants) <= MAX_VARIANTS:
+        raise GateError(f'"variants" must be a list of 1 to {MAX_VARIANTS} fault variants')
+    if "entry_trust" in top:
+        raise GateError('a gate file with "variants" cannot have "entry_trust"')
+    out: list[dict[str, Any]] = []
+    for n, value in enumerate(variants, 1):
+        where = f"variant {n}"
+        if not isinstance(value, dict) or not VARIANT_KEYS - {"tests"} <= set(value) <= (
+            VARIANT_KEYS
+        ):
+            raise GateError(
+                f'{where} must be an object with the keys "name", "entry", "expect" and '
+                '"timeout_seconds", and optional "tests"'
+            )
+        name, entry, seconds = value["name"], value["entry"], value["timeout_seconds"]
+        if not isinstance(name, str) or not state.is_test_id(name):
+            raise GateError(f"{where}: the name must have the form of a test id")
+        if any(name.casefold() == v["name"].casefold() for v in out):
+            raise GateError(f"{where}: the name {name} occurs in an earlier variant")
+        if not isinstance(entry, str) or not entry:
+            raise GateError(f"{where}: the entry must be the name of an entry")
+        if not _is_count(seconds) or not 1 <= seconds <= MAX_SECONDS:
+            raise GateError(
+                f"{where}: timeout_seconds must be a whole number from 1 to {MAX_SECONDS}"
+            )
+        part = _part(value, tests, where)
+        link = parse_link(value["expect"], part, f"{where}: expect")
+        out.append(
+            {
+                "name": name,
+                "entry": entry,
+                "expect": link,
+                "timeout_seconds": seconds,
+                "tests": [test["name"] for test in part],
+            }
+        )
+    return out
+
+
+def _part(value: dict[str, Any], tests: list[dict[str, Any]], where: str) -> list[dict[str, Any]]:
+    """The tests that a variant runs, in the order of the gate file."""
+    part = tests
+    if "tests" in value:
+        names, known = value["tests"], [test["name"] for test in tests]
+        if not isinstance(names, list) or not names:
+            raise GateError(f"{where}: tests must be a list of 1 or more test names")
+        for name in names:
+            if not isinstance(name, str) or name not in known:
+                raise GateError(f"{where}: {json_text(name)} is not the name of a test")
+        if len(set(names)) != len(names):
+            raise GateError(f"{where}: tests names one test 2 times")
+        part = [test for test in tests if test["name"] in names]
+    for test in part:
+        if test["replay"] is not None:
+            raise GateError(f"{where}: the test {test['name']} has replay")
+        if test["entry"] != part[0]["entry"]:
+            raise GateError(f"{where}: its tests do not have the same entry")
+    return part
+
+
+def parse_link(value: Any, tests: list[dict[str, Any]], where: str) -> dict[str, Any]:
+    """A link to one checked answer of one of `tests`: test, question, check and turn or None."""
+    if not isinstance(value, dict) or not LINK_KEYS - {"turn"} <= set(value) <= LINK_KEYS:
+        raise GateError(
+            f'{where} must be an object with the keys "test", "question" and "check", and '
+            'optional "turn"'
+        )
+    name, question, check, turn = (value.get(k) for k in ("test", "question", "check", "turn"))
+    test = next((t for t in tests if t["name"] == name), None)
+    if test is None:
+        raise GateError(f"{where}: {json_text(name)} is not a test of the variant")
+    if not isinstance(question, str) or not question:
+        raise GateError(f"{where}: the question must be a message of the script")
+    if not isinstance(check, str) or check not in LINK_CHECKS:
+        raise GateError(f"{where}: the check must be {' or '.join(LINK_CHECKS)}")
+    if "turn" in value and not (_is_count(turn) and turn):
+        raise GateError(f"{where}: the turn must be a whole number from 1")
+    if test["answers"] is None or test["limits"].get(check) != 0:
+        raise GateError(f"{where}: the test {name} must have answers and the limit 0 of {check}")
+    return {"test": name, "question": question, "check": check, "turn": turn}
 
 
 def parse_totals(data: bytes) -> list[dict[str, Any]]:

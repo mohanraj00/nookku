@@ -97,6 +97,7 @@ def test_the_help_lists_no_internal_command_and_each_command_still_runs(
                 "check": False,
                 "persona_source": None,
                 "play_base": None,
+                "owned": False,
             },
         )
     ]

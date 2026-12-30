@@ -19,7 +19,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nookku import (
     answer_key,
@@ -90,6 +90,9 @@ from nookku.state import send as send
 from nookku.state import state as state
 from nookku.stdio import STRAY_HINT
 from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
+
+if TYPE_CHECKING:
+    from nookku.bridge_script import Limit
 
 # Keep the old import name of the config path.
 CONFIG_FILE = FILE
@@ -364,6 +367,7 @@ def start(
     persona_path: Path | None = None,
     play: Path | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
+    owned: bool = False,
 ) -> dict[str, Any]:
     """Start a test in a background bridge process. Return the contents of current.json.
 
@@ -380,6 +384,8 @@ def start(
     records of the base test folder `play`, which the start copies into the test folder.
     With answers, the test is a gate test with its own answer key: the copy of the key file in
     the gate folder and the manifest key `answer_key` (SPEC.md section 7.15).
+    With owned, the bridge ends the test when this process ends (SPEC.md section 7.10, "The
+    owner of a test").
     """
     folder, pending = _prepare_start(
         root, entry_name, script_path, egress, persona_path, play, answers
@@ -398,11 +404,14 @@ def start(
         argv += ["--persona-source", str(persona_path.resolve())]
     if play is not None:
         argv += ["--play-base", play.name]
+    if owned:
+        argv.append("--owned")
     with (folder / "bridge.log").open("ab") as log:
         proc = subprocess.Popen(
             argv,
             cwd=root,
-            stdin=subprocess.DEVNULL,
+            # The system closes the pipe of an owned test when this process ends.
+            stdin=subprocess.PIPE if owned else subprocess.DEVNULL,
             stdout=log,
             stderr=log,
             start_new_session=True,
@@ -1154,6 +1163,18 @@ def _start_failed(folder: Path, manifest: dict[str, Any]) -> int:
     return 1
 
 
+def _stop_start(*_: object) -> None:
+    raise SystemExit(1)
+
+
+def _watch_owner(pipe: int) -> None:
+    """Wait until the owner of the test ends: the read of its pipe then gives no bytes."""
+    with contextlib.suppress(OSError):
+        while os.read(pipe, 1):
+            pass
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 def run(
     root: Path,
     test: str,
@@ -1164,11 +1185,17 @@ def run(
     check: bool = False,
     persona_source: str | None = None,
     play_base: str | None = None,
+    owned: bool = False,
 ) -> int:
-    """Run the background bridge until it gets a stop signal."""
+    """Run the background bridge until it gets a stop signal. With `owned`, the end of the
+    process that started the bridge is also a stop signal (SPEC.md section 7.10)."""
     from nookku.bridge_runtime import running
 
     stop = threading.Event()
+    # Before the test is ready, a stop signal unwinds the start, which also stops the entry.
+    signal.signal(signal.SIGTERM, _stop_start)
+    if owned:
+        threading.Thread(target=_watch_owner, args=(sys.stdin.fileno(),), daemon=True).start()
 
     def ready() -> None:
         for sig in (signal.SIGTERM, signal.SIGINT):
@@ -1328,10 +1355,13 @@ def run_script(
     account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
+    limit: Limit | None = None,
 ) -> tuple[bool, list[str], Path]:
     from nookku.bridge_script import run_script as run
 
-    return run(root, script_path, entry_name, egress, gate, play, account, entry_env, answers)
+    return run(
+        root, script_path, entry_name, egress, gate, play, account, entry_env, answers, limit
+    )
 
 
 def _send_pair(

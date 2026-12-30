@@ -1,9 +1,14 @@
 """Run a scripted test through its bridge (SPEC.md section 7.10)."""
 
+from __future__ import annotations
+
+import os
+import signal
 import sys
+import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +17,32 @@ from nookku.bridge_runtime import running
 from nookku.record import Writer
 from nookku.runner_pod import EntryRunner
 from nookku.state import manifest_of
+
+
+class Limit:
+    """The time limit of all the tests of a fault variant (SPEC.md section 7.15). At the limit,
+    the bridge gets the signal to end its test, so it stops the entry and its process group."""
+
+    def __init__(self, seconds: float) -> None:
+        self._end = time.monotonic() + seconds
+        self.fired = False
+
+    def expired(self) -> bool:
+        """True if no time is left. Then no other test starts."""
+        self.fired = self.fired or time.monotonic() >= self._end
+        return self.fired
+
+    def watch(self, cur: dict[str, Any]) -> threading.Timer:
+        timer = threading.Timer(max(0.0, self._end - time.monotonic()), self._stop, [cur])
+        timer.daemon = True
+        timer.start()
+        return timer
+
+    def _stop(self, cur: dict[str, Any]) -> None:
+        self.fired = True
+        if bridge.is_bridge(cur):
+            with suppress(ProcessLookupError):
+                os.kill(cur["pid"], signal.SIGTERM)
 
 
 @contextmanager
@@ -24,6 +55,7 @@ def _running(
     account: EntryRunner | None,
     entry_env: dict[str, str] | None,
     answers: tuple[Path, dict[str, Any]] | None,
+    limit: Limit | None,
 ) -> Iterator[dict[str, Any]]:
     if account is None:
         cur = bridge.start(
@@ -33,11 +65,18 @@ def _running(
             egress=egress,
             play=play,
             answers=answers,
+            owned=True,
         )
+        timer = None if limit is None else limit.watch(cur)
         try:
             yield cur
         finally:
-            cur["manifest"] = bridge.end(root, find_stopped=False) or {}
+            if timer is not None:
+                timer.cancel()
+            # After the time limit, the bridge can end the test before this call.
+            cur["manifest"] = (
+                bridge.end(root, find_stopped=False) or manifest_of(Path(cur["dir"])) or {}
+            )
     else:
         folder, _ = bridge._prepare_start(
             root, entry_name, script_path, egress, None, play, answers
@@ -65,6 +104,7 @@ def run_script(
     account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
+    limit: Limit | None = None,
 ) -> tuple[bool, list[str], Path]:
     """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the
     recorded backends of that base test folder. With `answers`, the test is a gate test with its
@@ -81,11 +121,13 @@ def run_script(
         during = script.timing(data)
     except script.ScriptError as e:
         raise bridge.BridgeError(str(e)) from None
-    with _running(root, script_path, entry_name, egress, play, account, entry_env, answers) as cur:
+    with _running(
+        root, script_path, entry_name, egress, play, account, entry_env, answers, limit
+    ) as cur:
         folder = Path(cur["dir"])
         relay = folder / "relay.jsonl"
         sent, failed = 0, None
-        while sent < len(messages) and failed is None:
+        while sent < len(messages) and failed is None and not (limit and limit.fired):
             after = during[sent + 1] if sent + 1 < len(messages) else None
             if after is None:
                 results = [bridge.send(cur, messages[sent])]

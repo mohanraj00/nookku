@@ -1,0 +1,3 @@
+{
+  "error": "variant 1 must be an object with the keys \"name\", \"entry\", \"expect\" and \"timeout_seconds\", and optional \"tests\""
+}

@@ -1648,7 +1648,8 @@ sys.exit(bridge.run(Path(sys.argv[1]), sys.argv[2], None))
         assert proc.stdout is not None
         assert proc.stdout.readline() == b"Starting the toy shop.\n"
         proc.terminate()
-        assert proc.wait(timeout=5) == -signal.SIGTERM
+        # The signal unwinds the start, so the bridge also stops a started entry (#859).
+        assert proc.wait(timeout=5) == 1
         assert not (state.state(root) / "current.json").exists()
     finally:
         if proc.poll() is None:

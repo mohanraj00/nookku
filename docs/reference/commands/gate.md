@@ -3,7 +3,7 @@
 Release: nookku 1.3.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. New in 1.3.0: the option `--entry-pod`, and the test key `answers` of a gate file.
 
 ```text
-nookku gate run FILE --subject DIGEST [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate run FILE --subject DIGEST [--variant NAME=DIGEST ...] [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate verify [GATE] [--entry-trust untrusted] [--no-entry-supplied] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
@@ -25,6 +25,7 @@ The flags of `run` and `verify`:
 - `--entry-trust untrusted`, for `verify` only. Require the untrusted entry mode.
 - `--no-entry-supplied`, for `verify` only. Require empty evidence lists. Use it with `--entry-trust untrusted`.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.
+- `--variant NAME=DIGEST`, for `run` only: the digest of a fault variant of the gate file. Give it one time for each variant. A gate file with the key `variants` requires it ([how-to](../../how-to/check-that-a-gate-finds-a-fault.md)). A digest cannot be the subject. The option comes in the next minor release after 1.3.0.
 - `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder: the folder in `.nookku/gates/` with the latest modification time. That can be the folder of an earlier gate run, so a controller gives the gate id that the current `nookku gate run` printed ([the gate result contract](../gate-result.md#the-json-output-of-nookku-gate-verify)).
 - `--root PATH`: the project. The default is the current folder.
 - `--tests-dir PATH`: the [tests folder](../cli.md#the-tests-folder). The default is `$NOOKKU_TESTS_DIR`, else `.nookku/tests`.
@@ -35,11 +36,13 @@ The flags of `run` and `verify`:
 | `run` | 0 | The verified aggregate verdict is `pass`. |
 | | 1 | The aggregate verdict is `fail`, or the result cannot be sealed or verified. |
 | | 3 | The aggregate verdict is `inconclusive`: a call of a test failed for a provider limit or a refused service, and no good call followed it ([SPEC.md section 8.13](../../../SPEC.md#813-outside-failures)). Run the gate again. |
-| | 2 | The gate file, the subject, the tests folder or the egress answer is not valid. No test ran. |
+| | 2 | The gate file, the subject, the digest of a variant, the tests folder or the egress answer is not valid. No test ran. |
 | `verify` | 0 | The result can be used, and its verdict is `pass`. |
 | | 1 | The result can be used, and its verdict is `fail`. |
 | | 3 | The result can be used, and its verdict is `inconclusive`. The output gives the count of the inconclusive tests. |
 | | 2 | No gate folder is found, the result cannot be used, or the evidence option refuses it. The output gives the reason. |
+
+If `run` gets SIGINT or SIGTERM, it ends the current test and then ends with the same signal. The gate folder then has no result.
 
 The exit codes and the JSON output of `nookku gate verify --json` are a part of [the gate result contract](../gate-result.md). A new exit code, a new meaning of an exit code, and a removed or renamed key of the JSON output need a new major version of Nookku. [tests/test_gate_contract.py](../../../tests/test_gate_contract.py) pins each code.
 

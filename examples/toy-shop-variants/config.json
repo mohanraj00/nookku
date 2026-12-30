@@ -1,0 +1,8 @@
+{
+  "entry": ["python3", "agent.py"],
+  "entries": {
+    "old-stock": ["python3", "faults.py", "old-stock"],
+    "no-refusal": ["python3", "faults.py", "no-refusal"]
+  },
+  "models": []
+}

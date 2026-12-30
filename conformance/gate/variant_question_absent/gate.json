@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "tests": [
+    {
+      "name": "stock",
+      "script": "scripts/stock.jsonl",
+      "limits": {
+        "answer_key_mismatch": 0
+      },
+      "answers": {
+        "file": "keys/stock.json",
+        "field": "count",
+        "match": "number",
+        "tolerance": "0"
+      }
+    },
+    {
+      "name": "refunds",
+      "script": "scripts/refunds.jsonl"
+    }
+  ],
+  "variants": [
+    {
+      "name": "old-stock",
+      "entry": "old-stock",
+      "timeout_seconds": 60,
+      "tests": [
+        "stock"
+      ],
+      "expect": {
+        "test": "stock",
+        "question": "How many red mugs?",
+        "check": "answer_key_mismatch"
+      }
+    }
+  ]
+}

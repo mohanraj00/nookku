@@ -122,6 +122,19 @@
    "items": {
     "type": "object"
    }
+  },
+  "normal_verdict": {
+   "enum": [
+    "pass",
+    "fail",
+    "inconclusive"
+   ]
+  },
+  "variants": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
   }
  }
 }

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from nookku import gate_evidence, gate_trust, replay, seal, verdict
+from nookku.record import RecordError
 
 RELAY, TAP = "relay.jsonl", "tap.jsonl"
 # The files of the base test and of the new test that the replay check reads (SPEC.md 7.15).
@@ -70,3 +71,59 @@ def problem(
     ):
         reason = f"The base test {base} does not record the untrusted entry mode and a proven stop."
     return reason
+
+
+def check(name: str, ok: bool, text: str | None = None) -> dict[str, Any]:
+    return {
+        "check": name,
+        "verdict": verdict.PASS if ok else verdict.FAIL,
+        "text": None if ok else text,
+    }
+
+
+def checks(
+    want: dict[str, Any],
+    row: dict[str, Any],
+    proof: dict[str, Any],
+    data: dict[str, bytes | None],
+    record: dict[str, Any],
+    manifest: dict[str, Any],
+    trust: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """The checks missing_base, recorded and changed_turns of a replay check. They compare the
+    sealed relay and tap records of the base test and of the new test with the rule of `nookku
+    replay` (SPEC.md section 7.10). `record` gets the count and the number of each changed
+    turn. The check recorded is only for a test with the recorded backends of its base: the
+    manifest of the new test must name the pinned records of the base as their source."""
+    base = want["base"]
+    value = row.get("replay")
+    pin: dict[str, Any] = value if isinstance(value, dict) else {}
+    found = proof.get("base")
+    info: dict[str, Any] = found if isinstance(found, dict) else {}
+    value = pin.get("files")
+    files: dict[str, Any] = value if isinstance(value, dict) else {}
+    reason = problem(want, pin, info, trust)
+    if reason is not None:
+        return [check("missing_base", False, reason)]
+    out = [check("missing_base", True)]
+    if want["recorded"]:
+        # The bridge writes the SHA-256 of each copy of a base record into the manifest of the
+        # new test. The ledger pinned the same files before the first test.
+        used = manifest.get("replay")
+        copies = {n: sha for n, sha in files.items() if n in replay.COPIED}
+        ok = isinstance(used, dict) and used.get("base") == base and used.get("files") == copies
+        text = (
+            f"The manifest of the test does not name the pinned records of the base test {base} "
+            "as the source of its recorded backends."
+        )
+        out.append(check("recorded", ok, text))
+    try:
+        old = replay.replies(Path(base), info["files"][RELAY], info["files"][TAP])
+        new = replay.replies(Path(str(row["test"])), data[RELAY], data[TAP])
+    except RecordError as e:
+        return [*out, check("changed_turns", False, f"A record is not valid: {e}")]
+    turns = replay.changed_turns(old, new)
+    record.update(changed=len(turns), turns=turns)
+    numbers = ", ".join(str(n) for n in turns)
+    text = f"{len(turns)} changed turns, the limit is {want['changed']}. The turns: {numbers}."
+    return [*out, check("changed_turns", len(turns) <= want["changed"], text)]

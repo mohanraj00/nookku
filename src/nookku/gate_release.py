@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from nookku import gate, gate_trust, seal, state
+from nookku import gate, gate_trust, gate_variants, seal, state
 from nookku.gate_file import GateError, no_duplicates
 from nookku.record import json_text, loads
 
@@ -189,6 +189,10 @@ def run(root: Path, path: Path, names: list[str]) -> Path:
     if problem:
         raise ReleaseError(problem)
     facts = {name: read_gate(root, name) for name in names}
+    results = [found["result"] for found in facts.values()]
+    problem = gate_variants.subject_is_variant(parse(data)["subject"], results)
+    if problem:
+        raise ReleaseError(problem)
     folder = gate.new_folder(folder_of(root), PREFIX)
     (folder / RELEASE_FILE).write_bytes(data)
     record = compute(folder.name, data, names, facts)
@@ -237,6 +241,10 @@ def verify(root: Path, folder: Path) -> tuple[dict[str, Any] | None, str | None]
         report = compute(folder.name, data[RELEASE_FILE], names, facts)
     except ReleaseError as e:
         return None, f"{RELEASE_FILE} is not valid: {e}"
+    results = [found["result"] for found in facts.values()]
+    problem = gate_variants.subject_is_variant(report["subject"], results)
+    if problem:
+        return None, f"{RECORD} is not valid: {problem}."
     if stored != report:
         why = f"{RECORD} is not the record of the sealed release file and the gate results."
         return None, " ".join([why, *_changes(stored, report)[:3]])
