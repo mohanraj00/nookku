@@ -1,6 +1,6 @@
 # Read the results of a test
 
-Release: nookku 1.3.0. New in 1.3.0: the config key `citation_evidence`, the key `no_source` of `findings.json` and the citation evidence of a tool span.
+Release: nookku 1.4.0. New in 1.3.0: the config key `citation_evidence`, the key `no_source` of `findings.json` and the citation evidence of a tool span. New in 1.4.0: the check `entry_failed`.
 
 After a test, the [test folder](../reference/glossary.md#test-folder) holds the records, the [trace](../reference/glossary.md#trace), the [audit](../reference/glossary.md#audit), the [seal](../reference/glossary.md#seal) and, if the model ran, a report. This page tells you how to read these files in order. Read the seal first. If a file changed after the end of the test, do not trust the other results.
 

@@ -1,6 +1,6 @@
 # `nookku faults`
 
-Release: nookku 1.3.0.
+Release: nookku 1.4.0.
 
 ```text
 nookku faults [--cases PATH] [--json]
@@ -21,7 +21,7 @@ Run each check of the [trace](../glossary.md#trace) on its seeded faults, with n
 
 ## Example
 
-In the root of this repo, which holds the conformance cases. The output has one line for each seeded fault. This is its start and its end. The counts come from the trace cases in [conformance/trace](../../../conformance/trace) of this checkout, with the method of [faults.py](../../../src/nookku/faults.py). The release step records the result of each release, for example [faults-1.3.0.json](../../../proofs/release/faults-1.3.0.json) (150 of 150 faults in 68 cases).
+In the root of this repo, which holds the conformance cases. The output has one line for each seeded fault. This is its start and its end. The counts come from the trace cases in [conformance/trace](../../../conformance/trace) of this checkout, with the method of [faults.py](../../../src/nookku/faults.py). The release step records the result of each release, for example [faults-1.4.0.json](../../../proofs/release/faults-1.4.0.json) (159 of 159 faults in 71 cases).
 
 ```bash
 nookku faults
@@ -32,5 +32,5 @@ found  answer_key_mismatch (turn 3) in answer_key
 found  answer_key_mismatch (turn 4) in answer_key
 ...
 found  version_untested (no turn) in untested_versions
-Nookku 1.3.0: 150 of 150 seeded faults found in 68 trace cases. 36 of 36 checks have a seeded fault.
+Nookku 1.4.0: 159 of 159 seeded faults found in 71 trace cases. 37 of 37 checks have a seeded fault.
 ```

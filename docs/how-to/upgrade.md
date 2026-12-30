@@ -1,6 +1,6 @@
 # Upgrade Nookku
 
-Release: nookku 1.3.0.
+Release: nookku 1.4.0.
 
 This page upgrades the CLI, the package in your app's environment, the Claude Code [plugin](../reference/glossary.md#plugin) and the Codex hooks. Some releases need a special step. Read the section of each release from your version to the new version in [Releases with a special step](#releases-with-a-special-step). [CHANGELOG.md](../../CHANGELOG.md) lists all changes.
 
@@ -114,6 +114,17 @@ PASS
 `check` runs a short test with one message through the new version, and exits with 0 if it passes ([reference/cli.md](../reference/commands/check.md)). If it fails, each FAIL line gives the cause and the fix ([troubleshooting.md](../troubleshooting.md#end-a-test)).
 
 ## Releases with a special step
+
+### 1.4.0
+
+No record changes its row version, and the commands of the project hooks do not change ([compatibility.md](../reference/compatibility.md#the-formats-of-140)). A step is necessary if you keep or verify gate results. If none of these cases applies to you, no step is necessary:
+
+- **A gate result or a release record of another version.** 1.4.0 computes 1 more class for each test, so 1.3.0 and 1.4.0 refuse the gate results of each other. `nookku gate verify` then exits with 2, also for a gate file with no new key ([results and method](../../proofs/release/claude-code-1.4.0.md#the-gate-comparison-with-130)). Do these steps:
+  1. Before the upgrade, verify each gate result that you still need with 1.3.0, and write its release record with 1.3.0.
+  2. Upgrade each computer that runs or verifies a gate at the same time, for example each CI job.
+  3. If 1.4.0 must verify a gate result of 1.3.0, run the gate again with 1.4.0.
+- **A file with a new key.** Nookku 1.3.0 runs no test of a gate file with `variants`, with a limit of `entry_failed`, or with an answer key that has the match `absent`. It does not know the option `--variant`. Upgrade each computer that uses such a file or this option.
+- **A program that stops `nookku run --script` or `nookku gate run`.** The test of 1.4.0 ends with its program, also after SIGKILL. In 1.3.0, the entry continued. If your job used the entry after such a stop, start the entry apart from the test.
 
 ### 1.3.0
 
