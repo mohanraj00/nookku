@@ -2,7 +2,7 @@
 
 A script holds the messages of a test, in order. The relay sends each message byte for byte, so
 the model never retypes a message. A script has one of 2 forms: JSONL with one {"said": "..."}
-row for each turn, or one JSON array of strings.
+row for each turn, or one JSON array of strings. A JSONL row can also hold a structured input.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import hashlib
 from pathlib import Path
 
 from nookku.record import loads, lone_surrogate
+from nookku.structured_input import Input, StructuredInput, text_of, unique_keys
 
 # The name of the copy in the test folder, for each form. The seal covers the copy.
 COPIES = {"json": "script.json", "jsonl": "script.jsonl"}
@@ -59,7 +60,12 @@ def parse(data: bytes) -> tuple[list[str], str]:
     """The messages of a script and its form, "json" or "jsonl". Raise ScriptError if the bytes
     are not UTF-8, break the rule of the form, have a lone surrogate, or hold no message."""
     messages, form, _ = _parse(data)
-    return messages, form
+    return [text_of(message) for message in messages], form
+
+
+def inputs(data: bytes) -> list[Input]:
+    """The typed messages of a script, including its structured input objects."""
+    return _parse(data)[0]
 
 
 def timing(data: bytes) -> list[float | None]:
@@ -69,7 +75,7 @@ def timing(data: bytes) -> list[float | None]:
     return _parse(data)[2]
 
 
-def _parse(data: bytes) -> tuple[list[str], str, list[float | None]]:
+def _parse(data: bytes) -> tuple[list[Input], str, list[float | None]]:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as e:
@@ -82,7 +88,7 @@ def _parse(data: bytes) -> tuple[list[str], str, list[float | None]]:
             raise ScriptError(f"the script is not a JSON array: {e}") from None
         if not isinstance(values, list):
             raise ScriptError("the script is not a JSON array")
-        messages = [_message(v, f"item {n}") for n, v in enumerate(values, 1)]
+        messages: list[Input] = [_message(v, f"item {n}") for n, v in enumerate(values, 1)]
         during: list[float | None] = [None] * len(messages)
     else:
         form = "jsonl"
@@ -99,7 +105,14 @@ def _parse(data: bytes) -> tuple[list[str], str, list[float | None]]:
                 raise ScriptError(
                     f'line {n}: a row must be {{"said": "..."}}, with no other key than "during"'
                 )
-            messages.append(_message(row["said"], f"line {n}"))
+            if isinstance(row["said"], dict):
+                try:
+                    structured = loads(line, object_pairs_hook=unique_keys)["said"]
+                    messages.append(StructuredInput.from_value(structured))
+                except ValueError as e:
+                    raise ScriptError(f"line {n}: {e}") from None
+            else:
+                messages.append(_message(row["said"], f"line {n}"))
             during.append(_during(row, n, during))
     if not messages:
         raise ScriptError("the script has no message")

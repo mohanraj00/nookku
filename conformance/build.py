@@ -11788,6 +11788,49 @@ CASES_BY_NAME.update(
 )
 
 
+# Structured input (SPEC.md sections 2.5 and 7.10). These are the expected canonical bytes,
+# written independently of the implementation. The script does not give the fields in this order.
+FORM_TEXT = '{"kind":"form","name":"delivery","value":{"date":"2028-05-12","gift":true}}'
+ACTION_TEXT = '{"kind":"action","name":"confirm_order","value":null}'
+FORM_SCRIPT = (
+    '{"said":{"value":{"gift":true,"date":"2028-05-12"},"name":"delivery","kind":"form"}}\n'
+)
+ACTION_SCRIPT = '{"said":{"name":"confirm_order","kind":"action","value":null}}\n'
+FORM_REPLY = "Order ready."
+ACTION_REPLY = '{"total":24}'
+FORM_TAP = {**ex(FORM_TEXT, FORM_REPLY, v="0.6"), "structured_input": True}
+ACTION_TAP = {**ex(ACTION_TEXT, ACTION_REPLY, v="0.6"), "structured_input": True}
+FORM_RELAY = {**script_turn(FORM_TEXT, FORM_REPLY), "v": "0.6", "structured_input": True}
+ACTION_RELAY = {**script_turn(ACTION_TEXT, ACTION_REPLY), "v": "0.6", "structured_input": True}
+CHANGED_FORM = FORM_TEXT.replace("2028-05-12", "2028-05-13")
+for name in ("structured_clean", "structured_altered_byte", "structured_sent_as_text"):
+    SCRIPTS[name] = ("script.jsonl", FORM_SCRIPT + ACTION_SCRIPT)
+CASES_BY_NAME.update(
+    {
+        "structured_clean": (
+            [FORM_TAP, ACTION_TAP],
+            [FORM_RELAY, ACTION_RELAY],
+            {"exit": 0, "breaks": []},
+        ),
+        "structured_altered_byte": (
+            [{**FORM_TAP, "input": CHANGED_FORM, "input_sha256": sha(CHANGED_FORM)}, ACTION_TAP],
+            [FORM_RELAY, ACTION_RELAY],
+            {"exit": 1, "breaks": [["altered_input", 1, 1]]},
+        ),
+        "structured_sent_as_text": (
+            [ex(FORM_TEXT, FORM_REPLY), ACTION_TAP],
+            [FORM_RELAY, ACTION_RELAY],
+            {"exit": 1, "breaks": [["altered_input", 1, 1]]},
+        ),
+        "structured_wrong_version": (
+            [{**FORM_TAP, "v": "0.2"}],
+            [FORM_RELAY],
+            {"exit": 2, "errors": ["record_invalid"]},
+        ),
+    }
+)
+
+
 # Notes cases (SPEC.md section 2.3). Each case is a notes.jsonl and what the reader
 # (`record.read_rows` with the kind `notes`) must give: each note, or the error and its line.
 def note(turn: object, rating: object, comment: object, v: str = "0.2") -> dict:

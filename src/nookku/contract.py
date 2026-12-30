@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from nookku.adapters import History
+from nookku.structured_input import Input, StructuredInput, unique_keys, wire
 
 VERSION = 1
+INPUT_VERSION = 2
+InputHistory = list[tuple[Input, str]]
 
 
 class ContractError(ValueError):
@@ -19,19 +23,22 @@ def _no_constant(name: str) -> Any:
     raise ContractError(f"{name} is not a JSON value")
 
 
-def request(rid: str, session: str, message: str, history: History) -> bytes:
+def request(rid: str, session: str, message: Input, history: Sequence[tuple[Input, str]]) -> bytes:
     """The input line for one message, without its line end."""
+    structured = isinstance(message, StructuredInput) or any(
+        isinstance(m, StructuredInput) for m, _ in history
+    )
     body = {
-        "v": VERSION,
+        "v": INPUT_VERSION if structured else VERSION,
         "id": rid,
         "session": session,
-        "message": message,
-        "history": [{"message": m, "reply": r} for m, r in history],
+        **wire(message),
+        "history": [{**wire(m), "reply": r} for m, r in history],
     }
     return json.dumps(body, ensure_ascii=False).encode()
 
 
-def _object(line: bytes, what: str) -> dict[str, Any]:
+def _object(line: bytes, what: str, versions: tuple[int, ...] = (VERSION,)) -> dict[str, Any]:
     if b"\n" in line or b"\r" in line:
         raise ContractError(f"the {what} has a raw line end")
     try:
@@ -40,29 +47,59 @@ def _object(line: bytes, what: str) -> dict[str, Any]:
         raise ContractError(f"the {what} is not UTF-8 JSON") from None
     if not isinstance(data, dict):
         raise ContractError(f"the {what} is not a JSON object")
-    if data.get("v") != VERSION or isinstance(data.get("v"), bool):
+    if data.get("v") not in versions or isinstance(data.get("v"), bool):
         raise ContractError(f"the {what} is not contract version {VERSION}")
     if not isinstance(data.get("id"), str):
         raise ContractError(f"the {what} has no string 'id'")
     return data
 
 
-def parse_request(body: bytes) -> tuple[str, str, History]:
-    """Check an input line. Return (id, message, history)."""
-    data = _object(body, "request")
-    if not isinstance(data.get("session"), str) or not isinstance(data.get("message"), str):
-        raise ContractError("the request needs a string 'session' and a string 'message'")
+def _read_input(row: dict[str, Any], structured: bool) -> Input:
+    if structured and "input" in row and "message" not in row:
+        try:
+            return StructuredInput.from_value(row["input"])
+        except ValueError as e:
+            raise ContractError(str(e)) from None
+    message = row.get("message")
+    if "input" not in row and isinstance(message, str):
+        return message
+    raise ContractError("the turn needs a string 'message' or a structured 'input'")
+
+
+def parse_input_request(
+    body: bytes, *, structured: bool = False
+) -> tuple[str, Input, InputHistory]:
+    """Validate the input line. Accept version 2 only for an entry that declares it."""
+    data = _object(body, "request", (VERSION, INPUT_VERSION) if structured else (VERSION,))
+    v2 = data["v"] == INPUT_VERSION
+    if v2:
+        try:
+            data = json.loads(body, object_pairs_hook=unique_keys, parse_constant=_no_constant)
+        except (ValueError, RecursionError) as e:
+            raise ContractError(str(e)) from None
+    if not isinstance(data.get("session"), str):
+        raise ContractError("the request needs a string 'session'")
+    message = _read_input(data, v2)
     turns = data.get("history")
     if not isinstance(turns, list):
         raise ContractError("the request 'history' is not a list")
+    history: InputHistory = []
+    for turn in turns:
+        if not isinstance(turn, dict) or not isinstance(turn.get("reply"), str):
+            raise ContractError("each history turn needs a string 'reply'")
+        history.append((_read_input(turn, v2), turn["reply"]))
+    return data["id"], message, history
+
+
+def parse_request(body: bytes) -> tuple[str, str, History]:
+    """Read a version 1 text request. Version 2 needs parse_input_request."""
+    rid, message, inputs = parse_input_request(body)
+    assert isinstance(message, str)
     history: History = []
-    for t in turns:
-        if not (isinstance(t, dict) and isinstance(t.get("message"), str)):
-            raise ContractError("each history turn needs a string 'message' and 'reply'")
-        if not isinstance(t.get("reply"), str):
-            raise ContractError("each history turn needs a string 'message' and 'reply'")
-        history.append((t["message"], t["reply"]))
-    return data["id"], data["message"], history
+    for text, reply in inputs:
+        assert isinstance(text, str)
+        history.append((text, reply))
+    return rid, message, history
 
 
 def parse_reply(line: bytes, rid: str) -> tuple[str | None, str | None]:

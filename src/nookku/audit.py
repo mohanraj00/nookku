@@ -20,6 +20,8 @@ from nookku.record import (
     read_relay,
     read_tap,
 )
+from nookku.structured_input import Input, StructuredInput, text_of
+
 
 CHECKS = [
     "altered_input",
@@ -98,19 +100,42 @@ def difference(expected: str, actual: str) -> dict[str, Any]:
     }
 
 
+def _said_key(turn: Turn) -> tuple[str, bool]:
+    return turn.said, turn.structured_input
+
+
+def _input_key(exchange: Exchange) -> tuple[str, bool]:
+    return exchange.input, exchange.structured_input
+
+
+def _input_difference(expected: tuple[str, bool], actual: tuple[str, bool]) -> dict[str, Any]:
+    if expected[1] == actual[1]:
+        return difference(expected[0], actual[0])
+    evidence: dict[str, Any] = {
+        "expected_type": "structured" if expected[1] else "text",
+        "actual_type": "structured" if actual[1] else "text",
+    }
+    if expected[0] != actual[0]:
+        evidence.update(difference(expected[0], actual[0]))
+    return evidence
+
+
 def _anchors(turns: list[Turn], exchanges: list[Exchange]) -> list[tuple[int, int]]:
     """Return index pairs of a longest common subsequence, built in file order (SPEC 3.2 step 1)."""
     n, m = len(turns), len(exchanges)
     longest = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
-            if turns[i].said == exchanges[j].input:
+            if _said_key(turns[i]) == _input_key(exchanges[j]):
                 longest[i][j] = 1 + longest[i + 1][j + 1]
             else:
                 longest[i][j] = max(longest[i + 1][j], longest[i][j + 1])
     pairs, i, j = [], 0, 0
     while i < n and j < m:
-        if turns[i].said == exchanges[j].input and longest[i][j] == 1 + longest[i + 1][j + 1]:
+        if (
+            _said_key(turns[i]) == _input_key(exchanges[j])
+            and longest[i][j] == 1 + longest[i + 1][j + 1]
+        ):
             pairs.append((i, j))
             i, j = i + 1, j + 1
         elif longest[i + 1][j] == longest[i][j]:
@@ -133,7 +158,7 @@ def pairs(
 
     # Step 2: a message that arrived at another position.
     for i in list(free_t):
-        j = next((j for j in free_e if exchanges[j].input == turns[i].said), None)
+        j = next((j for j in free_e if _input_key(exchanges[j]) == _said_key(turns[i])), None)
         if j is not None:
             free_t.remove(i)
             free_e.remove(j)
@@ -141,8 +166,8 @@ def pairs(
             breaks.append(Finding("out_of_order", turns[i].line, exchanges[j].line))
 
     # Step 3: an extra copy of a message that the tester typed.
-    said = {t.said for t in turns}
-    for j in [j for j in free_e if exchanges[j].input in said]:
+    said = {_said_key(t) for t in turns}
+    for j in [j for j in free_e if _input_key(exchanges[j]) in said]:
         free_e.remove(j)
         breaks.append(Finding("duplicate_send", None, exchanges[j].line))
 
@@ -160,7 +185,7 @@ def pairs(
                     "altered_input",
                     turns[i].line,
                     exchanges[j].line,
-                    difference(turns[i].said, exchanges[j].input),
+                    _input_difference(_said_key(turns[i]), _input_key(exchanges[j])),
                 )
             )
 
@@ -276,7 +301,7 @@ def compare(turns: list[Turn], exchanges: list[Exchange]) -> tuple[list[Finding]
     return sorted(breaks, key=_order), sorted(notes, key=_order)
 
 
-def compare_script(turns: list[Turn], messages: list[str]) -> list[Finding]:
+def compare_script(turns: list[Turn], messages: list[Input]) -> list[Finding]:
     """The script_mismatch breaks of a scripted test (SPEC.md section 3.2, step 7). Turn n must
     be a script turn whose said is script message n, and the counts must be equal."""
     found = []
@@ -289,9 +314,11 @@ def compare_script(turns: list[Turn], messages: list[str]) -> list[Finding]:
         elif message is None or turn.harness != "script":
             evidence["harness"] = turn.harness
             found.append(Finding("script_mismatch", turn.line, None, evidence))
-        elif turn.said != message:
-            evidence.update(difference(message, turn.said))
-            found.append(Finding("script_mismatch", turn.line, None, evidence))
+        else:
+            expected = text_of(message), isinstance(message, StructuredInput)
+            if _said_key(turn) != expected:
+                evidence.update(_input_difference(expected, _said_key(turn)))
+                found.append(Finding("script_mismatch", turn.line, None, evidence))
     return found
 
 
@@ -319,10 +346,10 @@ def audit(tap_path: Path, relay_path: Path, script_path: Path | None = None) -> 
                     "detail": f"line {row.line}: {row.method} {row.path}: {row.error}",
                 }
             )
-    messages: list[str] = []
+    messages: list[Input] = []
     if script_path is not None:
         try:
-            messages = script.read(script_path)[0]
+            messages = script.inputs(script.read(script_path)[2])
         except script.ScriptError as e:
             kind = "record_missing" if e.unreadable else "record_invalid"
             errors.append({"class": kind, "record": "script", "detail": str(e)})

@@ -74,6 +74,7 @@ from nookku.state import (
     remember_tests_dir,
     tests_dir,
 )
+from nookku.structured_input import Input, StructuredInput
 
 # The state functions are in nookku.state. These names keep the imports of bridge working.
 from nookku.state import TIMEOUT as TIMEOUT
@@ -206,6 +207,7 @@ class TestConfig:
     replay_ignore: dict[str, Any] = field(default_factory=dict)
     # The runner of a simulated user (SPEC.md section 7.10, "Simulated user").
     persona_runner: str | list[str] = "claude-code"
+    structured_input: bool = False
 
 
 def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = True) -> TestConfig:
@@ -258,6 +260,7 @@ def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = T
         retrieval=search,
         replay_ignore=data.get("replay_ignore", {}),
         persona_runner=data.get("persona_runner", "claude-code"),
+        structured_input=entry_name in data.get("structured_entries", []),
     )
 
 
@@ -490,6 +493,10 @@ def _prepare_start(
             _, form, data = script.read(script_path)
         except script.ScriptError as e:
             raise BridgeError(str(e)) from None
+        if not config.structured_input and any(
+            isinstance(message, StructuredInput) for message in script.inputs(data)
+        ):
+            raise BridgeError("the selected entry does not declare structured input")
         copy = (script.COPIES[form], data)
     if persona_path is not None:
         try:
@@ -1430,7 +1437,7 @@ def run_script(
 
 
 def _send_pair(
-    cur: dict[str, Any], first: str, second: str, after: float, limit: Limit | None = None
+    cur: dict[str, Any], first: Input, second: Input, after: float, limit: Limit | None = None
 ) -> list[tuple[str, bool]]:
     """Send a message of a script, and send the next message `after` seconds later, during the
     turn of the first one (SPEC.md section 7.10). Return the result of each send, in the order

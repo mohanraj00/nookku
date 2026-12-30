@@ -301,7 +301,12 @@ def running(
             account=account,
             scratch=scratch,
         )
-        tap = StdioTap(("127.0.0.1", 0), agent, folder / "tap.jsonl")
+        tap = StdioTap(
+            ("127.0.0.1", 0),
+            agent,
+            folder / "tap.jsonl",
+            structured=config.structured_input and script_source is not None,
+        )
         log(f"tap bound to {tap.url}")
         with contextlib.ExitStack() as cleanup:
             cleanup.callback(tap.server_close)

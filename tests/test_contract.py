@@ -170,6 +170,34 @@ def test_request_round_trip() -> None:
     assert contract.parse_request(line) == ("m-1", "Ça marche?\u2028", [("Hi", "Hello  ")])
 
 
+def test_version_two_carries_input_and_history_without_text_conversion() -> None:
+    from nookku.structured_input import StructuredInput
+
+    form = StructuredInput.from_value({"name": "delivery", "kind": "form", "value": {"gift": True}})
+    action = StructuredInput.from_value({"name": "confirm", "kind": "action", "value": None})
+    line = contract.request("m-2", "test", action, [(form, "Order ready.")])
+    assert json.loads(line) == {
+        "v": 2,
+        "id": "m-2",
+        "session": "test",
+        "input": action.value(),
+        "history": [{"input": form.value(), "reply": "Order ready."}],
+    }
+    with pytest.raises(contract.ContractError):
+        contract.parse_request(line)
+    assert contract.parse_input_request(line, structured=True) == (
+        "m-2",
+        action,
+        [(form, "Order ready.")],
+    )
+    line = contract.request("m-3", "test", "Thanks", [(action, "Done")])
+    assert contract.parse_input_request(line, structured=True) == (
+        "m-3",
+        "Thanks",
+        [(action, "Done")],
+    )
+
+
 @pytest.mark.parametrize(
     "line",
     [

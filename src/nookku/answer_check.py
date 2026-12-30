@@ -58,8 +58,8 @@ def answer_results(
     out: list[dict[str, Any]] = []
     answers = key["answers"]
     for i, r in enumerate(exchanges, 1):
-        question = r.get("input")
-        if not isinstance(question, str) or question not in answers:
+        question = answer_key.question_of(r, answers)
+        if question is None:
             continue
         reply = r.get("reply")
         rule = answers[question]
@@ -126,7 +126,7 @@ def answers_not_in_key(
         detail = f"{json.dumps(r['question'])}: " + "; ".join(said)
         out.append(_found("answer_key_mismatch", r["turn"], detail))
     # Each asked question, also a question with only a retrieval rule, which has no row.
-    seen = {r.get("input") for r in exchanges if isinstance(r.get("input"), str)}
+    seen = {answer_key.question_of(r, key["answers"]) for r in exchanges}
     for question in key["answers"]:
         if question not in seen:
             detail = f"{json.dumps(question)}: no turn asked it"

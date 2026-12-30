@@ -34,13 +34,15 @@ Each row of the table gives the releases with the same values. The data is [matr
 | 0.6.0 to 0.6.2 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1`, with the optional `adjudications` and `issues` |
 | 0.7.0 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
 | 1.0.0 to 1.2.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
-| 1.3.0 and later | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
+| 1.3.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
+| Unreleased | `nookku` | `1.1` | `0.2`, `0.3`, `0.4`, `0.5`, `0.6` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5`, `0.6` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
 
 Each row version after `0.2` is for some rows only:
 
 - `0.3` is the row of a failed stream.
 - `0.4` is a `stream_part` row or a `websocket_frame` row of the tap record.
 - `0.5` is an `exchange` row or a `turn` row with `attachments`.
+- `0.6` is an `exchange` row or a `turn` row with structured input.
 
 Each other row has the version `0.2`.
 
@@ -108,7 +110,7 @@ Do not run `nookku trace` to make a gate result usable for the other version. Th
 
 ## The spec version and the row versions
 
-Spec version 1.0 includes the row versions `0.1` to `0.5`: a reader of this spec reads each of them. 1.0.0 is the first release with this spec version ([#735](https://github.com/mohanraj00/nookku/issues/735)).
+Spec version 1.1 includes the row versions `0.1` to `0.6`: a reader of this spec reads each of them. 1.0.0 is the first release with spec version 1.0 ([#735](https://github.com/mohanraj00/nookku/issues/735)).
 
 The rule, from spec version 1.0:
 

@@ -770,3 +770,21 @@ def test_the_path_of_the_match_absent_can_have_an_index() -> None:
     assert _stop("12", "count") == (False, 12)
     assert _stop("null", "count") == (False, "null")
     assert _stop(None, "count") == (False, None)
+
+
+def test_a_structured_question_needs_evidence_of_the_input_type() -> None:
+    question = '{"kind":"action","name":"confirm","value":null}'
+    key = {
+        "source": "Toy shop",
+        "version": "1",
+        "answers": [{"question": question, "structured_input": True, "answer": "Done"}],
+    }
+    parsed = answer_key.parse(json.dumps(key).encode(), "exact", None)
+    parsed["field"] = ""
+    plain = {"input": question, "status": 200, "reply": "Done"}
+    assert trace.answer_results([plain], parsed) == []
+    assert [f["check"] for f in trace.answers_not_in_key([plain], parsed)] == ["answer_key_missing"]
+    typed = {**plain, "structured_input": True}
+    rows = trace.answer_results([typed], parsed)
+    assert rows is not None and rows[0]["result"] == "match"
+    assert trace.answers_not_in_key([typed], parsed) == []

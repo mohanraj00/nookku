@@ -21,6 +21,8 @@ from nookku.record import Writer, lone_surrogate
 from nookku.runner import TRUSTED, TrustedRunner
 from nookku.runner_pod import EntryRunner, trust_of
 from nookku.state import DURING_HEADER, TOKEN_HEADER
+from nookku.structured_input import fields as input_fields
+from nookku.structured_input import text_of
 
 # The agent timeout of both taps, HTTP and stdio. Each tap answers well before the relay
 # timeouts (kit.TIMEOUT, state.TIMEOUT), and these end before kit.HOOK_DEADLINE.
@@ -356,9 +358,16 @@ class StdioTap(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(
-        self, listen: tuple[str, int], agent: Agent, record: Path, token: str | None = None
+        self,
+        listen: tuple[str, int],
+        agent: Agent,
+        record: Path,
+        token: str | None = None,
+        *,
+        structured: bool = False,
     ) -> None:
         self.agent, self.writer = agent, Writer(record)
+        self.structured = structured
         # True if the tap made the token. Only then does serve() write it to stderr.
         self.made_token = not token
         self.token = token or new_token()
@@ -476,12 +485,12 @@ class _Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         tap, path = self.server, self.path
         try:
-            rid, message, _ = contract.parse_request(body)
+            rid, message, _ = contract.parse_input_request(body, structured=tap.structured)
         except contract.ContractError as e:
             if self._unparsed("POST", path, f"request: {e}"):
                 self._error(400, f"nookku tap: {e}")
             return
-        found = lone_surrogate(message)
+        found = lone_surrogate(text_of(message))
         if found:
             # The record cannot hold the message, so the agent does not get it.
             if self._unparsed("POST", path, f"request: the message has {found}"):
@@ -517,7 +526,11 @@ class _Handler(BaseHTTPRequestHandler):
                 # The agent got the message, but the caller does not get the reply.
                 self._error(502, write_failed(tap.writer.path, self.lost))
                 return
-            row: dict[str, object] = {"type": "exchange", "input": message, "started": started}
+            row: dict[str, object] = {
+                "type": "exchange",
+                "started": started,
+                **input_fields(message, "input"),
+            }
             if replied is not None:
                 row["replied"] = replied
             if isinstance(out, str):

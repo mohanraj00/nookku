@@ -17,6 +17,8 @@ from nookku.bridge_runtime import running
 from nookku.record import Writer
 from nookku.runner_pod import EntryRunner
 from nookku.state import manifest_of
+from nookku.structured_input import StructuredInput
+from nookku.structured_input import fields as input_fields
 
 
 class Limit:
@@ -144,10 +146,13 @@ def run_script(
     give the replies: the evaluation reads the records. The run stops at the first turn with no
     reply, and the audit then reports each message that was not sent."""
     try:
-        messages, _, data = script.read(script_path)
-        during = script.timing(data)
+        _, _, data = script.read(script_path)
+        messages, during = script.inputs(data), script.timing(data)
     except script.ScriptError as e:
         raise bridge.BridgeError(str(e)) from None
+    if any(isinstance(message, StructuredInput) for message in messages):
+        if not bridge.load_config(root, entry_name, read_key=False).structured_input:
+            raise bridge.BridgeError("the selected entry does not declare structured input")
     with _running(
         root, script_path, entry_name, egress, play, account, entry_env, answers, limit
     ) as cur:
@@ -161,7 +166,7 @@ def run_script(
                 # The next message goes to the entry during this turn (SPEC.md section 7.10).
                 results = bridge._send_pair(cur, messages[sent], messages[sent + 1], after, limit)
             for shown, ok in results:
-                row = {"type": "turn", "harness": "script", "said": messages[sent]}
+                row = {"type": "turn", "harness": "script", **input_fields(messages[sent], "said")}
                 if not _append(root, folder, {**row, "shown": shown, "ok": ok}):
                     failed = failed or sent + 1
                     break

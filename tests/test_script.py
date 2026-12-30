@@ -19,6 +19,30 @@ def test_a_json_array_gives_each_string() -> None:
     assert script.parse(data) == (MESSAGES, "json")
 
 
+def test_structured_input_is_canonical_and_distinct_from_text() -> None:
+    from nookku.structured_input import StructuredInput
+
+    data = b'{"said": {"value": {"b": true, "a": null}, "name": "delivery", "kind": "form"}}\n'
+    want = '{"kind":"form","name":"delivery","value":{"a":null,"b":true}}'
+    assert script.inputs(data) == [StructuredInput(want)]
+    plain = json.dumps({"said": want}).encode()
+    assert script.inputs(plain) == [want]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        '{"kind":"form","name":"","value":null}',
+        '{"kind":"form","name":"delivery","value":1e999}',
+        '{"kind":"form","name":"delivery","value":"\\ud83d"}',
+        '{"kind":"form","name":"delivery","value":{"a":1,"a":2}}',
+    ],
+)
+def test_invalid_structured_input_is_refused(value: str) -> None:
+    with pytest.raises(script.ScriptError):
+        script.inputs(('{"said":' + value + "}").encode())
+
+
 @pytest.mark.parametrize(
     "data, error",
     [

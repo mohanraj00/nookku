@@ -29,7 +29,13 @@ ROOT = Path(__file__).resolve().parent.parent
 MATRIX = ROOT / "conformance" / "compat" / "matrix.json"
 RECORDS = ("src/nookku/record.py", "src/verbatim_relay/record.py")
 # The constants of record.py that name a version that a writer writes.
-WRITTEN = ("VERSION", "FAILED_STREAM_VERSION", "STREAM_PART_VERSION", "ATTACHMENTS_VERSION")
+WRITTEN = (
+    "VERSION",
+    "FAILED_STREAM_VERSION",
+    "STREAM_PART_VERSION",
+    "ATTACHMENTS_VERSION",
+    "STRUCTURED_INPUT_VERSION",
+)
 UNRELEASED = "unreleased"
 
 Read = Callable[[str], "str | None"]

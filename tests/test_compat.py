@@ -40,7 +40,10 @@ def test_the_last_row_has_the_versions_of_the_working_tree() -> None:
 def test_the_last_row_has_the_versions_of_the_code() -> None:
     last = ROWS[-1]
     written = {record.VERSION, record.FAILED_STREAM_VERSION, record.STREAM_PART_VERSION}
-    assert set(last["writes"]) == written | {record.ATTACHMENTS_VERSION}, FIX
+    assert set(last["writes"]) == written | {
+        record.ATTACHMENTS_VERSION,
+        record.STRUCTURED_INPUT_VERSION,
+    }, FIX
     assert set(last["reads"]) == {*record.VERSIONS, record.STREAM_PART_VERSION}, FIX
     assert last["verdict"]["v"] == verdict.VERSION, FIX
 

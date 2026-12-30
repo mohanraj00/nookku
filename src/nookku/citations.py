@@ -187,7 +187,7 @@ def citations_out_of_scope(
         return [_found("citation_out_of_scope", None, SCOPE_UNUSABLE + reason)]
     out: list[dict[str, Any]] = []
     for i, r in enumerate(exchanges, 1):
-        reply, question = r.get("reply"), r.get("input")
+        reply, question = r.get("reply"), answer_key.question_of(r, answers)
         own = scopes.get(question) if isinstance(question, str) else None
         applies = own or scope
         if not isinstance(reply, str) or not applies:

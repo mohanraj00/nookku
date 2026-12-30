@@ -106,7 +106,11 @@ def rules_of(key: Any) -> dict[str, dict[str, Any]]:
     """The retrieval rule of each question of a parsed answer key (answer_key.parse) that has
     one."""
     answers = key["answers"] if isinstance(key, dict) else {}
-    return {q: a["retrieval"] for q, a in answers.items() if "retrieval" in a}
+    return {
+        q: {**a["retrieval"], **({"structured_input": True} if a.get("structured_input") else {})}
+        for q, a in answers.items()
+        if "retrieval" in a
+    }
 
 
 def start_problem(record: Any, data: bytes, row: dict[str, str] | None) -> str | None:
@@ -208,8 +212,8 @@ def check(
     found: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     for turn, r in enumerate(exchanges, 1):
-        question = r.get("input")
-        if not isinstance(question, str) or question not in rules:
+        question = answer_key.question_of(r, rules)
+        if question is None:
             continue
         rule = rules[question]
         expected, k, least = rule["items"], rule["k"], rule["least"]

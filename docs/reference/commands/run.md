@@ -60,3 +60,5 @@ Audit: exit 0
 Trace: 0 model items in 3 turns, no findings.
 PASS
 ```
+
+A JSONL script can give a structured input object as `said` to an entry listed in `structured_entries`. The test records its canonical JSON text and its input type. See the [toy shop form and action](../../../examples/toy-shop-structured/README.md).

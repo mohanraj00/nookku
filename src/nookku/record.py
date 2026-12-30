@@ -23,7 +23,8 @@ FAILED_STREAM_VERSION = "0.3"
 # A row with attachments has version 0.5, so that a reader of Nookku 0.6.x refuses it and does not
 # skip them (SPEC.md section 2.4).
 ATTACHMENTS_VERSION = "0.5"
-VERSIONS = ("0.1", "0.2", "0.3", ATTACHMENTS_VERSION)
+STRUCTURED_INPUT_VERSION = "0.6"
+VERSIONS = ("0.1", "0.2", "0.3", ATTACHMENTS_VERSION, STRUCTURED_INPUT_VERSION)
 STREAM_PART_VERSION = "0.4"
 STREAM_PARTS = {"stream_part", "websocket_frame"}
 # A surrogate code point. In a decoded Python string, each one is a lone surrogate.
@@ -173,6 +174,7 @@ class Exchange:
     status: int | None
     reply: str | None
     attachments: tuple[dict[str, Any], ...] = ()
+    structured_input: bool = False
 
 
 @dataclass(frozen=True)
@@ -201,6 +203,7 @@ class Turn:
     session: str | None = None
     harness: str | None = None
     attachments: tuple[dict[str, Any], ...] = ()
+    structured_input: bool = False
 
 
 @dataclass(frozen=True)
@@ -489,6 +492,24 @@ def _validate(kind: str, path: Path, n: int, raw: str) -> dict[str, Any]:
         problem = _attachments_problem(row["attachments"])
         if problem:
             raise bad(problem)
+    if (row["v"] == STRUCTURED_INPUT_VERSION) != ("structured_input" in row):
+        raise bad(f"version {STRUCTURED_INPUT_VERSION} is for a row with 'structured_input'")
+    if "structured_input" in row:
+        from nookku.structured_input import StructuredInput
+
+        if (
+            row["type"] not in ("turn", "exchange")
+            or row["structured_input"] is not True
+            or (row["type"] == "turn" and row["harness"] != "script")
+            or "attachments" in row
+            or {"stream", "stream_id", "stream_protocol", "stream_adapter", "first_part_seconds"}
+            & row.keys()
+        ):
+            raise bad("structured_input needs a turn or exchange without attachments or a stream")
+        try:
+            StructuredInput.from_text(row["said"] if row["type"] == "turn" else row["input"])
+        except ValueError as e:
+            raise bad(str(e)) from None
     if row["type"] == "note":
         problem = note_problem(row["turn"], row["rating"], row["comment"])
         if problem:
@@ -564,7 +585,16 @@ def read_tap(
     for n, r in read_rows("tap", path, missing_ok, data):
         if r["type"] == "exchange":
             attached = tuple(r.get("attachments", ()))
-            rows.append(Exchange(n, r["input"], r["status"], r["reply"], attached))
+            rows.append(
+                Exchange(
+                    n,
+                    r["input"],
+                    r["status"],
+                    r["reply"],
+                    attached,
+                    r.get("structured_input", False),
+                )
+            )
         elif r["type"] == "model_session":
             rows.append(ModelSession(n, r["harness"], r["session"], r["pid"], r["inferred"]))
         elif r["type"] == "unparsed":
@@ -587,6 +617,7 @@ def read_relay(
                     r.get("session"),
                     r["harness"],
                     tuple(r.get("attachments", ())),
+                    r.get("structured_input", False),
                 )
             )
         else:
@@ -601,7 +632,9 @@ def turns(path: Path, missing_ok: bool = False, data: bytes | None = None) -> li
 
 def _hashed(row: dict[str, Any]) -> dict[str, Any]:
     version = (
-        ATTACHMENTS_VERSION
+        STRUCTURED_INPUT_VERSION
+        if "structured_input" in row
+        else ATTACHMENTS_VERSION
         if "attachments" in row
         else STREAM_PART_VERSION
         if row.get("type") in STREAM_PARTS
