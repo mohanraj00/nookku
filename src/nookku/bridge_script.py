@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import signal
 import sys
 import threading
@@ -11,7 +12,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, script, state
+from nookku import bridge, script, seal, state
 from nookku.bridge_runtime import running
 from nookku.record import Writer
 from nookku.runner_pod import EntryRunner
@@ -106,6 +107,20 @@ def _running(
             yield cur
 
 
+def _append(root: Path, folder: Path, row: dict[str, Any]) -> bool:
+    """Write a relay row. If the bridge ended the test already, for example at a time limit, write
+    nothing and return False: a row after the seal breaks the seal. The bridge holds the send lock
+    from the start of the end until the seal, so the row cannot come between them."""
+    sends = state.lock_sends(root)
+    try:
+        if (folder / seal.SEAL).exists():
+            return False
+        Writer(folder / "relay.jsonl").append(row)
+        return True
+    finally:
+        os.close(sends)
+
+
 def run_script(
     root: Path,
     script_path: Path,
@@ -137,7 +152,6 @@ def run_script(
         root, script_path, entry_name, egress, play, account, entry_env, answers, limit
     ) as cur:
         folder = Path(cur["dir"])
-        relay = folder / "relay.jsonl"
         sent, failed = 0, None
         while sent < len(messages) and failed is None and not (limit and limit.fired):
             after = during[sent + 1] if sent + 1 < len(messages) else None
@@ -148,7 +162,9 @@ def run_script(
                 results = bridge._send_pair(cur, messages[sent], messages[sent + 1], after, limit)
             for shown, ok in results:
                 row = {"type": "turn", "harness": "script", "said": messages[sent]}
-                Writer(relay).append({**row, "shown": shown, "ok": ok})
+                if not _append(root, folder, {**row, "shown": shown, "ok": ok}):
+                    failed = failed or sent + 1
+                    break
                 sent += 1
                 if not ok and failed is None:
                     failed = sent
