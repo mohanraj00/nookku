@@ -23,8 +23,6 @@ POLL = 0.02
 # the group until process 1 reaps it, and in some containers process 1 does not do this. This is a
 # chosen value.
 GROUP_WAIT = 2.0
-# The time that `stop` waits for the close of the stdin of the entry before it goes on.
-CLOSE_WAIT = 0.5
 
 
 class TrustedRunner:
@@ -97,10 +95,11 @@ class TrustedRunner:
         sent = None
         closing = threading.Thread(target=_close_stdin, args=(proc,), daemon=True)
         closing.start()
-        # If the entry does not read, a write of the tap can hold the pipe. Then the close waits
-        # until the signals below end the entry.
-        closing.join(CLOSE_WAIT)
-        for sig in (None, signal.SIGTERM, signal.SIGKILL):
+        # If the entry does not read, a write of the tap can hold the pipe. After `grace`, the
+        # close waits until the signals below end the entry.
+        closing.join(grace)
+        steps: list[signal.Signals | None] = [None, signal.SIGTERM, signal.SIGKILL]
+        for sig in steps[1:] if closing.is_alive() else steps:
             if sig is not None and self.kill(proc, sig):
                 sent = sig
             try:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import signal
 import sys
 import threading
@@ -12,7 +11,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, script
+from nookku import bridge, script, state
 from nookku.bridge_runtime import running
 from nookku.record import Writer
 from nookku.runner_pod import EntryRunner
@@ -43,9 +42,12 @@ class Limit:
 
     def _stop(self, cur: dict[str, Any]) -> None:
         self.fired = True
-        if bridge.is_bridge(cur):
+        # The bridge is a child of this process. Popen sends no signal after it reaped the child,
+        # so the signal cannot go to a new process with the same pid.
+        proc = state._children.get(cur["pid"])
+        if proc is not None:
             with suppress(ProcessLookupError):
-                os.kill(cur["pid"], signal.SIGTERM)
+                proc.send_signal(signal.SIGTERM)
 
 
 @contextmanager
@@ -61,34 +63,31 @@ def _running(
     limit: Limit | None,
 ) -> Iterator[dict[str, Any]]:
     if account is None:
-        # The time of the start is a part of the limit.
-        left = bridge.START_WAIT if limit is None else min(bridge.START_WAIT, limit.left())
-        try:
-            cur = bridge.start(
-                root,
-                wait=left,
-                entry_name=entry_name,
-                script_path=script_path,
-                egress=egress,
-                play=play,
-                answers=answers,
-                owned=True,
-            )
-        except bridge.BridgeError:
-            if limit is not None:
-                limit.expired()
-            raise
+        cur = bridge.start(
+            root,
+            entry_name=entry_name,
+            script_path=script_path,
+            egress=egress,
+            play=play,
+            answers=answers,
+            owned=True,
+            limit=limit,
+        )
         timer = None if limit is None else limit.watch(cur)
         try:
             yield cur
         finally:
-            if limit is not None and timer is not None:
-                # The timer can be late, so read the clock before the end of the timer.
-                limit.expired()
-                timer.cancel()
-            # After the time limit, the bridge can end the test before this call.
-            ended = bridge.end(root, find_stopped=False)
-            bridge.release(cur["pid"])
+            try:
+                if limit is not None and timer is not None:
+                    # The timer can be late, so read the clock before the end of the timer.
+                    limit.expired()
+                    timer.cancel()
+                    timer.join()
+                # After the time limit, the bridge can end the test before this call.
+                ended = bridge.end(root, find_stopped=False)
+            finally:
+                # A stop signal of the gate can interrupt the end of the test.
+                bridge.release(root, Path(cur["dir"]), cur["pid"])
             cur["manifest"] = ended or manifest_of(Path(cur["dir"])) or {}
     else:
         folder, _ = bridge._prepare_start(
@@ -146,7 +145,7 @@ def run_script(
                 results = [bridge.send(cur, messages[sent])]
             else:
                 # The next message goes to the entry during this turn (SPEC.md section 7.10).
-                results = bridge._send_pair(cur, messages[sent], messages[sent + 1], after)
+                results = bridge._send_pair(cur, messages[sent], messages[sent + 1], after, limit)
             for shown, ok in results:
                 row = {"type": "turn", "harness": "script", "said": messages[sent]}
                 Writer(relay).append({**row, "shown": shown, "ok": ok})

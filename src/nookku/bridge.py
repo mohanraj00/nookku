@@ -93,6 +93,7 @@ from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
 
 if TYPE_CHECKING:
     from nookku.bridge_script import Limit
+    from nookku.bridge_script import Limit
 
 # Keep the old import name of the config path.
 CONFIG_FILE = FILE
@@ -354,6 +355,8 @@ START_WAIT = 30.0
 START_CHECK = 0.3
 # The time that end waits for the bridge to stop, before it sends SIGKILL.
 END_WAIT = 120.0
+# The time between 2 looks at a stop signal or at a time limit.
+STOP_POLL = 0.05
 
 
 def start(
@@ -368,6 +371,7 @@ def start(
     play: Path | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
     owned: bool = False,
+    limit: Limit | None = None,
 ) -> dict[str, Any]:
     """Start a test in a background bridge process. Return the contents of current.json.
 
@@ -386,10 +390,15 @@ def start(
     the gate folder and the manifest key `answer_key` (SPEC.md section 7.15).
     With owned, the bridge ends the test when this process ends (SPEC.md section 7.10, "The
     owner of a test").
+    With limit, the preparation and the start are a part of that time limit.
     """
     folder, pending = _prepare_start(
         root, entry_name, script_path, egress, persona_path, play, answers
     )
+    if limit is not None:
+        if limit.expired():
+            raise BridgeError("the time limit ended before the start of the test")
+        wait = min(wait, limit.left())
     test = folder.name
     argv = child_argv("bridge", "--root", str(root), "--test", test)
     if tester_session:
@@ -432,11 +441,14 @@ def start(
         text = f"the test did not start in {wait:g} s:\n{_tail(folder / 'bridge.log')}"
         raise BridgeError(text)
     except BaseException:
-        release(proc.pid)
+        if limit is not None:
+            # Read the clock now: the time of the cleanup is not a cause of the failure.
+            limit.expired()
+        release(root, folder, proc.pid)
         raise
 
 
-def release(pid: int) -> None:
+def release(root: Path, folder: Path, pid: int) -> None:
     """Close the pipe of the bridge of an owned test, and wait for the end of the bridge. The
     closed pipe ends a bridge that still runs. After a stop signal, the bridge removes
     current.json before it writes the seal, so the caller must not read the test before this."""
@@ -449,6 +461,10 @@ def release(pid: int) -> None:
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+        # The bridge did not stop its entry, so finish the test as `nookku end` does.
+        data = manifest_of(folder)
+        if data is not None and (data.get("ended") is None or not (folder / seal.SEAL).exists()):
+            finish_stopped(root, folder)
 
 
 def _prepare_start(
@@ -1185,15 +1201,21 @@ def _start_failed(folder: Path, manifest: dict[str, Any]) -> int:
 
 class _StopStart:
     """The handler of a stop signal before the test is ready. It unwinds the start. While `held`
-    is open, it waits: the entry then runs, but the bridge does not have its process yet."""
+    is open, it waits: the entry then runs, but the bridge does not have its process yet. A
+    signal after the first one does nothing, so it cannot stop the end of the entry."""
 
     def __init__(self) -> None:
-        self._asked = self._held = False
+        self._asked = self._held = self._ending = False
 
     def __call__(self, *_: object) -> None:
-        self._asked = True
-        if not self._held:
+        again, self._asked = self._asked, True
+        if not (again or self._held or self._ending):
             raise SystemExit(1)
+
+    def last(self, stop: Callable[[], None]) -> None:
+        """Stop the entry of a start that failed. A signal does not interrupt this."""
+        self._ending = True
+        stop()
 
     @contextlib.contextmanager
     def held(self) -> Iterator[None]:
@@ -1233,7 +1255,8 @@ def run(
     process that started the bridge is also a stop signal (SPEC.md section 7.10)."""
     from nookku.bridge_runtime import running
 
-    stop = threading.Event()
+    # A handler must not take a lock that this thread can hold, so it sets no threading.Event.
+    stops: list[bool] = []
     # Before the test is ready, a stop signal unwinds the start, which also stops the entry.
     signal.signal(signal.SIGTERM, stop_start)
     if owned:
@@ -1241,7 +1264,7 @@ def run(
 
     def ready() -> None:
         for sig in (signal.SIGTERM, signal.SIGINT):
-            signal.signal(sig, lambda *_: stop.set())
+            signal.signal(sig, lambda *_: stops.append(True))
 
     try:
         with running(
@@ -1256,7 +1279,8 @@ def run(
             play_base,
             ready=ready,
         ):
-            stop.wait()
+            while not stops:
+                time.sleep(STOP_POLL)
     except BridgeError as error:
         folder = tests_dir(root) / test
         _log(str(error), folder=folder if folder.is_dir() else None)
@@ -1407,13 +1431,14 @@ def run_script(
 
 
 def _send_pair(
-    cur: dict[str, Any], first: str, second: str, after: float
+    cur: dict[str, Any], first: str, second: str, after: float, limit: Limit | None = None
 ) -> list[tuple[str, bool]]:
     """Send a message of a script, and send the next message `after` seconds later, during the
     turn of the first one (SPEC.md section 7.10). Return the result of each send, in the order
     of the script. The tap gives the second reply after the first one. The second send names
     the request id of the first one, so the tap writes it to the agent only after the first one,
-    also for `after` 0 (SPEC.md section 4.2)."""
+    also for `after` 0 (SPEC.md section 4.2). If `limit` ends the test before the second send,
+    return only the first result."""
     results: list[tuple[str, bool]] = [("", False), ("", False)]
     rid = uuid.uuid4().hex
 
@@ -1423,7 +1448,11 @@ def _send_pair(
     thread = threading.Thread(target=go)
     start_time = time.monotonic()
     thread.start()
-    time.sleep(max(0.0, after - (time.monotonic() - start_time)))
+    while (left := after - (time.monotonic() - start_time)) > 0:
+        if limit is not None and limit.fired:
+            thread.join()
+            return results[:1]
+        time.sleep(left if limit is None else min(left, STOP_POLL))
     results[1] = send(cur, second, during=rid)
     thread.join()
     return results

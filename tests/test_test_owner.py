@@ -5,13 +5,15 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from test_bridge import project
 
-from nookku import bridge, discovery, seal, state
+from nookku import bridge, bridge_runtime, discovery, runner, seal, state
 from nookku.bridge_script import Limit
 from nookku.child import argv as child_argv
 
@@ -119,22 +121,118 @@ def test_a_full_stdin_pipe_does_not_stop_the_end_of_the_entry(tmp_path: Path) ->
     assert (folder / seal.SEAL).exists()
 
 
-def test_the_start_of_a_test_is_a_part_of_the_limit(
+def test_the_preparation_of_a_test_is_a_part_of_the_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = shop(tmp_path)
-    given = []
+    prepare = bridge._prepare_start
 
-    def start(*_: object, wait: float, **__: object) -> dict:
-        given.append(wait)
-        time.sleep(wait)
-        raise bridge.BridgeError("the test did not start")
+    def slow(*given: Any) -> Any:
+        out = prepare(*given)
+        time.sleep(0.4)
+        return out
 
-    monkeypatch.setattr(bridge, "start", start)
+    monkeypatch.setattr(bridge, "_prepare_start", slow)
+    before = set(state._children)
     limit = Limit(0.3)
-    with pytest.raises(bridge.BridgeError):
+    with pytest.raises(bridge.BridgeError, match="the time limit ended before the start"):
         bridge.run_script(root, root / "stock.jsonl", limit=limit)
-    assert given[0] <= 0.3 and limit.fired
+    assert limit.fired and set(state._children) == before
+    assert not (root / "pids").exists()
+
+
+def test_the_cleanup_of_a_failed_start_is_not_a_part_of_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = project(tmp_path, [sys.executable, "-c", "raise SystemExit(3)"])
+    (root / "stock.jsonl").write_text(json.dumps({"said": "Do you have teapots?"}) + "\n")
+    limit = Limit(600.0)
+    release = bridge.release
+
+    def slow(*given: Any) -> None:
+        release(*given)
+        limit._end = 0.0
+
+    monkeypatch.setattr(bridge, "release", slow)
+    with pytest.raises(bridge.BridgeError, match="the test did not start"):
+        bridge.run_script(root, root / "stock.jsonl", limit=limit)
+    assert not limit.fired
+
+
+@pytest.mark.parametrize("signalled", [True, False])
+def test_a_later_stop_signal_does_not_interrupt_the_end_of_the_entry(signalled: bool) -> None:
+    """The start can fail because of a signal or because of an error."""
+    stop = bridge._StopStart()
+    ended = []
+
+    def end() -> None:
+        stop(signal.SIGTERM, None)
+        ended.append("entry")
+
+    if signalled:
+        with pytest.raises(SystemExit):
+            stop(signal.SIGTERM, None)
+        stop(signal.SIGTERM, None)
+    stop.last(end)
+    assert ended == ["entry"]
+
+
+def test_a_stop_signal_before_the_bridge_has_the_process_stops_the_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = shop(tmp_path)
+    folder, _ = bridge._prepare_start(root, None, root / "stock.jsonl", None, None, None, None)
+    monkeypatch.setattr(bridge, "stop_start", bridge._StopStart())
+    popen, made = subprocess.Popen, []
+
+    def signalled(argv: Any, *given: Any, **more: Any) -> Any:
+        proc = popen(argv, *given, **more)
+        if list(argv)[-1:] == ["clerk.py"]:
+            made.append(proc)
+            bridge.stop_start(signal.SIGTERM, None)
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", signalled)
+    with pytest.raises(SystemExit), bridge_runtime.running(root, folder.name, None):
+        pass
+    [proc] = made
+    wait_for(lambda: not running(proc.pid), "the entry still runs")
+
+
+def test_a_message_that_waits_at_the_limit_is_not_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    limit = Limit(600.0)
+    sent = []
+
+    def send(cur: Any, said: str, **_: Any) -> tuple[str, bool]:
+        sent.append(said)
+        limit.fired = True
+        return "", False
+
+    monkeypatch.setattr(bridge, "send", send)
+    start = time.monotonic()
+    results = bridge._send_pair({}, "Do you have teapots?", "And cups?", 600.0, limit)
+    assert results == [("", False)] and sent == ["Do you have teapots?"]
+    assert time.monotonic() - start < WAIT
+
+
+def test_an_entry_that_reads_slowly_gets_the_full_time_after_the_close(tmp_path: Path) -> None:
+    """The time for a normal end starts after the close, not at the first try of the close."""
+    code = (
+        "import pathlib, sys, time; time.sleep(1); sys.stdin.buffer.read(); time.sleep(1);"
+        "pathlib.Path('done').write_text('')"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code], cwd=tmp_path, stdin=subprocess.PIPE, start_new_session=True
+    )
+    pipe = proc.stdin
+    assert pipe is not None
+    writer = threading.Thread(target=pipe.write, args=(b"teapot " * 100_000,), daemon=True)
+    writer.start()
+    time.sleep(0.3)
+    assert runner.TRUSTED.stop(proc, 3.0) is None
+    assert proc.returncode == 0 and (tmp_path / "done").exists()
 
 
 def test_a_test_closes_the_pipe_of_its_bridge(tmp_path: Path) -> None:
