@@ -117,7 +117,16 @@ def steps(folder: Path, running: bool) -> dict[str, Any]:
     tap = read_rows("tap", folder / "tap.jsonl", missing_ok=True)
     lines = [(n, r) for n, r in tap if r["type"] == "exchange"]
     rows = [r for _, r in lines]
-    exchanges = [Exchange(n, r["input"], r["status"], r["reply"]) for n, r in lines]
+    exchanges = [
+        Exchange(
+            n,
+            r["input"],
+            r["status"],
+            r["reply"],
+            structured_input=r.get("structured_input", False),
+        )
+        for n, r in lines
+    ]
     spans = trace.windows(rows)
     found = items(folder, spans)
     by_turn: dict[int, list[dict[str, Any]]] = {}

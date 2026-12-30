@@ -1,0 +1,18 @@
+{
+ "structured": true,
+ "requests": [
+  "{\"v\": 2, \"id\": \"m-1\", \"session\": \"t-1\", \"message\": \"Ünïcödé check: can I pay in € or ₹? Ça marche?\", \"history\": [{\"message\": \"Hi, I want to return order #4471.  \", \"reply\": \"## Returns  \\nYou can return order #4471 within 30 days.\\n\\n| item | status |\\n|---|---|\\n| mug | eligible |\"}]}"
+ ],
+ "agent": [],
+ "forwarded": [],
+ "http": [
+  400
+ ],
+ "rows": [
+  {
+   "type": "unparsed",
+   "method": "POST",
+   "path": "/"
+  }
+ ]
+}

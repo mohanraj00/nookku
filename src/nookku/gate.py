@@ -63,6 +63,7 @@ from nookku.gate_write import restore as _restore
 from nookku.record import json_text, loads
 from nookku.runner_account import AccountError, AccountRunner
 from nookku.runner_pod import EntryRunner, PodRunner, PodStarter, trust_of
+from nookku.structured_input import StructuredInput, text_of
 
 GATES = "gates"
 RUN = "run.json"
@@ -531,7 +532,8 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _turns(data: bytes | None) -> list[tuple[Any, Any]] | None:
+def _turns(data: bytes | None) -> list[tuple[Any, Any, Any]] | None:
+    """The text, `ok` and the structured input mark of each turn of relay.jsonl."""
     if data is None:
         return None
     rows = []
@@ -541,10 +543,23 @@ def _turns(data: bytes | None) -> list[tuple[Any, Any]] | None:
             if line.strip():
                 row = loads(line)
                 if isinstance(row, dict) and row.get("type") == "turn":
-                    rows.append((row.get("said"), row.get("ok")))
+                    rows.append(
+                        (row.get("said"), row.get("ok"), row.get("structured_input", False))
+                    )
     except ValueError:
         return None
     return rows
+
+
+def _all_answered(snapshot: bytes | None, relay: bytes | None) -> bool:
+    """True if relay.jsonl has one turn with a reply for each message of the script, with the
+    text and the input type of the message."""
+    try:
+        messages = script.inputs(snapshot or b"")
+    except script.ScriptError:
+        return False
+    want = [(text_of(m), True, isinstance(m, StructuredInput)) for m in messages]
+    return _turns(relay) == want
 
 
 def _test_checks(
@@ -644,12 +659,7 @@ def _test_checks(
         and audit.get("errors") == []
     )
     checks.append(_check("audit", ok, "audit.json does not exit with 0 with no break and error."))
-    try:
-        messages = script.parse(snapshot or b"")[0]
-    except script.ScriptError:
-        messages = None
-    turns = _turns(data[RELAY])
-    ok = messages is not None and turns == [(m, True) for m in messages]
+    ok = _all_answered(snapshot, data[RELAY])
     text = "The relay record does not have one turn with a reply for each message of the script."
     checks.append(_check("turns", ok, text))
     late = _late_messages(snapshot, data[verdict.FINDINGS])

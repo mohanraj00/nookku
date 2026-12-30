@@ -11829,6 +11829,88 @@ CASES_BY_NAME.update(
         ),
     }
 )
+# Each of these records is a valid record with one change that SPEC.md section 2.5 refuses.
+SPACED_FORM = FORM_TEXT.replace(":", ": ", 1)
+ORDER_PDF = {"bytes": 5, "media_type": "application/pdf", "sha256": sha("order")}
+for name, row in {
+    "structured_not_canonical": {
+        **FORM_TAP,
+        "input": SPACED_FORM,
+        "input_sha256": sha(SPACED_FORM),
+    },
+    "structured_without_its_key": {k: v for k, v in FORM_TAP.items() if k != "structured_input"},
+    "structured_key_not_true": {**FORM_TAP, "structured_input": False},
+    "structured_with_attachments": {**FORM_TAP, "attachments": [ORDER_PDF]},
+    "structured_with_stream": {**FORM_TAP, "stream": stream_info(sse_body(FORM_REPLY))},
+}.items():
+    CASES_BY_NAME[name] = ([row], [FORM_RELAY], {"exit": 2, "errors": ["record_invalid"]})
+CASES_BY_NAME["structured_not_from_a_script"] = (
+    [FORM_TAP],
+    [{**FORM_RELAY, "harness": "claude-code"}],
+    {"exit": 2, "errors": ["record_invalid"]},
+)
+
+# The input line of version 2 (SPEC.md section 6). `structured` starts the tap with an entry that
+# declares structured input. The canonical text of the row does not come from the implementation.
+FORM_INPUT = {"value": {"gift": True, "date": "2028-05-12"}, "name": "delivery", "kind": "form"}
+
+
+def req_v2(history: list, **turn: Any) -> str:
+    body = {"v": 2, "id": "m-1", "session": "t-1", **turn, "history": history}
+    return json.dumps(body, ensure_ascii=False)
+
+
+FORM_ROW = {
+    "type": "exchange",
+    "v": "0.6",
+    "input": FORM_TEXT,
+    "structured_input": True,
+    "status": 200,
+    "reply": R1,
+}
+CONTRACT_CASES.update(
+    {
+        "structured_input_is_forwarded": {
+            "structured": True,
+            "requests": [req_v2(HISTORY, input=FORM_INPUT)],
+            "agent": [{"lines": [out(reply=R1)]}],
+            "forwarded": [0],
+            "http": [200],
+            "rows": [FORM_ROW],
+        },
+        "structured_history_with_a_text_message": {
+            "structured": True,
+            "requests": [req_v2([{"input": FORM_INPUT, "reply": R1}], message=M2)],
+            "agent": [{"lines": [out(reply=R2)]}],
+            "forwarded": [0],
+            "http": [200],
+            "rows": [{"type": "exchange", "input": M2, "status": 200, "reply": R2}],
+        },
+        "structured_input_not_declared": {
+            "requests": [req_v2([], input=FORM_INPUT)],
+            "agent": [],
+            "forwarded": [],
+            "http": [400],
+            "rows": [UNPARSED_POST],
+        },
+        "structured_version_with_text_only": {
+            "structured": True,
+            "requests": [req_v2(HISTORY, message=M2)],
+            "agent": [],
+            "forwarded": [],
+            "http": [400],
+            "rows": [UNPARSED_POST],
+        },
+        "structured_turn_with_message_and_input": {
+            "structured": True,
+            "requests": [req_v2([], message=M2, input=FORM_INPUT)],
+            "agent": [],
+            "forwarded": [],
+            "http": [400],
+            "rows": [UNPARSED_POST],
+        },
+    }
+)
 
 
 # Notes cases (SPEC.md section 2.3). Each case is a notes.jsonl and what the reader

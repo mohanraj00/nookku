@@ -34,7 +34,7 @@ Each row of the table gives the releases with the same values. The data is [matr
 | 0.6.0 to 0.6.2 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4` | `0.1`, `0.2`, `0.3`, `0.4` | `1`, with the optional `adjudications` and `issues` |
 | 0.7.0 | `nookku` | `0.3` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
 | 1.0.0 to 1.2.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `issues` |
-| 1.3.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
+| 1.3.0 to 1.4.0 | `nookku` | `1.0` | `0.2`, `0.3`, `0.4`, `0.5` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
 | Unreleased | `nookku` | `1.1` | `0.2`, `0.3`, `0.4`, `0.5`, `0.6` | `0.1`, `0.2`, `0.3`, `0.4`, `0.5`, `0.6` | `1`, with the optional `adjudications` and `citation_evidence` and `issues` |
 
 Each row version after `0.2` is for some rows only:
@@ -110,7 +110,7 @@ Do not run `nookku trace` to make a gate result usable for the other version. Th
 
 ## The formats of 1.4.0
 
-1.4.0 writes and reads the same row versions as 1.3.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.3.0 and later" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
+1.4.0 writes and reads the same row versions as 1.3.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.3.0 to 1.4.0" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
 
 - **`verdict.json`** stays version 1. `classes` has 1 more object in each test, for the new class `entry_failed` ([#861](https://github.com/mohanraj00/nookku/issues/861)). The `count` of this class is `null` if Nookku does not know how the [entry](glossary.md#entry) ended. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) gives the types.
 - **`findings.json`** gets the class `entry_failed` in `counts` of each test.
@@ -156,6 +156,7 @@ A reader refuses a row version that it does not know. The [audit](glossary.md#au
 | 0.3.0 | The row of a failed stream has the version `0.3`. | 0.2.0 refuses a record with a failed stream. |
 | 0.5.8 | A tap record of a streamed reply has `stream_part` or `websocket_frame` rows with the version `0.4`. | 0.5.7 and older read only `0.1` to `0.3`. They refuse a tap record of a streamed reply ([upgrade.md](../how-to/upgrade.md#058), [#517](https://github.com/mohanraj00/nookku/issues/517)). |
 | 0.7.0 | A row with attachments has the version `0.5`. | 0.6.2 and older refuse a record with an attachment ([upgrade.md](../how-to/upgrade.md#070)). |
+| Unreleased | An exchange or a turn with structured input has the version `0.6`. | 1.4.0 and older refuse a record with structured input ([upgrade.md](../how-to/upgrade.md#unreleased)). |
 
 A record with none of the new rows has only row versions that the older release reads.
 

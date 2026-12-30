@@ -1,0 +1,18 @@
+{
+ "structured": true,
+ "requests": [
+  "{\"v\": 2, \"id\": \"m-1\", \"session\": \"t-1\", \"message\": \"Ünïcödé check: can I pay in € or ₹? Ça marche?\", \"input\": {\"value\": {\"gift\": true, \"date\": \"2028-05-12\"}, \"name\": \"delivery\", \"kind\": \"form\"}, \"history\": []}"
+ ],
+ "agent": [],
+ "forwarded": [],
+ "http": [
+  400
+ ],
+ "rows": [
+  {
+   "type": "unparsed",
+   "method": "POST",
+   "path": "/"
+  }
+ ]
+}

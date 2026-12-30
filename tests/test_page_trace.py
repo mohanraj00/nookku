@@ -88,6 +88,14 @@ def test_the_steps_are_grouped_by_the_turn_of_their_reply(tmp_path: Path) -> Non
     assert all("turn" not in s and trace.CALL_ID not in s for s in second["steps"])
 
 
+def test_a_structured_turn_keeps_its_exchange(tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    for name in ("tap.jsonl", "relay.jsonl"):
+        shutil.copy(ROOT / "conformance" / "cases" / "structured_clean" / name, folder / name)
+    data = page_trace.steps(folder, running=False)
+    assert [t["exchange"] for t in data["turns"]] == [1, 2]
+
+
 def test_after_the_end_the_steps_come_from_trace_jsonl(tmp_path: Path) -> None:
     folder = toy_shop(tmp_path)
     live = page_trace.steps(folder, running=False)

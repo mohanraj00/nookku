@@ -1,0 +1,27 @@
+{
+ "structured": true,
+ "requests": [
+  "{\"v\": 2, \"id\": \"m-1\", \"session\": \"t-1\", \"message\": \"Ünïcödé check: can I pay in € or ₹? Ça marche?\", \"history\": [{\"input\": {\"value\": {\"gift\": true, \"date\": \"2028-05-12\"}, \"name\": \"delivery\", \"kind\": \"form\"}, \"reply\": \"## Returns  \\nYou can return order #4471 within 30 days.\\n\\n| item | status |\\n|---|---|\\n| mug | eligible |\"}]}"
+ ],
+ "agent": [
+  {
+   "lines": [
+    "{\"v\": 1, \"id\": \"m-1\", \"reply\": \"Café policy: we accept € and ₹. Résumé of fees: none.\"}"
+   ]
+  }
+ ],
+ "forwarded": [
+  0
+ ],
+ "http": [
+  200
+ ],
+ "rows": [
+  {
+   "type": "exchange",
+   "input": "Ünïcödé check: can I pay in € or ₹? Ça marche?",
+   "status": 200,
+   "reply": "Café policy: we accept € and ₹. Résumé of fees: none."
+  }
+ ]
+}

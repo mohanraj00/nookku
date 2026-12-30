@@ -326,9 +326,9 @@ Each timeout on the relay path ends before the next one, so that each part gets 
 
 | Order | Timeout | Seconds |
 |---|---|---|
-| 1 | The agent timeout of the tap, the same in HTTP mode and stdio mode | [240](src/nookku/stdio.py#L27) |
+| 1 | The agent timeout of the tap, the same in HTTP mode and stdio mode | [240](src/nookku/stdio.py#L29) |
 | 2 | The tap answers the relay, at most 5 seconds after the agent timeout | [245](tests/test_timeouts.py#L21) |
-| 3 | The relay waits for the tap of a test (section 7) | [270](src/nookku/state.py#L21) |
+| 3 | The relay waits for the tap of a test (section 7) | [270](src/nookku/state.py#L23) |
 | 3 | The relay waits for the tap of section 4.1 | [280](src/nookku/kit.py#L33) |
 | 4 | The harness stops the `UserPromptSubmit` hook | [300](src/nookku/kit.py#L36) |
 
@@ -1732,7 +1732,7 @@ A link names one answer of one test. It is an object with these keys. Another ke
 | Key | Type | Meaning |
 |---|---|---|
 | `test` | string | The name of a test of the gate file. |
-| `question` | string | The exact message of the script. |
+| `question` | string | The exact message of the script. For a structured input, it is the canonical JSON text of the input object (section 6). The answer key checks the input type of the turn. |
 | `check` | string | `answer_key_mismatch`. This version accepts no other check. |
 | `turn` | integer | Optional. The number of the message in the script, from 1. It is necessary only if the script has the message more than one time. |
 

@@ -1,0 +1,1 @@
+{"v": "0.6", "type": "exchange", "ts": 1.0, "input": "{\"kind\": \"form\",\"name\":\"delivery\",\"value\":{\"date\":\"2028-05-12\",\"gift\":true}}", "input_sha256": "8c044b35383f6282c72e61f04fa45be41e85de33900f6608171f621628dea8e3", "status": 200, "reply": "Order ready.", "reply_sha256": "dc233cc5e6521f49cc932af0b51ac24bf48d866e9c5569d1510c21c3a896551a", "structured_input": true}

@@ -75,7 +75,12 @@ def test_contract_case(case_dir: Path, tmp_path: Path) -> None:
     script.write_text(SCRIPTED)
     argv = [sys.executable, str(script), str(case_dir / "case.json"), str(got)]
     agent = Agent(argv, tmp_path, tmp_path / "app.log", timeout=1)
-    tap = StdioTap(("127.0.0.1", 0), agent, tmp_path / "tap.jsonl")
+    tap = StdioTap(
+        ("127.0.0.1", 0),
+        agent,
+        tmp_path / "tap.jsonl",
+        structured=case.get("structured", False),
+    )
     agent.start()
     start_in_thread(tap)
     try:
@@ -95,7 +100,7 @@ def test_contract_case(case_dir: Path, tmp_path: Path) -> None:
     assert len(rows) == len(case["rows"])
     for row, want in zip(rows, case["rows"], strict=True):
         assert {k: row.get(k) for k in want} == want
-        assert row["v"] == "0.2"
+        assert row["v"] == want.get("v", "0.2")
         if row["type"] == "exchange":
             assert row["started"] <= row["ts"]
 
