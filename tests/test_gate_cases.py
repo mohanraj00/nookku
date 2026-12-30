@@ -256,14 +256,11 @@ def test_a_ledger_with_an_earlier_list_that_the_gate_file_does_not_name_is_refus
     folder = Path(out["gate"])
     ledger = json.loads((folder / "run.json").read_text())
     inputs = {
-        p.name: {f.name: f.read_bytes() for f in p.iterdir()}
-        for p in (folder / "inputs").iterdir()
+        p.name: {f.name: f.read_bytes() for f in p.iterdir()} for p in (folder / "inputs").iterdir()
     }
     data = (folder / "gate.json").read_bytes()
     evidence = gate.read_evidence(ledger)
     assert gate.compute(folder.name, data, inputs, ledger, evidence)["verdict"] == "pass"
     for digest in ("0" * 64, 7):
-        with pytest.raises(gate.GateError, match="previous_cases of run.json"):
-            gate.compute(
-                folder.name, data, inputs, {**ledger, "previous_cases": digest}, evidence
-            )
+        with pytest.raises(gate.GateError, match=r"previous_cases of run\.json"):
+            gate.compute(folder.name, data, inputs, {**ledger, "previous_cases": digest}, evidence)
