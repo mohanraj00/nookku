@@ -1751,7 +1751,7 @@ The toy shop has the variant `old-stock`, which reads the count of yesterday:
 
 **The run of the variants.** The variants run only if the normal subject has the verdict `pass`. The run reads the proof files before the first variant. Each variant runs its tests from the copies in `inputs/`, with the entry of the variant and with no other change. Each test has its own test folder. The tests of a variant can change the state of the project, for example a database. The user must make this state new for each test.
 
-**The time limit of a variant.** At the limit, the gate stops the test: the bridge closes the stdin of the entry, and then it stops the process group with SIGTERM and with SIGKILL (section 7.2). The gate starts no other test of this variant. It writes the name of the test into `run.json`. The stop of the test comes after the limit, so a test can end some seconds later. The limit reads the clock from the start of the first test of the variant, so the end of each test before the last one counts.
+**The time limit of a variant.** At the limit, the gate stops the test: the bridge closes the stdin of the entry, and then it stops the process group with SIGTERM and with SIGKILL (section 7.2). The gate starts no other test of this variant. It writes the name of the test into `run.json`. The stop of the test comes after the limit, so a test can end some seconds later. The limit reads the clock from the start of the first test of the variant, so the start of each test and the end of each test before the last one count.
 
 **The result of a variant.** The first row that applies gives the `result` and the `reason`:
 
@@ -1763,7 +1763,7 @@ The toy shop has the variant `old-stock`, which reads the count of yesterday:
 | 4 | The time limit of the variant ended a test. | `timeout` | `time_limit` |
 | 5 | No test of the part started. | `not_started` | `start_failed` |
 | 6 | A test of the part has no test id, or `run.json` does not have one row for it. | `run_error` | `test_not_run` |
-| 7 | The check `evidence` of a test fails. | `run_error` | `record_not_valid` |
+| 7 | The check `evidence` of a test fails, or its `trace.jsonl` is not the file that `run.json` pins. | `run_error` | `record_not_valid` |
 | 8 | The check `turns` of a test fails: a message has no reply. | `run_error` | `no_reply` |
 | 9 | Another check of a test fails that is not `verdict` or `limits`, or `verdict.json` is not the computed verdict or has a problem. | `run_error` | `record_not_valid` |
 | 10 | The manifest of a test does not tell how the entry ended (section 7.2). | `run_error` | `entry_end_unknown` |
@@ -1817,7 +1817,7 @@ The result of each proof file names each failure with one of these reasons:
 
 The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inconclusive`, and 1 if it is `fail` or the result cannot be sealed or verified.
 
-**A stop of the gate.** If `nookku gate run` gets SIGINT or SIGTERM, it ends the current test, starts no other test, and writes no result. In untrusted entry mode, it proves the stop of the entry as for each test. Then it ends with the same signal. The gate folder has no seal, so `nookku gate verify` cannot use it. If the gate gets SIGKILL, it can do nothing, for example at the time limit of a program that calls it. The bridge of a test in the default mode then ends the test itself (section 7.10, "The owner of a test"). In untrusted entry mode, the bridge is in the gate process, so processes of the entry can continue. The next run with the account stops them before its first test, and an entry pod ends at its own deadline.
+**A stop of the gate.** If `nookku gate run` gets SIGINT or SIGTERM, it ends the current test, starts no other test, and writes no result. In untrusted entry mode, it proves the stop of the entry as for each test. Then it ends with the same signal. The gate folder has no seal, so `nookku gate verify` cannot use it. If the signal comes after the start of the write of `result.json`, the run is complete: it ignores the signal, prints its result and exits with the code of the result. If the gate gets SIGKILL, it can do nothing, for example at the time limit of a program that calls it. The bridge of a test in the default mode then ends the test itself (section 7.10, "The owner of a test"). In untrusted entry mode, the bridge is in the gate process, so processes of the entry can continue. The next run with the account stops them before its first test, and an entry pod ends at its own deadline.
 
 **`run.json`.** The ledger of the run:
 

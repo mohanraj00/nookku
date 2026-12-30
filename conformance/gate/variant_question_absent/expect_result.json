@@ -133,7 +133,7 @@
       },
       "result": "missed",
       "reason": "question_absent",
-      "text": "The script does not ask the question of the variant. The variant ran 1 of 2 tests. The result says nothing about the other tests.",
+      "text": "The script does not ask the question of the variant. The variant did not run.",
       "tests": [
         {
           "name": "stock",

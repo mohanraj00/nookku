@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, gate_release_cli, gate_trust, seal
+from nookku import bridge, gate_release_cli, gate_trust, gate_write, seal
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_help: str) -> None:
@@ -65,7 +65,12 @@ def _ended_by_signal() -> Iterator[None]:
     stop of the gate"). The run then has no result."""
     got: list[int] = []
 
+    gate_write.SEALING.clear()
+
     def stop(sig: int, _: object) -> None:
+        if gate_write.SEALING.is_set():
+            # The run is complete. It prints its result and exits with the code of the result.
+            return
         # A second signal must not stop the end of the test.
         for each in (signal.SIGTERM, signal.SIGINT):
             signal.signal(each, signal.SIG_IGN)

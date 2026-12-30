@@ -277,3 +277,65 @@ def test_a_stopped_gate_run_leaves_no_process_and_no_result(tmp_path: Path) -> N
     wait_for(lambda: not any(running(p) for p in pids), f"{pids} still run")
     [folder] = (root / ".nookku" / "gates").iterdir()
     assert not (folder / gate.RESULT).exists() and not (folder / seal.SEAL).exists()
+
+
+@pytest.mark.parametrize("number", [0, 1])
+def test_a_changed_trace_of_each_test_of_a_variant_is_not_a_find(
+    number: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The run pins the trace of each test, also if somebody makes a new seal of the test."""
+    root = shop(tmp_path, only("no-refusal"))
+    code, out = run(root, capsys, {"no-refusal": "sha256:n0"})
+    assert code == 0, out
+    test = root / ".nookku" / "tests" / out["result"]["variants"][0]["tests"][number]["test"]
+    with (test / "trace.jsonl").open("a") as fh:
+        fh.write("\n")
+    (test / seal.SEAL).unlink()
+    seal.copy_path(test.name).unlink()
+    seal.write(test)
+    folder = Path(out["gate"])
+    ledger = json.loads((folder / "run.json").read_text())
+    inputs = {
+        p.name: {f.name: f.read_bytes() for f in p.iterdir()} for p in (folder / "inputs").iterdir()
+    }
+    data = (folder / "gate.json").read_bytes()
+    result = gate.compute(folder.name, data, inputs, ledger, gate.read_evidence(ledger))
+    [variant] = result["variants"]
+    assert (variant["result"], variant["reason"]) == ("run_error", "record_not_valid")
+    ledger["variants"][0]["tests"][0]["test"] = []
+    with pytest.raises(gate.LedgerError, match="is not a test id"):
+        gate.compute(folder.name, data, inputs, ledger, gate.read_evidence(ledger))
+
+
+def test_a_proof_file_never_reads_the_egress_answer_of_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The run removes its egress answer before it reads the proof files."""
+
+    def change(top: dict[str, Any]) -> None:
+        top.pop("variants")
+        top["proofs"] = [{"path": ".nookku/discovery.json", "max_age": 3600}]
+
+    root = shop(tmp_path, change)
+    discovery.register(root, discovery.make())
+    assert discovery.path(root) == root / ".nookku" / "discovery.json"
+    code, out = run(root, capsys, {})
+    assert code == 1
+    assert out["result"]["reasons"] == [{"proof": ".nookku/discovery.json", "check": "missing"}]
+
+
+def test_a_signal_after_the_result_does_not_stop_a_complete_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = shop(tmp_path, lambda top: top.pop("variants"))
+    write = seal.write
+
+    def late(folder: Path) -> Any:
+        done = write(folder)
+        if folder.name.startswith(gate.PREFIX):
+            signal.raise_signal(signal.SIGTERM)
+        return done
+
+    monkeypatch.setattr(seal, "write", late)
+    code, out = run(root, capsys, {})
+    assert code == 0 and out["result"]["verdict"] == "pass"

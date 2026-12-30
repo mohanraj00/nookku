@@ -415,51 +415,54 @@ def _run(
             row, out = execute(plan, f"Test {name}", {}, extra)
             rows.append(row)
             lines += out
-        # A test can make a proof file, so the run reads each one after the last test. The gate
-        # keeps the bytes and seals only these bytes.
-        for n, proof in enumerate(declared_proofs, 1):
-            path = base / proof["path"]
-            problem = None if runner is None else gate_pod.read_proof(runner, path)
-            body, modified, error = read_proof(path) if problem is None else (None, None, problem)
-            proof_rows.append(proof_row(proof["path"], body, modified, int(time.time()), error))
-            if body is not None:
-                proof_bytes[n] = body
-        if "proofs" in read_top(data):
-            ledger["proofs"] = proof_rows
-        if variants:
-            plans = {plan[0]["name"]: plan for plan in planned}
-
-            def try_fault(
-                variant: dict[str, Any], name: str, limit: Limit
-            ) -> tuple[dict[str, Any], list[str]]:
-                test, snapshot, error, _, _ = plans[name]
-                plan = (
-                    {**test, "entry": variant["entry"]},
-                    snapshot,
-                    error,
-                    pins[variant["name"]],
-                    None,
-                )
-                label = f"Variant {variant['name']}: Test {name}"
-                return execute(plan, label, {"limit": limit}, (gate_variants.TRACE,))
-
-            evidence = read_evidence(ledger)
-            normal = compute(folder.name, data, held, ledger, evidence, proof_bytes)
-            ledger[gate_variants.KEY] = gate_variants.run(
-                variants,
-                variant_digests,
-                gate_variants.not_run(variants, normal, held, rows, evidence),
-                try_fault,
-                lines,
-            )
     finally:
-        # The run used the answer for each test. The next run needs a new answer.
+        # The run used the answer for each test. The next run needs a new answer. A variant gets
+        # the answer that the run read at its start.
         discovery.take(root)
+    # A test can make a proof file, so the run reads each one after the last test. The gate
+    # keeps the bytes and seals only these bytes.
+    for n, proof in enumerate(declared_proofs, 1):
+        path = base / proof["path"]
+        problem = None if runner is None else gate_pod.read_proof(runner, path)
+        body, modified, error = read_proof(path) if problem is None else (None, None, problem)
+        proof_rows.append(proof_row(proof["path"], body, modified, int(time.time()), error))
+        if body is not None:
+            proof_bytes[n] = body
+    if "proofs" in read_top(data):
+        ledger["proofs"] = proof_rows
+    if variants:
+        plans = {plan[0]["name"]: plan for plan in planned}
+
+        def try_fault(
+            variant: dict[str, Any], name: str, limit: Limit
+        ) -> tuple[dict[str, Any], list[str]]:
+            test, snapshot, error, _, _ = plans[name]
+            plan = (
+                {**test, "entry": variant["entry"]},
+                snapshot,
+                error,
+                pins[variant["name"]],
+                None,
+            )
+            label = f"Variant {variant['name']}: Test {name}"
+            return execute(plan, label, {"limit": limit}, (gate_variants.TRACE,))
+
+        evidence = read_evidence(ledger)
+        normal = compute(folder.name, data, held, ledger, evidence, proof_bytes)
+        ledger[gate_variants.KEY] = gate_variants.run(
+            variants,
+            variant_digests,
+            gate_variants.not_run(variants, normal, held, rows, evidence),
+            try_fault,
+            lines,
+        )
     if runner is not None:
         ledger[gate_trust.FIELD] = trust_of(runner)
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
     gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
+    # From here, a stop signal waits: a sealed result is a complete run (gate_write.SEALING).
+    gate_write.SEALING.set()
     gate_write.replace(folder / RESULT, (json_text(result, indent=1) + "\n").encode("utf-8"))
     try:
         seal.write(folder)
@@ -740,6 +743,8 @@ def compute(
         problems.append("run.json does not have one row for each declared test.")
     every = [*rows, *gate_variants.ledger_rows(ledger)]
     ids = [r.get("test") for r in every if isinstance(r, dict) and r.get("test") is not None]
+    if not all(isinstance(test, str) for test in ids):
+        raise LedgerError("run.json has a test that is not a test id")
     if len(ids) != len(set(ids)):
         problems.append("run.json names one test for 2 declared tests.")
     tests = []
