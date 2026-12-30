@@ -81,6 +81,26 @@ def test_a_limit_ends_the_test_and_each_process_of_the_entry(tmp_path: Path) -> 
     assert manifest["entry_exit"]["stopped_by"] == "SIGTERM"
 
 
+def test_the_owner_writes_no_row_after_the_seal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner can be slow after the last reply, for example on a computer with much work."""
+    root = shop(tmp_path)
+    send = bridge.send
+
+    def slow(cur: dict[str, Any], *given: Any, **more: Any) -> Any:
+        result = send(cur, *given, **more)
+        wait_for((Path(cur["dir"]) / seal.SEAL).exists, "the test folder has no seal")
+        return result
+
+    monkeypatch.setattr(bridge, "send", slow)
+    limit = Limit(3.0)
+    passed, lines, folder = bridge.run_script(root, root / "stock.jsonl", limit=limit)
+    assert not passed and limit.fired
+    assert seal.verify(folder)["intact"]
+    assert "Turns: 0 of 1 messages" in lines
+
+
 def test_a_stop_signal_during_the_start_stops_the_entry(tmp_path: Path) -> None:
     root = shop(tmp_path)
     folder, _ = bridge._prepare_start(root, None, root / "stock.jsonl", None, None, None, None)
