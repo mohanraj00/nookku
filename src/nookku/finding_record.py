@@ -437,6 +437,11 @@ class _Test:
         """One record with the fields that each kind has. `more` gives the other fields."""
         if not self.turns:
             raise ExportError(f"Test {self.name}: {TAP} has no exchange.")
+        if any(self.structured_inputs):
+            raise ExportError(
+                f"Test {self.name}: finding record version 1 cannot preserve structured input. "
+                "Use the sealed test and its saved script."
+            )
         names = [*SOURCES[kind], *([self.script[0]] if self.script else [])]
         record = {
             "record": NAME,

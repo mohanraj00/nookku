@@ -1517,7 +1517,7 @@ def test_run_script_starts_no_test_for_a_bad_entry_or_script(
 
 
 def test_structured_input_refusal_and_replay(tmp_path: Path, homes: tuple) -> None:
-    from nookku import answer_key, gate_answers, replay, script_save
+    from nookku import answer_key, finding_record, gate_answers, replay, script_save
     from nookku.record import read_rows
 
     example = ROOT / "examples" / "toy-shop-structured"
@@ -1557,6 +1557,27 @@ def test_structured_input_refusal_and_replay(tmp_path: Path, homes: tuple) -> No
     )
     assert [r.get("structured_input", False) for r in relay_turns(again)] == want["typed"]
     assert seal.verify(again)["intact"] == want["replay"]["seal_intact"]
+    # Finding records of the current major version cannot reproduce a typed script.
+    added = [
+        "evaluation",
+        "add",
+        again.name,
+        "--root",
+        str(root),
+        "--author",
+        "Asha",
+        "--class",
+        "business_rule",
+        "--turn",
+        "3",
+        "--evidence",
+        "turn 3",
+        "--text",
+        "The order has the wrong result.",
+    ]
+    assert main(added) == 0
+    with pytest.raises(finding_record.ExportError, match="cannot preserve structured input"):
+        finding_record.of_test(again, "sha256:toy")
 
 
 ERROR_APP = """

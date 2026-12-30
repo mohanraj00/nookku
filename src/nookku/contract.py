@@ -43,7 +43,7 @@ def _object(line: bytes, what: str, versions: tuple[int, ...] = (VERSION,)) -> d
         raise ContractError(f"the {what} has a raw line end")
     try:
         data = json.loads(line.decode("utf-8"), parse_constant=_no_constant)
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise ContractError(f"the {what} is not UTF-8 JSON") from None
     if not isinstance(data, dict):
         raise ContractError(f"the {what} is not a JSON object")
@@ -73,6 +73,8 @@ def parse_input_request(
     data = _object(body, "request", (VERSION, INPUT_VERSION) if structured else (VERSION,))
     v2 = data["v"] == INPUT_VERSION
     if v2:
+        if type(data["v"]) is not int:
+            raise ContractError("the request version must be an integer")
         try:
             data = json.loads(body, object_pairs_hook=unique_keys, parse_constant=_no_constant)
         except (ValueError, RecursionError) as e:
@@ -88,6 +90,12 @@ def parse_input_request(
         if not isinstance(turn, dict) or not isinstance(turn.get("reply"), str):
             raise ContractError("each history turn needs a string 'reply'")
         history.append((_read_input(turn, v2), turn["reply"]))
+    if (
+        v2
+        and not isinstance(message, StructuredInput)
+        and not any(isinstance(value, StructuredInput) for value, _ in history)
+    ):
+        raise ContractError("a version 2 request needs structured input in the turn or history")
     return data["id"], message, history
 
 

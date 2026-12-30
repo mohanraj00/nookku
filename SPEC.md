@@ -3236,6 +3236,7 @@ The export fails closed. It prints no record and exits with 2 if one of these is
 - The seal of the test folder is not intact (section 7.4). For a test of a gate run, the copy of the seal must also be `same`.
 - A record of the test folder is not valid: `tap.jsonl`, `adjudications.jsonl` with the rules of the reader of section 7.17, `evaluation.json` (section 9.4), or the answer key copy (section 7.17).
 - A turn of an adjudication or of an issue row is not a turn of `tap.jsonl`.
+- A record to export comes from a test with structured input. Major version 1 of the finding record cannot preserve its input type. Use the sealed test and its saved script.
 - A confirmed mismatch has no field with the match `exact` or `number` that does not match, only fields with `absent` (section 7.17). `match` is a closed set of major version 1, so a record of this version cannot hold the rule.
 - The subject breaks the rule of section 7.15, or a test has no `--subject`.
 - For a gate run: the seal of the gate folder is not intact with a `same` copy, `run.json` and `result.json` do not agree on the subject, a test folder does not exist, or a pinned file of a test other than `verdict.json` does not have its pinned SHA-256 in the seal of the test.

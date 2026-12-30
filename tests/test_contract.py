@@ -198,6 +198,12 @@ def test_version_two_carries_input_and_history_without_text_conversion() -> None
     )
 
 
+def test_version_two_with_only_text_is_refused() -> None:
+    line = b'{"v":2,"id":"m","session":"t","message":"Hi","history":[]}'
+    with pytest.raises(contract.ContractError, match="needs structured input"):
+        contract.parse_input_request(line, structured=True)
+
+
 @pytest.mark.parametrize(
     "line",
     [
