@@ -55,10 +55,10 @@ Docs, commit messages and issues use the maintainer's voice under ASD-STE100 rul
 
 ```bash
 make check
-uv run python conformance/build.py && git diff --exit-code conformance/
+uv run python conformance/build.py --check
 ```
 
-The `check` target of the `Makefile` runs ruff, the format check, mypy, pytest, the stealth gate and the two plugin checks. The second command is the conformance check of the CI job `lint` ([ci.yml](.github/workflows/ci.yml)). It writes the conformance cases again and fails if a file changes.
+The `check` target of the `Makefile` runs ruff, the format check, mypy, pytest, the stealth gate and the two plugin checks. The second command is the conformance check of the CI job `lint` ([ci.yml](.github/workflows/ci.yml)). It writes the conformance cases again and fails if a file changes, is gone or is new. A new case is not a difference after `git add`.
 
 ## Proofs (local only)
 

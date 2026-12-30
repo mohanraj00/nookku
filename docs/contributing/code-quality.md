@@ -88,7 +88,7 @@ A check is a test, a lint rule, a conformance case or a CI step. "Review" means 
 
 - `tests/test_conformance.py::test_case` runs each case in `conformance/cases/`.
 - Seeded faults: `tests/test_trace.py::test_case` runs each trace case, and `tests/test_trace.py::test_each_check_has_a_seeded_fault` fails if a check of `trace.CHECKS` has no expected finding in a case ([#546](https://github.com/mohanraj00/nookku/issues/546)).
-- The CI step "Conformance cases are up to date" runs `conformance/build.py` and fails on a diff.
+- The CI step "Conformance cases are up to date" runs `conformance/build.py --check`. It fails if a file changed, is gone or is new (`tests/test_conformance_check.py`).
 - Review item in AGENTS.md: "A change to the record format or to the audit with no SPEC.md change and no hand-written conformance case."
 - Unicode: [#43](https://github.com/mohanraj00/nookku/issues/43) and [#65](https://github.com/mohanraj00/nookku/issues/65) added conformance cases and a test for each writer.
 - One reader: `tests/test_conformance.py::test_the_plugin_reads_each_relay_line_like_the_python_reader` checks the shared `RELAY_LINES` table ([#71](https://github.com/mohanraj00/nookku/issues/71)).
