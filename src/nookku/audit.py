@@ -22,7 +22,6 @@ from nookku.record import (
 )
 from nookku.structured_input import Input, StructuredInput, text_of
 
-
 CHECKS = [
     "altered_input",
     "injected_input",

@@ -150,9 +150,11 @@ def run_script(
         messages, during = script.inputs(data), script.timing(data)
     except script.ScriptError as e:
         raise bridge.BridgeError(str(e)) from None
-    if any(isinstance(message, StructuredInput) for message in messages):
-        if not bridge.load_config(root, entry_name, read_key=False).structured_input:
-            raise bridge.BridgeError("the selected entry does not declare structured input")
+    if (
+        any(isinstance(message, StructuredInput) for message in messages)
+        and not bridge.load_config(root, entry_name, read_key=False).structured_input
+    ):
+        raise bridge.BridgeError("the selected entry does not declare structured input")
     with _running(
         root, script_path, entry_name, egress, play, account, entry_env, answers, limit
     ) as cur:

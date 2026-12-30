@@ -74,7 +74,6 @@ from nookku.state import (
     remember_tests_dir,
     tests_dir,
 )
-from nookku.structured_input import Input, StructuredInput
 
 # The state functions are in nookku.state. These names keep the imports of bridge working.
 from nookku.state import TIMEOUT as TIMEOUT
@@ -91,6 +90,7 @@ from nookku.state import send as send
 from nookku.state import state as state
 from nookku.stdio import STRAY_HINT
 from nookku.stdio import TIMEOUT as AGENT_TIMEOUT
+from nookku.structured_input import Input, StructuredInput
 
 if TYPE_CHECKING:
     from nookku.bridge_script import Limit
