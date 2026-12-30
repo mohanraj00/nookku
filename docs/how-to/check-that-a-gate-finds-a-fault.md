@@ -1,6 +1,6 @@
 # Check that a gate finds a fault
 
-Release: the next minor release after 1.3.0. New: the key `variants` of a gate file.
+Release: nookku 1.4.0. New in 1.4.0: the key `variants` of a gate file.
 
 A gate can be green because its tests ask nothing about the important behavior. A fault variant shows that a test of the gate can fail. It is a start of your app with 1 planted fault. The gate runs your app first, and then each variant. It passes only if your app passes and the gate finds each planted fault. The check uses no model. [SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Fault variants", gives each rule.
 

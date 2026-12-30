@@ -1,6 +1,6 @@
 # The gate result contract
 
-Release: nookku 1.3.0.
+Release: nookku 1.4.0.
 
 A rollout controller reads the result of a gate run to decide if it promotes a new version of an app. This page is the contract of that result, version 1: the fields, their types, the rule of the controller, the exit codes, the JSON output of `nookku gate verify` and the rule for a change ([#713](https://github.com/mohanraj00/nookku/issues/713)). [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives each rule of a gate run. [Gate a rollout on a gate result](../how-to/gate-a-rollout.md) shows the steps with an example.
 
@@ -167,7 +167,7 @@ These additions came in 1.3.0. Each one is a change of the first list, so `v` st
 | `answers` | A new value of `check`, in `reasons` and in the checks of a test. | Only for a test with the key `answers` of the gate file. The test used the answer key that the run read before the first test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The answer key of a test", [#806](https://github.com/mohanraj00/nookku/issues/806)). |
 | The runner `pod` | A second value of `entry_trust`: `{"mode": "untrusted", "runner": "pod"}`. | The entry of each test ran in its own pod, and the gate proved the stop of its container from the pod object of the cluster API ([SPEC.md section 7.15](../../SPEC.md#the-pod-runner), [#788](https://github.com/mohanraj00/nookku/issues/788)). Nookku 1.2.0 and older refuse this value in `nookku gate verify` and exit with 2. |
 
-These additions come in the next minor release. Each one is a change of the first list, so `v` stays 1:
+These additions came in 1.4.0. Each one is a change of the first list, so `v` stays 1:
 
 | Addition | Where | Meaning |
 |---|---|---|

@@ -1,6 +1,6 @@
 # `nookku faults`
 
-Release: nookku 1.3.0.
+Release: nookku 1.4.0.
 
 ```text
 nookku faults [--cases PATH] [--json]

@@ -1,6 +1,6 @@
 # Compatibility
 
-Release: nookku 1.3.0.
+Release: nookku 1.4.0.
 
 This page tells which Nookku versions read which records. It also gives the rule for a change of the format, the freeze of `verdict.json` version 1, and the upgrade path of an older record ([#579](https://github.com/mohanraj00/nookku/issues/579)).
 

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Release: nookku 1.3.0. New in 0.7.0: the sealed refusal record of a refused start.
+Release: nookku 1.4.0. New in 0.7.0: the sealed refusal record of a refused start.
 
 If you see a problem but no error text, find the problem in [Symptoms](#symptoms). If you have an error text, find it in the sections after Symptoms. Each of these sections gives a real error text from the code, its cause and the fix. The source file of each text is in parentheses. A part in angle brackets, for example `<test-id>`, changes from run to run.
 
