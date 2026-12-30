@@ -119,7 +119,6 @@ def command(
         say(f"nookku: {error}", {"error": error})
         return 2
     root = args.root.resolve()
-    lines: list[str] = []
     if args.gate_command == "run":
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
@@ -138,6 +137,7 @@ def command(
                 more["entry_account"] = args.entry_account
             with _ended_by_signal():
                 folder, lines = gate.run(root, path, args.subject, **more)
+                return _show(args, folder, lines, say)
         except seal.WriteError as e:
             print(f"nookku: {e}", file=sys.stderr)
             if args.json:
@@ -153,6 +153,20 @@ def command(
             say(f"nookku: {text}", {"error": text})
             return 2
         folder = found
+    return _show(args, folder, [], say)
+
+
+def _show(
+    args: argparse.Namespace,
+    folder: Path,
+    lines: list[str],
+    say: Callable[[str, dict[str, Any]], None],
+) -> int:
+    """Verify a gate folder, print its result and return the exit code."""
+    from nookku import gate
+
+    required = getattr(args, "entry_trust", None)
+    strict = getattr(args, "no_entry_supplied", False)
     report, why = gate.verify(folder) if required is None else gate.verify(folder, required)
     head = [*lines, f"Gate {folder.name}: {folder}"]
     if report is None:

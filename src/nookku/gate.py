@@ -445,7 +445,11 @@ def _run(
                 None,
             )
             label = f"Variant {variant['name']}: Test {name}"
-            return execute(plan, label, {"limit": limit}, (gate_variants.TRACE,))
+            try:
+                return execute(plan, label, {"limit": limit}, (gate_variants.TRACE,))
+            finally:
+                # The next run does not get an answer that a variant wrote.
+                discovery.take(root)
 
         evidence = read_evidence(ledger)
         normal = compute(folder.name, data, held, ledger, evidence, proof_bytes)
@@ -461,9 +465,10 @@ def _run(
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
     gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
     result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
+    body = (json_text(result, indent=1) + "\n").encode("utf-8")
     # From here, a stop signal waits: a sealed result is a complete run (gate_write.SEALING).
     gate_write.SEALING.set()
-    gate_write.replace(folder / RESULT, (json_text(result, indent=1) + "\n").encode("utf-8"))
+    gate_write.replace(folder / RESULT, body)
     try:
         seal.write(folder)
     except OSError as e:
