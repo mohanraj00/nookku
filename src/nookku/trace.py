@@ -77,6 +77,7 @@ from .trace_tap import MODEL_HARNESSES as MODEL_HARNESSES
 from .trace_tap import _at as _at
 from .trace_tap import _excerpt as _excerpt
 from .trace_tap import _exchanges as _exchanges
+from .trace_tap import agent_errors
 from .trace_tap import exchange_rows as exchange_rows
 from .trace_tap import matches_model_text as matches_model_text
 from .trace_tap import model_texts as model_texts
@@ -1080,10 +1081,7 @@ def check(
     out: list[dict[str, Any]] = []
     # A call to an MCP server is a call of the app, not an item of the model.
     session_items = [it for it in items if it["kind"] in SESSION_KINDS and it["harness"] != "mcp"]
-    for i, r in enumerate(exchanges, 1):
-        if r.get("status") != 200:
-            what = "a timeout or a crash" if r.get("status") is None else f"status {r['status']}"
-            out.append(_finding("agent_error", i, f"the agent gave {what}"))
+    out += agent_errors(exchanges)
     out += repeated(exchanges, keys["repeated_reply"])
     out += not_from_model(exchanges, items, keys["model_reply_field"], keys["model_reply_match"])
     app = keys["citation_evidence"] == "app"

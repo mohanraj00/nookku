@@ -2018,6 +2018,28 @@ NO_MODEL_CASE = {
     },
 }
 
+# A failed HTTP stream has status 200 and no reply. A complete stream and an empty string
+# reply give no agent_error finding.
+MISSING_REPLY_TEST = "20261006-080000-mr01"
+MISSING_REPLY_CASE = {
+    **NO_MODEL_CASE,
+    "tap": [
+        {**FAILED_STREAM, "started": T0 + 10, "ts": T0 + 20},
+        {**STREAM_TAP[0], "started": T0 + 30, "ts": T0 + 40},
+        window(50, 60, reply=""),
+    ],
+    "manifest": {"test": MISSING_REPLY_TEST, "model_sessions": []},
+    "findings": {
+        **NO_MODEL_CASE["findings"],
+        "test": MISSING_REPLY_TEST,
+        "turns": 3,
+        "counts": counts(agent_error=1),
+        "findings": [
+            {"check": "agent_error", "turn": 1, "detail": "the agent gave status 200 with no reply"}
+        ],
+    },
+}
+
 # Repeated replies (SPEC.md section 8.6): turns 2 and 3 give the same long fallback text, turn 4
 # fails, turns 5 to 7 give the same short text, and turn 8 gives the reply of turn 1 again. The 3
 # cases differ only in the value of repeated_reply in the manifest: none (the default 2), 3 and 0.
@@ -9695,6 +9717,7 @@ TRACE_CASES = {
     "claude_code_api_requests": API_REQUEST_CASE,
     "codex_model_error": CODEX_ERROR_CASE,
     "no_model_sessions": NO_MODEL_CASE,
+    "agent_error_missing_reply": MISSING_REPLY_CASE,
     "otel_toy_shop": OTEL_CASE,
     "otel_structured_output": STRUCTURED_CASE,
     "codex_call_ids": CALL_ID_CASE,
