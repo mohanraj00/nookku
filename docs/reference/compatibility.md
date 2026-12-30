@@ -6,7 +6,7 @@ This page tells which Nookku versions read which records. It also gives the rule
 
 ## Python versions
 
-Nookku supports CPython 3.10 to 3.14 ([pyproject.toml](../../pyproject.toml)). CI runs the tests on each of these versions on Ubuntu, and on 3.10 and 3.14 on macOS. With each version, a reader refuses JSON that nests too deep: the parser of Python 3.10 and 3.11 refuses it from about 1,000 levels, and Nookku refuses it above 10,000 levels on 3.12 to 3.14 ([SPEC.md section 2](../../SPEC.md#2-record-format)).
+Nookku supports CPython 3.10 to 3.14 ([pyproject.toml](../../pyproject.toml)). CI runs the tests on each of these versions on Ubuntu. On macOS, it runs them on 3.14 for a pull request, and on 3.10 and 3.14 for `main` ([ci.yml](../../.github/workflows/ci.yml)). With each version, a reader refuses JSON that nests too deep: the parser of Python 3.10 and 3.11 refuses it from about 1,000 levels, and Nookku refuses it above 10,000 levels on 3.12 to 3.14 ([SPEC.md section 2](../../SPEC.md#2-record-format)).
 
 ## The version numbers
 
