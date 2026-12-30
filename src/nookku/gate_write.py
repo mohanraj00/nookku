@@ -10,9 +10,13 @@ from __future__ import annotations
 import contextlib
 import os
 import stat
+import threading
 from pathlib import Path
 from typing import Any
 
+# Set from the first write of a result until the next run. A stop signal then does not stop the
+# run (SPEC.md section 7.15, "A stop of the gate").
+SEALING = threading.Event()
 GATE_FILE = "gate.json"
 INPUTS = "inputs"
 # The proof copies use numbers from 1 (SPEC.md section 7.15).
