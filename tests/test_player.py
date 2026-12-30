@@ -39,7 +39,9 @@ def request(
 
 
 def rows(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(x) for x in path.read_text().splitlines()]
+    """The rows in the order in which the calls came, which can differ from the lines (#868)."""
+    found = [json.loads(x) for x in path.read_text().splitlines()]
+    return sorted(found, key=lambda row: row["started"])
 
 
 def record(tmp_path: Path, stock: StockServer, calls: list[tuple[str, str, bytes]]) -> Path:
