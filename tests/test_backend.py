@@ -39,6 +39,12 @@ def rows(tmp_path: Path) -> list[dict]:
     return [json.loads(x) for x in (tmp_path / backend.FILE).read_text().splitlines()]
 
 
+def rows_by_start(tmp_path: Path) -> list[dict]:
+    """The rows in the order in which the calls came. The proxy writes a row after the app has the
+    full response, so the row of the next call can be on an earlier line (#868)."""
+    return sorted(rows(tmp_path), key=lambda row: row["started"])
+
+
 def test_the_proxy_forwards_each_byte(tmp_path: Path) -> None:
     sent = os.urandom(4096) + "€ teapot\u2028\r\n".encode()
     with StockServer() as stock:
@@ -506,7 +512,7 @@ def test_a_body_longer_than_the_limit_is_refused_and_not_forwarded(tmp_path: Pat
     assert json.loads(got) == {"error": "nookku backend proxy: the body is longer than 1000 bytes"}
     # Only the body of the limit reached the backend.
     assert [len(s["body"]) for s in stock.seen] == [1000]
-    first, *others = rows(tmp_path)
+    first, *others = rows_by_start(tmp_path)
     assert first["status"] == 200 and first["request_body"]["size"] == 1000
     assert len(others) == 2
     for row in others:
@@ -590,7 +596,7 @@ def test_the_config_key_body_limit_sets_the_limit_of_the_proxy(tmp_path: Path) -
             proxies.stop()
     assert (ok, refused) == (200, 413)
     assert [len(s["body"]) for s in stock.seen] == [100]
-    assert rows(tmp_path)[1]["error"].endswith("the body is longer than 100 bytes")
+    assert rows_by_start(tmp_path)[1]["error"].endswith("the body is longer than 100 bytes")
 
 
 def test_a_large_upload_reads_the_refusal_with_no_reset(tmp_path: Path) -> None:
@@ -754,8 +760,12 @@ def test_parallel_bodies_share_one_budget(tmp_path: Path) -> None:
     # Each byte of the 2 bodies that fit went to the backend. No byte of the refused body did.
     assert [s["body"] for s in stock.seen] == [b"b" * 400, b"a" * 600]
     assert budget.used == 0
-    errors = [r["error"] for r in rows(tmp_path)]
-    assert errors == [None, f"the proxy refused the request: {reason}", None]
+    # The first request came first and ended last.
+    first, second, third = rows_by_start(tmp_path)
+    assert [first["error"], first["request_body"]["size"]] == [None, 600]
+    assert [second["error"], second["request_body"]["size"]] == [None, 400]
+    assert third["error"] == f"the proxy refused the request: {reason}"
+    assert first["ts"] > third["ts"]
 
 
 def test_the_budget_of_the_proxies_is_4_times_the_body_limit(tmp_path: Path) -> None:
