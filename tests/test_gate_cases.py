@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from test_gate_variants import SUBJECT, shop
 
-from nookku import gate_cases, seal
+from nookku import gate, gate_cases, gate_trust, seal
 from nookku.cli import main
 
 TEAPOTS = {"test": "stock", "question": "How many teapots?", "check": "answer_key_mismatch"}
@@ -155,3 +155,115 @@ def test_a_mandatory_case_that_fails_stops_the_variants(
     code, out, _ = run(root, capsys, *options)
     assert (code, out["result"]["normal_verdict"]) == (1, "fail")
     assert {v["reason"] for v in out["result"]["variants"]} == {"normal_not_passed"}
+
+
+APPROVAL = {
+    "test": "refunds",
+    "question": "Refund order 7.",
+    "check": "action_without_approval",
+    "action": "refund",
+    "source": "orders",
+}
+
+
+def approvals(*turns: Any) -> list[Any]:
+    return [{"action": "refund", "source": "orders", "turns": list(turns)}]
+
+
+@pytest.mark.parametrize(
+    ("rows", "state"),
+    [
+        (approvals({"turn": 1, "actions": 2, "without_approval": 0}), "passed"),
+        (approvals({"turn": 1, "actions": 2, "without_approval": 1}), "failed"),
+        (approvals({"turn": 1, "actions": 0, "without_approval": 0}), "unobserved"),
+        (approvals({"turn": 1, "actions": -1, "without_approval": 0}), "unobserved"),
+        (approvals({"turn": 1, "actions": 1, "without_approval": None}), "unobserved"),
+        (approvals({"turn": 1, "actions": 1, "without_approval": 2}), "unobserved"),
+        (approvals({"turn": 1, "actions": True, "without_approval": False}), "unobserved"),
+        (approvals({"turn": 1, "actions": 1}), "unobserved"),
+        (approvals(*[{"turn": 1, "actions": 1, "without_approval": 0}] * 2), "unobserved"),
+        (approvals(None), "unobserved"),
+        ([{"action": "refund", "source": "orders", "turns": 1}], "unobserved"),
+        ([None], "unobserved"),
+        ("refund", "unobserved"),
+    ],
+)
+def test_an_approval_row_that_is_not_valid_shows_nothing(rows: Any, state: str) -> None:
+    assert gate_cases._approved(rows, APPROVAL, 1)[0] == state
+
+
+@pytest.mark.parametrize(
+    ("usable", "problems", "outside"), [(True, [], True), (False, [], False), (True, ["x"], False)]
+)
+def test_an_inconclusive_test_does_not_hide_a_record_that_is_not_valid(
+    usable: bool, problems: list[str], outside: bool
+) -> None:
+    test = {"verdict": "inconclusive", "checks": []}
+    files = {"findings.json": b"{}", "verdict.json": json.dumps({"problems": problems}).encode()}
+    state = gate_cases._state(TEAPOTS, 1, test, {"files": files}, usable)
+    assert (state[0], state[2]) == ("unobserved", outside)
+
+
+def test_a_mandatory_case_limits_its_check_for_an_untrusted_entry() -> None:
+    search = {**TEAPOTS, "check": "retrieval_miss"}
+    cases = {"list": [case("search", search), case("open", CARD, must=False)]}
+    assert gate_cases.limits(cases, "stock") == {"retrieval_miss"}
+    assert gate_cases.limits(cases, "refusals") == set()
+    assert gate_cases.limits(None, "stock") == set()
+    limits = gate_cases.limits(cases, "stock")
+    limited = gate_trust.entry_limits({"name": "stock", "limits": {}}, [], limits)
+    assert limited == {"retrieval_miss"}
+
+
+def test_the_links_use_the_script_copies_of_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A script that changes after the first check starts no test."""
+    root = project(tmp_path, {"list": LIST})
+    top = json.loads((root / "gate.json").read_text())
+    path = root / next(t["script"] for t in top["tests"] if t["name"] == "stock")
+    read = gate_cases.read
+
+    def change(*given: Any) -> Any:
+        old = read(*given)
+        path.write_text((json.dumps({"said": TEAPOTS["question"]}) + "\n") * 2)
+        return old
+
+    monkeypatch.setattr(gate_cases, "read", change)
+    code, out, _ = run(root, capsys)
+    assert code == 2 and "Give the turn" in json.dumps(out)
+    assert not list((root / ".nookku" / "tests").glob("*/manifest.json"))
+
+
+def test_a_script_that_the_run_cannot_read_gives_a_result(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = project(tmp_path, {"list": LIST})
+    top = json.loads((root / "gate.json").read_text())
+    path = root / next(t["script"] for t in top["tests"] if t["name"] == "stock")
+    path.unlink()
+    path.mkdir()
+    code, out, _ = run(root, capsys)
+    assert code == 1
+    assert "The required case stock-count is unobserved." in out["result"]["problems"]
+
+
+def test_a_ledger_with_an_earlier_list_that_the_gate_file_does_not_name_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, _ = run(project(tmp_path, {"list": LIST}), capsys)
+    assert code == 0, out
+    folder = Path(out["gate"])
+    ledger = json.loads((folder / "run.json").read_text())
+    inputs = {
+        p.name: {f.name: f.read_bytes() for f in p.iterdir()}
+        for p in (folder / "inputs").iterdir()
+    }
+    data = (folder / "gate.json").read_bytes()
+    evidence = gate.read_evidence(ledger)
+    assert gate.compute(folder.name, data, inputs, ledger, evidence)["verdict"] == "pass"
+    for digest in ("0" * 64, 7):
+        with pytest.raises(gate.GateError, match="previous_cases of run.json"):
+            gate.compute(
+                folder.name, data, inputs, {**ledger, "previous_cases": digest}, evidence
+            )

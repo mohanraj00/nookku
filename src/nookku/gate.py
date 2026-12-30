@@ -307,8 +307,7 @@ def _run(
             raise GateError(f"no test started: {refusal}") from None
     folder = _new_folder(root)
     (folder / GATE_FILE).write_bytes(data)
-    if old_cases is not None:
-        (folder / gate_cases.PREVIOUS_FILE).write_bytes(old_cases)
+    gate_cases.keep(folder, old_cases)
     # Snapshot each input of each test before the first test starts. A test can change a
     # project file, so a later read could give bytes that the gate did not declare.
     planned: list[Plan] = []
@@ -354,6 +353,7 @@ def _run(
             else base_pin(tests_dir, want["base"], want["recorded"], untrusted=runner is not None)
         )
         planned.append((test, snapshot, error, pinned, replay_pin))
+    gate_cases.check_copies(parse_cases(data), held)
     abort = None
     run_test = bridge.run_script
     if runner is not None:
@@ -469,8 +469,7 @@ def _run(
         ledger[gate_trust.FIELD] = trust_of(runner)
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
     gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
-    if old_cases is not None:
-        gate_write.replace(folder / gate_cases.PREVIOUS_FILE, old_cases)
+    gate_cases.keep(folder, old_cases)
     evidence = read_evidence(ledger)
     result = compute(folder.name, data, held, ledger, evidence, proof_bytes, old_cases)
     # From here, a stop signal waits: a sealed result is a complete run (gate_write.SEALING).
@@ -738,6 +737,7 @@ def compute(
     if read_top(data).get(gate_trust.FIELD) is not None and trust is None:
         raise LedgerError("run.json does not record the required entry mode")
     declared_totals = parse_totals(data)
+    cases = parse_cases(data)
     rows: list[Any] = ledger["tests"] if isinstance(ledger.get("tests"), list) else []
     app_limits: list[set[str]] = []
     if trust is not None:
@@ -779,6 +779,7 @@ def compute(
             "checks": checks,
         }
         if trust is not None:
+            limits = limits | gate_cases.limits(cases, test["name"])
             limited = gate_trust.entry_limits(test, declared_totals, limits)
             proved = gate_evidence.proved_entry_checks(limited, test, row, proof, checks)
             out[gate_trust.SUPPLIED] = sorted(limited - proved)
@@ -832,11 +833,8 @@ def compute(
     # Only a gate file with the key "totals" gets the key in the result (#757).
     if "totals" in read_top(data):
         result["totals"] = totals
-    cases = parse_cases(data)
-    if cases is not None:
-        # Only a gate file with the key "cases" gets the key in the result (#857).
-        unusable = {name for name, used in counted.items() if not used}
-        gate_cases.add(result, cases, previous, ledger, inputs, evidence, unusable)
+    unusable = {name for name, used in counted.items() if not used}
+    gate_cases.add(result, cases, previous, ledger, inputs, evidence, unusable)
     variants = parse_variants(data)
     if variants:
 

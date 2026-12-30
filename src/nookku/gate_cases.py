@@ -7,11 +7,12 @@ the normal subject, and it needs no model.
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from typing import Any
 
 import nookku.outside_failures as outside_failures
-from nookku import gate_evidence, gate_file, gate_variants, seal, verdict
+from nookku import gate_evidence, gate_file, gate_variants, gate_write, seal, verdict
 from nookku.gate_file import GateError
 from nookku.record import json_text
 
@@ -80,12 +81,38 @@ def read(
         except OSError as e:
             raise GateError(f"cannot read the earlier gate file of the cases: {e}") from None
         removed(cases, old, sha)
-    scripts = {test["name"]: base / test["script"] for test in tests}
-    for link in (link for case in cases["list"] for link in case["checks"]):
-        path = scripts.get(link["test"])
-        if path is not None and path.is_file():
-            gate_variants.turn_of(path.read_bytes(), link)
+    scripts: dict[str, bytes | None] = {}
+    for test in tests:
+        # The test of a script that the run cannot read does not start, and the result says why.
+        with contextlib.suppress(OSError):
+            scripts[test["name"]] = (base / test["script"]).read_bytes()
+    _check_links(cases, scripts)
     return old
+
+
+def _check_links(cases: dict[str, Any], scripts: dict[str, bytes | None]) -> None:
+    """Raise GateError if a link can name 2 messages of its script."""
+    for link in (link for case in cases["list"] for link in case["checks"]):
+        gate_variants.turn_of(scripts.get(link["test"]), link)
+
+
+def check_copies(cases: dict[str, Any] | None, inputs: dict[str, dict[str, bytes]]) -> None:
+    """Check the links again with the script copies that the tests use, before the first test. A
+    file can change after `read`. Raise GateError."""
+    if cases is not None:
+        _check_links(cases, {name: gate_variants.script_of(held) for name, held in inputs.items()})
+
+
+def keep(folder: Path, previous: bytes | None) -> None:
+    """Write the copy of the earlier gate file, if there is one, into the gate folder."""
+    if previous is not None:
+        gate_write.replace(folder / PREVIOUS_FILE, previous)
+
+
+def limits(cases: dict[str, Any] | None, test: str) -> set[str]:
+    """The checks of a test that a case with `must_pass` limits."""
+    must = [case for case in (cases["list"] if cases else []) if case["must_pass"]]
+    return {link["check"] for case in must for link in case["checks"] if link["test"] == test}
 
 
 def _row(rows: Any, link: dict[str, Any], turn: int) -> Any:
@@ -98,16 +125,31 @@ def _row(rows: Any, link: dict[str, Any], turn: int) -> Any:
 
 
 def _approved(rows: Any, link: dict[str, Any], turn: int) -> tuple[str, str]:
-    for row in rows if isinstance(rows, list) else []:
-        if (row.get("action"), row.get("source")) != (link["action"], link["source"]):
-            continue
-        for at in row.get("turns") or []:
-            if at["turn"] == turn and at["actions"]:
-                if at["without_approval"]:
-                    return FAILED, "An action of the turn had no approval."
-                return PASSED, "Each action of the turn had an approval."
+    found = [
+        row
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict)
+        and (row.get("action"), row.get("source")) == (link["action"], link["source"])
+    ]
+    if not found:
+        return UNOBSERVED, "The app spec of the test has no approval row of the action."
+    turns = found[0].get("turns")
+    at = [
+        row
+        for row in (turns if isinstance(turns, list) else [])
+        if isinstance(row, dict) and row.get("turn") == turn
+    ]
+    if not at:
         return UNOBSERVED, "The app did not do the action in this turn."
-    return UNOBSERVED, "The app spec of the test has no approval row of the action."
+    done, without = at[0].get("actions"), at[0].get("without_approval")
+    valid = type(done) is int and type(without) is int and 0 <= without <= done
+    if len(found) > 1 or len(at) > 1 or not valid:
+        return UNOBSERVED, "The approval row of the action is not valid."
+    if done == 0:
+        return UNOBSERVED, "The app did not do the action in this turn."
+    if without:
+        return FAILED, "An action of the turn had no approval."
+    return PASSED, "Each action of the turn had an approval."
 
 
 def _seen(link: dict[str, Any], turn: int, report: dict[str, Any]) -> tuple[str, str]:
@@ -134,8 +176,10 @@ def _state(
     turn: int | None,
     test: dict[str, Any] | None,
     proof: dict[str, Any] | None,
+    usable: bool,
 ) -> tuple[str, str, bool]:
-    """The state of a link, its text, and if only a cause outside the app left it open."""
+    """The state of a link, its text, and if only a cause outside the app left it open. `usable`
+    is false if verdict.json is not the computed verdict."""
     if test is None:
         return UNCOVERED, f"The gate file has no test {link['test']}.", False
     if turn is None:
@@ -145,14 +189,14 @@ def _state(
     if blocked:
         text = f"The records of the test cannot be used. Failed check: {blocked[0]}."
         return UNOBSERVED, text, False
-    if test["verdict"] == outside_failures.INCONCLUSIVE:
-        return UNOBSERVED, "The test is inconclusive. Run the gate again.", True
     files = (proof or {}).get("files") or {}
-    # A verdict.json that is not the computed verdict also fails the check `verdict`.
     report = gate_evidence.read_json(files.get(verdict.FINDINGS))
     stored = gate_evidence.read_json(files.get(verdict.FILE))
-    if not isinstance(report, dict) or not isinstance(stored, dict) or stored.get("problems"):
+    valid = isinstance(stored, dict) and not stored.get("problems")
+    if not usable or not valid or not isinstance(report, dict):
         return UNOBSERVED, "The records of the test cannot be used.", False
+    if test["verdict"] == outside_failures.INCONCLUSIVE:
+        return UNOBSERVED, "The test is inconclusive. Run the gate again.", True
     return (*_seen(link, turn, report), False)
 
 
@@ -165,7 +209,7 @@ def _of_links(states: list[str]) -> str:
 
 def add(
     result: dict[str, Any],
-    cases: dict[str, Any],
+    cases: dict[str, Any] | None,
     previous: bytes | None,
     ledger: dict[str, Any],
     inputs: dict[str, dict[str, bytes]],
@@ -174,9 +218,14 @@ def add(
 ) -> None:
     """Add the state of each case to the result of the normal subject. A case with `must_pass`
     that is not `passed` changes the verdict. `unusable` names each test whose verdict.json is
-    not the computed verdict."""
+    not the computed verdict. Raise GateError if run.json and the list do not agree."""
     sha = ledger.get(PREVIOUS)
-    gone = removed(cases, previous, sha if isinstance(sha, str) else None)
+    if (sha is not None and not isinstance(sha, str)) or previous_problem(cases, sha):
+        raise GateError(f"{PREVIOUS} of run.json does not agree with the cases of the gate file")
+    if cases is None:
+        # Only a gate file with the key "cases" gets the key in the result (#857).
+        return
+    gone = removed(cases, previous, sha)
     tests = {test["name"]: test for test in result["tests"]}
     out, waiting = [], False
     for case in cases["list"]:
@@ -186,9 +235,7 @@ def add(
             script = gate_variants.script_of(inputs.get(link["test"], {}))
             turn = gate_variants.turn_of(script, link) if test else link["turn"]
             proof = evidence.get(str(test["test"])) if test else None
-            state, text, outside = _state(link, turn, test, proof)
-            if link["test"] in unusable and state in (PASSED, FAILED):
-                state, text = UNOBSERVED, "The records of the test cannot be used."
+            state, text, outside = _state(link, turn, test, proof, link["test"] not in unusable)
             only_outside = only_outside and (outside or state == PASSED)
             links.append({**link, "turn": turn, "state": state, "text": text})
         state = _of_links([link["state"] for link in links])
