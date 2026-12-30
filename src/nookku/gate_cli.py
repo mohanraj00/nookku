@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import signal
 import sys
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, gate_release_cli, gate_trust, seal
+from nookku import bridge, gate_release_cli, gate_trust, gate_write, seal
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_help: str) -> None:
@@ -18,6 +22,13 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
     run = kinds.add_parser("run", help="run each test of a gate file and write one result")
     run.add_argument("file", type=Path, help="the gate file (SPEC.md section 7.15)")
     run.add_argument("--subject", required=True, help="the digest of the tested thing")
+    run.add_argument(
+        "--variant",
+        action="append",
+        default=[],
+        metavar="NAME=DIGEST",
+        help="the digest of a fault variant of the gate file",
+    )
     run.add_argument("--entry-account", help="the dedicated Linux account for the entry")
     run.add_argument("--entry-pod", action="store_true", help="run each entry in its own pod")
     verify = kinds.add_parser("verify", help="check a gate result against its seal")
@@ -31,6 +42,57 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
         cmd.add_argument("--root", type=Path, default=Path.cwd())
         cmd.add_argument("--json", action="store_true", help="print the result as JSON")
         cmd.add_argument("--tests-dir", metavar="PATH", help=tests_help)
+
+
+def _digests(given: list[str]) -> dict[str, str]:
+    """The digest of each `--variant NAME=DIGEST`. Raise GateError."""
+    from nookku import gate
+
+    out: dict[str, str] = {}
+    for text in given:
+        name, equals, digest = text.partition("=")
+        if not equals:
+            raise gate.GateError(f"--variant must have the form NAME=DIGEST: {text}")
+        if name in out:
+            raise gate.GateError(f"--variant names {name} 2 times")
+        out[name] = digest
+    return out
+
+
+@contextmanager
+def _ended_by_signal() -> Iterator[None]:
+    """End the current test before SIGTERM or SIGINT ends the gate run (SPEC.md section 7.15, "A
+    stop of the gate"). The run then has no result."""
+    got: list[int] = []
+
+    gate_write.SEALING.clear()
+
+    def stop(sig: int, _: object) -> None:
+        if gate_write.SEALING.is_set():
+            # The run is complete. It prints its result and exits with the code of the result.
+            return
+        # A second signal must not stop the end of the test.
+        for each in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(each, signal.SIG_IGN)
+        got.append(sig)
+        raise KeyboardInterrupt
+
+    if threading.current_thread() is not threading.main_thread():
+        # Only the main thread can set a handler.
+        yield
+        return
+    old = {each: signal.signal(each, stop) for each in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        yield
+    except KeyboardInterrupt:
+        if not got:
+            raise
+        print("nookku: the gate run stopped. It has no result.", file=sys.stderr, flush=True)
+        signal.signal(got[0], signal.SIG_DFL)
+        os.kill(os.getpid(), got[0])
+    finally:
+        for each, handler in old.items():
+            signal.signal(each, handler)
 
 
 def command(
@@ -57,7 +119,6 @@ def command(
         say(f"nookku: {error}", {"error": error})
         return 2
     root = args.root.resolve()
-    lines: list[str] = []
     if args.gate_command == "run":
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
@@ -65,14 +126,18 @@ def command(
                 raise gate.GateError(
                     "no test started: give --entry-account or --entry-pod, not the 2 options"
                 )
+            more: dict[str, Any] = {}
+            if args.variant:
+                more["variants"] = _digests(args.variant)
             if args.entry_pod:
                 from nookku import gate_pod
 
-                folder, lines = gate.run(root, path, args.subject, pod=gate_pod.starter())
-            elif args.entry_account is None:
-                folder, lines = gate.run(root, path, args.subject)
-            else:
-                folder, lines = gate.run(root, path, args.subject, args.entry_account)
+                more["pod"] = gate_pod.starter()
+            elif args.entry_account is not None:
+                more["entry_account"] = args.entry_account
+            with _ended_by_signal():
+                folder, lines = gate.run(root, path, args.subject, **more)
+                return _show(args, folder, lines, say)
         except seal.WriteError as e:
             print(f"nookku: {e}", file=sys.stderr)
             if args.json:
@@ -88,6 +153,20 @@ def command(
             say(f"nookku: {text}", {"error": text})
             return 2
         folder = found
+    return _show(args, folder, [], say)
+
+
+def _show(
+    args: argparse.Namespace,
+    folder: Path,
+    lines: list[str],
+    say: Callable[[str, dict[str, Any]], None],
+) -> int:
+    """Verify a gate folder, print its result and return the exit code."""
+    from nookku import gate
+
+    required = getattr(args, "entry_trust", None)
+    strict = getattr(args, "no_entry_supplied", False)
     report, why = gate.verify(folder) if required is None else gate.verify(folder, required)
     head = [*lines, f"Gate {folder.name}: {folder}"]
     if report is None:

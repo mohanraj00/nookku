@@ -442,6 +442,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     br.add_argument("--script-source")
     br.add_argument("--persona-source")
     br.add_argument("--play-base")
+    br.add_argument("--owned", action="store_true")
     br.add_argument("--check", action="store_true")
 
     mode = sub.add_parser("mode", help="switch relay mode on or off (with an entry: start or end)")
@@ -645,6 +646,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             check=args.check,
             persona_source=args.persona_source,
             play_base=args.play_base,
+            owned=args.owned,
         )
     if args.command == "run":
         return _run_command(args)

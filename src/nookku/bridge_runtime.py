@@ -305,6 +305,9 @@ def running(
         log(f"tap bound to {tap.url}")
         with contextlib.ExitStack() as cleanup:
             cleanup.callback(tap.server_close)
+            if account is None:
+                # A stop signal can come before the test is ready (SPEC.md section 7.10).
+                cleanup.callback(bridge.stop_start.last, agent.stop)
             try:
                 targets: dict[str, gate_targets.Endpoint] = {}
                 before = {}
@@ -325,7 +328,8 @@ def running(
                         p.addresses = gate_targets.addresses(before.get(p.backend.name))
                     for d in dbs:
                         d.addresses = gate_targets.addresses(before.get(d.database.name))
-                agent.start()
+                with bridge.stop_start.held():
+                    agent.start()
                 log(f"entry started: {config.entry}")
                 assert agent.proc is not None
                 if account is None:

@@ -17,7 +17,9 @@ from nookku import (
     gate_evidence,
     gate_file,
     gate_proofs,
+    gate_variants,
     record,
+    replay,
     script,
     seal,
     verdict,
@@ -348,14 +350,14 @@ def test_a_base_that_changes_after_the_run_fails_missing_base(
 
 
 def test_a_replay_that_breaks_a_rule_is_refused() -> None:
-    for replay, error in (
+    for given, error in (
         ({"base": "t-1"}, 'the keys "base" and "changed", and optional "recorded"'),
         ({"base": "t-1", "changed": 0, "live": True}, 'and optional "recorded"'),
         ({"base": "t-1", "changed": 0, "recorded": 1}, "the replay recorded must be true or false"),
         ({"base": "../t", "changed": 0}, "the replay base must be a test id"),
         ({"base": "t-1", "changed": -1}, "the replay changed must be a whole number"),
     ):
-        test = {"name": "a", "script": "s.jsonl", "replay": replay}
+        test = {"name": "a", "script": "s.jsonl", "replay": given}
         with pytest.raises(gate.GateError, match=re.escape(error)):
             gate.parse(json.dumps({"v": 1, "tests": [test]}).encode())
 
@@ -521,6 +523,10 @@ def _case_key(given: dict) -> tuple[dict, bytes] | None:
     return record, data
 
 
+# The keys of a trace item that a case does not give.
+TRACE_ITEM = {"error": None, "exit_code": None, "kind": "http", "role": None, "turn": None}
+
+
 def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
     """A sealed test folder with the records of a case, and the bytes of its script. `rules`
     gives the policy keys of the manifest."""
@@ -552,7 +558,7 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
         base = folder.parent / given["recorded"]
         files = {
             n: seal.sha256_of((base / n).read_bytes())
-            for n in gate.replay.COPIED
+            for n in replay.COPIED
             if (base / n).is_file()
         }
         manifest["replay"] = {"base": given["recorded"], "files": files, "ignore": {}}
@@ -563,7 +569,7 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
         (folder / "answer_key.json").write_bytes(key[1])
     (folder / "manifest.json").write_text(json.dumps(manifest))
     findings = {"counts": given["counts"]}
-    for key in ("second_messages", "outside_failures", "answers"):
+    for key in ("second_messages", "outside_failures", "answers", "findings"):
         if key in given:
             findings[key] = given[key]
     (folder / "findings.json").write_text(json.dumps(findings))
@@ -576,6 +582,10 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
     (folder / "audit.json").write_text(json.dumps(given["audit"]))
     _records(folder, given["messages"], given["replies"], given.get("tap"))
     (folder / "script.jsonl").write_bytes(body)
+    if "trace" in given:
+        # The items of the trace, for a gate file with variants (SPEC.md section 7.15).
+        text = "".join(json.dumps({**TRACE_ITEM, **item}) + "\n" for item in given["trace"])
+        (folder / "trace.jsonl").write_text(text)
     seal.write(folder)
     if "change" in given:
         with (folder / given["change"]).open("a") as fh:
@@ -614,23 +624,20 @@ def _case_base(folder: Path, given: dict) -> None:
             fh.write("\n")
 
 
-def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
-    """The gate file, the inputs, the ledger and the proof copies of a case, with a sealed test
-    folder for each test that ran."""
-    given = json.loads((case / "case.json").read_text(encoding="utf-8"))
-    data = (case / "gate.json").read_bytes()
-    tests_dir = tmp_path / "tests"
-    for base, records in given.get("bases", {}).items():
-        _case_base(tests_dir / base, records)
-    inputs, rows = {}, []
-    for test in gate.parse(data):
+def _case_rows(
+    given: dict, declared: list, tests_dir: Path, prefix: str, inputs: dict, linked: set
+) -> list[dict]:
+    """The ledger rows of the declared tests of a case, with a sealed test folder for each test
+    that ran. `linked` names each test whose row pins trace.jsonl."""
+    rows = []
+    for test in declared:
         name = test["name"]
         want = test["replay"]
         pin = None if want is None else gate.base_pin(tests_dir, want["base"], want["recorded"])
         if name not in given["tests"]:
             rows.append(gate.ledger_row(name, None, given["errors"][name], None, pin))
             continue
-        folder = tests_dir / f"t-{name}"
+        folder = tests_dir / f"{prefix}{name}"
         rules = given.get("policy", {})
         inputs[name] = {"script.jsonl": _case_test(folder, given["tests"][name], rules)}
         if "persona" in given["tests"][name]:
@@ -645,7 +652,22 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
         if key is not None:
             inputs[name][gate.ANSWERS_COPY] = key[1]
         own = None if key is None else key[0]
-        rows.append(gate.ledger_row(name, folder, None, pinned, pin, own))
+        extra = ("trace.jsonl",) if name in linked else ()
+        rows.append(gate.ledger_row(name, folder, None, pinned, pin, own, extra))
+    return rows
+
+
+def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
+    """The gate file, the inputs, the ledger and the proof copies of a case, with a sealed test
+    folder for each test that ran."""
+    given = json.loads((case / "case.json").read_text(encoding="utf-8"))
+    data = (case / "gate.json").read_bytes()
+    tests_dir = tmp_path / "tests"
+    for base, records in given.get("bases", {}).items():
+        _case_base(tests_dir / base, records)
+    inputs: dict = {}
+    linked = {v["expect"]["test"] for v in gate.parse_variants(data)}
+    rows = _case_rows(given, gate.parse(data), tests_dir, "t-", inputs, linked)
     proof_rows, copies = [], {}
     for n, proof in enumerate(gate.parse_proofs(data), 1):
         found = given["proofs"][proof["path"]]
@@ -666,6 +688,17 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     }
     if "entry_trust" in given:
         ledger["entry_trust"] = given["entry_trust"]
+    if "variants" in given:
+        ledger["variants"] = []
+        for variant, ran in zip(gate.parse_variants(data), given["variants"], strict=True):
+            name = variant["name"]
+            known = [*ran["tests"], *ran.get("errors", {})]
+            declared = [t for t in gate.parse(data) if t["name"] in known]
+            row = {"name": name, "digest": ran["digest"], "timeout": ran["timeout"]}
+            # The input copies of the normal subject stay the declared copies.
+            case = {**given, "tests": ran["tests"], "errors": ran.get("errors", {})}
+            row["tests"] = _case_rows(case, declared, tests_dir, f"v-{name}-", {}, set(known))
+            ledger["variants"].append(row)
     return data, inputs, ledger, copies
 
 
@@ -735,11 +768,22 @@ def test_verify_gives_an_inconclusive_result_its_own_exit_code(
 
 def test_the_cases_cover_a_pass_a_fail_and_a_missing_test() -> None:
     assert {c.name for c in CASES} >= {"pass", "fail", "missing_test"}
-    assert {c.name for c in REFUSED} == {"refused_answer_key", "refused_answers_tolerance"}
+    refused = {"refused_answer_key", "refused_answers_tolerance"}
+    variants = {"check", "entry_trust", "limit", "time_limit"}
+    assert {c.name for c in REFUSED} == refused | {f"refused_variant_{v}" for v in variants}
     answers = {"answers_two_keys", "answers_question_not_asked", "answers_app_spec_key"}
     assert {c.name for c in CASES} >= answers | {"answers_key_changed"}
     proofs = {"proof_pass", "proof_missing", "proof_stale", "proof_above_limit"}
     assert {c.name for c in CASES} >= proofs
+
+
+def test_the_cases_give_each_result_of_a_variant() -> None:
+    """One case for each row of the table of SPEC.md section 7.15, "Fault variants"."""
+    given = set()
+    for case in CASES:
+        result = json.loads((case / "expect_result.json").read_text(encoding="utf-8"))
+        given |= {(v["reason"], v["result"]) for v in result.get("variants", [])}
+    assert given == {(reason, row[0]) for reason, row in gate_variants.REASONS.items()}
 
 
 def test_a_turn_with_a_unicode_line_separator_is_one_turn() -> None:
@@ -2092,11 +2136,11 @@ def test_gate_computes_entry_evidence(
         seal.write(base)
         top["tests"][0]["replay"] = {"base": base.name, "changed": 0, "recorded": True}
         manifest["replay"] = {"base": base.name, "ignore": {}}
-        (folder / gate.replay.BASE).mkdir()
-        for file in gate.replay.COPIED:
+        (folder / replay.BASE).mkdir()
+        for file in replay.COPIED:
             if (base / file).exists():
-                shutil.copyfile(base / file, folder / gate.replay.BASE / file)
-        manifest["replay"]["files"] = gate.replay.base_files(folder)
+                shutil.copyfile(base / file, folder / replay.BASE / file)
+        manifest["replay"]["files"] = replay.base_files(folder)
         (folder / "entry-targets.json").unlink()
         raw = folder / "backend.jsonl"
         raw.write_text(

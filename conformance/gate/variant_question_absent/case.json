@@ -1,0 +1,97 @@
+{
+  "subject": "sha256:ab12cd34",
+  "errors": {},
+  "policy": {
+    "answer_keys": [
+      "keys"
+    ]
+  },
+  "tests": {
+    "stock": {
+      "messages": [
+        "How many blue mugs?",
+        "How many teapots?"
+      ],
+      "replies": [
+        true,
+        true
+      ],
+      "entry": [
+        "python",
+        "agent.py"
+      ],
+      "entry_name": null,
+      "limits": {},
+      "counts": {
+        "answer_key_mismatch": 0,
+        "entry_failed": 0
+      },
+      "audit": {
+        "exit": 0,
+        "breaks": [],
+        "errors": []
+      },
+      "answer_key": {
+        "file": "keys/stock.json",
+        "field": "count",
+        "match": "number",
+        "tolerance": "0",
+        "text": "{\"source\": \"the stock list of the toy shop, 2026-12-01\", \"version\": \"5\", \"answers\": [{\"question\": \"How many blue mugs?\", \"answer\": 12}, {\"question\": \"How many teapots?\", \"answer\": 4}]}\n"
+      },
+      "answers": [
+        {
+          "turn": 1,
+          "question": "How many blue mugs?",
+          "result": "match"
+        },
+        {
+          "turn": 2,
+          "question": "How many teapots?",
+          "result": "match"
+        }
+      ],
+      "trace": [],
+      "entry_exit": {
+        "code": 0,
+        "signal": null,
+        "stopped_by": null
+      }
+    },
+    "refunds": {
+      "messages": [
+        "Refund order 7."
+      ],
+      "replies": [
+        true
+      ],
+      "entry": [
+        "python",
+        "agent.py"
+      ],
+      "entry_name": null,
+      "limits": {},
+      "counts": {
+        "tool_error": 0,
+        "entry_failed": 0
+      },
+      "audit": {
+        "exit": 0,
+        "breaks": [],
+        "errors": []
+      },
+      "trace": [],
+      "entry_exit": {
+        "code": 0,
+        "signal": null,
+        "stopped_by": null
+      }
+    }
+  },
+  "variants": [
+    {
+      "digest": "sha256:0ld57ock",
+      "timeout": null,
+      "tests": {}
+    }
+  ]
+}

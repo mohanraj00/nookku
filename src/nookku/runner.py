@@ -93,10 +93,13 @@ class TrustedRunner:
         after each step. At the end, wait until no process is in the group, GROUP_WAIT seconds at
         most. Return the last signal that the process got while it ran, or None."""
         sent = None
-        if proc.stdin is not None:
-            with contextlib.suppress(OSError):
-                proc.stdin.close()
-        for sig in (None, signal.SIGTERM, signal.SIGKILL):
+        closing = threading.Thread(target=_close_stdin, args=(proc,), daemon=True)
+        closing.start()
+        # If the entry does not read, a write of the tap can hold the pipe. After `grace`, the
+        # close waits until the signals below end the entry.
+        closing.join(grace)
+        steps: list[signal.Signals | None] = [None, signal.SIGTERM, signal.SIGKILL]
+        for sig in steps[1:] if closing.is_alive() else steps:
             if sig is not None and self.kill(proc, sig):
                 sent = sig
             try:
@@ -109,6 +112,12 @@ class TrustedRunner:
         while group_exists(proc.pid) and time.monotonic() < deadline:
             time.sleep(POLL)
         return sent
+
+
+def _close_stdin(proc: subprocess.Popen[bytes]) -> None:
+    if proc.stdin is not None:
+        with contextlib.suppress(OSError):
+            proc.stdin.close()
 
 
 def _exited(pid: int) -> bool:

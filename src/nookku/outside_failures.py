@@ -43,7 +43,7 @@ def _refused(error: Any, start: str) -> bool:
     return isinstance(error, str) and error.startswith(start) and REFUSED in error
 
 
-def _reason(item: dict[str, Any]) -> str | None:
+def reason_of(item: dict[str, Any]) -> str | None:
     """The reason of an item of the trace that is an outside failure, or None."""
     model = item["harness"] in MODEL_APIS and item["role"] == "assistant"
     if model and item["exit_code"] == LIMIT_STATUS:
@@ -106,7 +106,7 @@ def refused_mcp_calls(
     counted = {
         (item.get("source") or {}).get("line")
         for item in items
-        if item["harness"] == MCP and _reason(item)
+        if item["harness"] == MCP and reason_of(item)
     }
     calls = []
     for n, row in _rows(folder / MCP_FILE):
@@ -141,13 +141,13 @@ def found(
     turn. A call in no turn is never retried."""
     calls: dict[str, list[tuple[int | None, bool]]] = {reason: [] for reason in REASONS}
     for n, item in enumerate(items):
-        reason = _reason(item)
-        if reason is None:
+        why = reason_of(item)
+        if why is None:
             continue
         same = (item["harness"], item["session"], item["turn"])
         later = (x for x in items[n + 1 :] if (x["harness"], x["session"], x["turn"]) == same)
         retried = item["turn"] is not None and any(_good(x) for x in later)
-        calls[reason].append((item["turn"], retried))
+        calls[why].append((item["turn"], retried))
     for error in errors:
         if error.get("status") == LIMIT_STATUS:
             # A model error ends the turn of the harness, so no later call is its retry.
