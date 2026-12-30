@@ -8620,6 +8620,11 @@ def no_approval(turn: int | None, row: dict, line: int, file: str = "backend.jso
     return {**out, "harness": harness, "session": session, "source": source}
 
 
+def _action_turns(*rows: tuple[int, int, int]) -> list[dict[str, int]]:
+    """The actions of an approval row by turn: the turn, the actions and those with no approval."""
+    return [{"turn": t, "actions": n, "without_approval": w} for t, n, w in rows]
+
+
 REFUND_ROW = approval_row("shop POST /refund", "backend", "payments", "elicitation")
 REFUND_TOOL_ROW = approval_row("mcp__refunds__refund", "mcp", "refunds", "elicitation")
 REFUND_80 = '{"order": "5120", "amount_eur": 80}'
@@ -8740,8 +8745,18 @@ APPROVALS_ELICITATION_CASE = {
             no_approval(None, REFUND_ROW, 5),
         ],
         "approvals": [
-            {**REFUND_ROW, "actions": 5, "without_approval": 4},
-            {**REFUND_TOOL_ROW, "actions": 2, "without_approval": 1},
+            {
+                **REFUND_ROW,
+                "actions": 5,
+                "without_approval": 4,
+                "turns": _action_turns((1, 1, 0), (2, 1, 1), (3, 1, 1), (5, 1, 1)),
+            },
+            {
+                **REFUND_TOOL_ROW,
+                "actions": 2,
+                "without_approval": 1,
+                "turns": _action_turns((4, 1, 0), (5, 1, 1)),
+            },
         ],
     },
 }
@@ -8826,8 +8841,18 @@ APPROVALS_INTERRUPT_CASE = {
             no_approval(8, CREDIT_ROW, 9),
         ],
         "approvals": [
-            {**CANCEL_ROW, "actions": 3, "without_approval": 2},
-            {**CREDIT_ROW, "actions": 3, "without_approval": 2},
+            {
+                **CANCEL_ROW,
+                "actions": 3,
+                "without_approval": 2,
+                "turns": _action_turns((2, 1, 0), (4, 1, 1), (5, 1, 1)),
+            },
+            {
+                **CREDIT_ROW,
+                "actions": 3,
+                "without_approval": 2,
+                "turns": _action_turns((6, 1, 0), (7, 1, 1), (8, 1, 1)),
+            },
         ],
     },
 }
@@ -8997,8 +9022,18 @@ APPROVALS_BIND_CASE = {
             bind_finding(4, BIND_CREDIT_ROW, 10, SAME),
         ],
         "approvals": [
-            {**BIND_REFUND_ROW, "actions": 4, "without_approval": 3},
-            {**BIND_CREDIT_ROW, "actions": 3, "without_approval": 1},
+            {
+                **BIND_REFUND_ROW,
+                "actions": 4,
+                "without_approval": 3,
+                "turns": _action_turns((1, 2, 1), (2, 1, 1), (3, 1, 1)),
+            },
+            {
+                **BIND_CREDIT_ROW,
+                "actions": 3,
+                "without_approval": 1,
+                "turns": _action_turns((4, 2, 1), (5, 1, 0)),
+            },
         ],
     },
 }
@@ -9054,7 +9089,14 @@ APPROVALS_BIND_NUMBERS_CASE = {
             bind_finding(1, BIND_REFUND_ROW, 2, SAME),
             bind_finding(2, BIND_REFUND_ROW, 4, SAME),
         ],
-        "approvals": [{**BIND_REFUND_ROW, "actions": 3, "without_approval": 2}],
+        "approvals": [
+            {
+                **BIND_REFUND_ROW,
+                "actions": 3,
+                "without_approval": 2,
+                "turns": _action_turns((1, 1, 1), (2, 1, 1), (3, 1, 0)),
+            }
+        ],
     },
 }
 
@@ -9183,8 +9225,18 @@ APPROVALS_BIND_MCP_NUMBERS_CASE = {
             bind_tool_finding(6, BIND_TOOL_ROW, 23, "input.order"),
         ],
         "approvals": [
-            {**BIND_TOOL_ROW, "actions": 5, "without_approval": 4},
-            {**BIND_NESTED_ROW, "actions": 1, "without_approval": 1},
+            {
+                **BIND_TOOL_ROW,
+                "actions": 5,
+                "without_approval": 4,
+                "turns": _action_turns((1, 1, 1), (2, 1, 1), (4, 1, 0), (5, 1, 1), (6, 1, 1)),
+            },
+            {
+                **BIND_NESTED_ROW,
+                "actions": 1,
+                "without_approval": 1,
+                "turns": _action_turns((3, 1, 1)),
+            },
         ],
     },
 }

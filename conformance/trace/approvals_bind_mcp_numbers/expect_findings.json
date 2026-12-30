@@ -23,7 +23,34 @@
    "interrupt": "",
    "bind": "input.order = input.order",
    "actions": 5,
-   "without_approval": 4
+   "without_approval": 4,
+   "turns": [
+    {
+     "turn": 1,
+     "actions": 1,
+     "without_approval": 1
+    },
+    {
+     "turn": 2,
+     "actions": 1,
+     "without_approval": 1
+    },
+    {
+     "turn": 4,
+     "actions": 1,
+     "without_approval": 0
+    },
+    {
+     "turn": 5,
+     "actions": 1,
+     "without_approval": 1
+    },
+    {
+     "turn": 6,
+     "actions": 1,
+     "without_approval": 1
+    }
+   ]
   },
   {
    "action": "mcp__stock__credit",
@@ -33,7 +60,14 @@
    "interrupt": "",
    "bind": "input.credit.order = input.credit.order",
    "actions": 1,
-   "without_approval": 1
+   "without_approval": 1,
+   "turns": [
+    {
+     "turn": 3,
+     "actions": 1,
+     "without_approval": 1
+    }
+   ]
   }
  ],
  "egress": null,

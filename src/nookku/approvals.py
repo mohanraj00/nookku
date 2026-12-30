@@ -301,11 +301,15 @@ def check(
         text = f"Approval: {row['approval']} ({row['by']})"
         paths = row.get("bind", "").split(BIND_SPLIT) if row.get("bind") else []
         actions = without = 0
+        turns: dict[int, dict[str, int]] = {}
         for it in items:
             if want not in _keys(it):
                 continue
             actions += 1
             turn, ts = it["turn"], it["ts"]
+            if turn is not None:
+                at = turns.setdefault(turn, {"turn": turn, "actions": 0, "without_approval": 0})
+                at["actions"] += 1
             name = f"{row['action']} ({row['source']}): "
             value = _bound(it, paths[1]) if paths else None
             if turn is None:
@@ -324,6 +328,9 @@ def check(
                 same = f"of the same {paths[1]} " if paths else ""
                 detail = f"{name}no approval {same}before it in this turn. {text}"
             without += 1
+            if turn is not None:
+                turns[turn]["without_approval"] += 1
             found.append({"turn": turn, "detail": detail, "item": it})
-        counts.append({**row, "actions": actions, "without_approval": without})
+        shown = [turns[n] for n in sorted(turns)]
+        counts.append({**row, "actions": actions, "without_approval": without, "turns": shown})
     return found, counts

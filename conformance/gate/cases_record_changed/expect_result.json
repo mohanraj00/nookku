@@ -1,0 +1,110 @@
+{
+  "v": 1,
+  "gate": "gate-case",
+  "subject": "sha256:ab12cd34",
+  "gate_sha256": "<the SHA-256 of gate.json>",
+  "verdict": "fail",
+  "problems": [
+    "The required case stock-count is unobserved."
+  ],
+  "reasons": [
+    {
+      "test": "stock",
+      "check": "evidence"
+    }
+  ],
+  "tests": [
+    {
+      "name": "stock",
+      "test": "t-stock",
+      "verdict": "fail",
+      "checks": [
+        {
+          "check": "missing_test",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "evidence",
+          "verdict": "fail",
+          "text": "The seal of the test is not intact with a copy. Seal: BROKEN. changed: findings.json. Do not trust these records."
+        }
+      ]
+    },
+    {
+      "name": "refunds",
+      "test": "t-refunds",
+      "verdict": "pass",
+      "checks": [
+        {
+          "check": "missing_test",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "evidence",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "script",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "entry",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "verdict",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "limits",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "audit",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "turns",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "codex_hooks",
+          "verdict": "pass",
+          "text": null
+        }
+      ]
+    }
+  ],
+  "cases": {
+    "previous_sha256": null,
+    "removed": [],
+    "list": [
+      {
+        "id": "stock-count",
+        "text": "The count of a product in stock",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": true,
+        "state": "unobserved",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch",
+            "turn": 2,
+            "state": "unobserved",
+            "text": "The records of the test cannot be used. Failed check: evidence."
+          }
+        ]
+      }
+    ]
+  }
+}

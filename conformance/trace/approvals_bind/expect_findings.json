@@ -23,7 +23,24 @@
    "interrupt": "",
    "bind": "input.body.order = input.body.order",
    "actions": 4,
-   "without_approval": 3
+   "without_approval": 3,
+   "turns": [
+    {
+     "turn": 1,
+     "actions": 2,
+     "without_approval": 1
+    },
+    {
+     "turn": 2,
+     "actions": 1,
+     "without_approval": 1
+    },
+    {
+     "turn": 3,
+     "actions": 1,
+     "without_approval": 1
+    }
+   ]
   },
   {
    "action": "shop POST /credit",
@@ -33,7 +50,19 @@
    "interrupt": "",
    "bind": "input.body.orders.0 = input.body.order",
    "actions": 3,
-   "without_approval": 1
+   "without_approval": 1,
+   "turns": [
+    {
+     "turn": 4,
+     "actions": 2,
+     "without_approval": 1
+    },
+    {
+     "turn": 5,
+     "actions": 1,
+     "without_approval": 0
+    }
+   ]
   }
  ],
  "egress": null,
