@@ -4,7 +4,7 @@ Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/pr
 
 ## 1.4.0
 
-Released 2026-12-30.
+Released 2026-12-31.
 
 This release keeps the contracts of 1.3.0: `verdict.json` version 1, the gate result version 1, the gate file version 1, and the read of each older row version. No record changes its row version, so the spec version stays 1.0. The release adds fault variants of a gate, the record of the end of an entry, and a rule for a value that must be absent from a reply. 1.3.0 and 1.4.0 refuse the gate results of each other, so verify a gate result with the version that made it. A user of 1.3.0 needs a step only in the cases of [upgrade.md](docs/how-to/upgrade.md#140).
 
@@ -15,7 +15,7 @@ This release keeps the contracts of 1.3.0: `verdict.json` version 1, the gate re
 - **Fault variants of a gate.** A gate can be green because its tests ask nothing about the important behavior. A gate file can now declare `variants`: starts of the app with 1 planted fault each (#859). The gate runs the normal subject first, and it passes only if it finds each planted fault with the declared question. An error, a time limit or a failed start is never a find. A variant can run a part of the tests, and the result says which part and why it is sufficient. `--variant NAME=DIGEST` gives the digest of each variant ([how-to](docs/how-to/check-that-a-gate-finds-a-fault.md)).
 - **The end of a test whose program ends.** `nookku run --script` and `nookku gate run` in the default mode are now the owner of their test (#859). If the owner ends for any reason, also with SIGKILL, the bridge stops the entry and its process group, and it seals the test. Before, the entry continued with no owner. `nookku gate run` also ends the current test after SIGINT or SIGTERM, and then ends with the same signal.
 - **Compatibility of the variants.** A gate file with no `variants` gives the same `run.json` and `result.json` as before. Nookku 1.3.0 and older refuse a gate file with this key. Version 1 of the gate result gets the 2 optional fields `normal_verdict` and `variants`, with no new verdict value and no new exit code.
-- **Proofs.** On 2026-12-29, 13 proofs with no model, no Docker and no kind cluster and the seeded faults ran on 1.4.0. Each proof passed. The tutorial proof needed 2 runs, because the first run used another name of the Python program than the project hook. The seeded faults run found 159 of 159 faults in 71 cases, and each of the 37 checks has a fault ([data](proofs/release/faults-1.4.0.json)). No proof with a model, with Docker or with kind ran for 1.4.0 ([the carried records](proofs/release/claude-code-1.4.0.md#the-carried-records)).
+- **Proofs.** On 2026-12-30, 13 proofs with no model, no Docker and no kind cluster and the seeded faults ran on 1.4.0. Each proof passed. The seeded faults run found 159 of 159 faults in 71 cases, and each of the 37 checks has a fault ([data](proofs/release/faults-1.4.0.json)). No proof with a model, with Docker or with kind ran for 1.4.0 ([the carried records](proofs/release/claude-code-1.4.0.md#the-carried-records)).
 
 ## 1.3.0
 
