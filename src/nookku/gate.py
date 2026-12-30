@@ -454,7 +454,11 @@ def _run(
                 None,
             )
             label = f"Variant {variant['name']}: Test {name}"
-            return execute(plan, label, {"limit": limit}, (gate_variants.TRACE,))
+            try:
+                return execute(plan, label, {"limit": limit}, (gate_variants.TRACE,))
+            finally:
+                # The next run does not get an answer that a variant wrote.
+                discovery.take(root)
 
         evidence = read_evidence(ledger)
         normal = compute(folder.name, data, held, ledger, evidence, proof_bytes, old_cases)
@@ -472,9 +476,10 @@ def _run(
     gate_cases.keep(folder, old_cases)
     evidence = read_evidence(ledger)
     result = compute(folder.name, data, held, ledger, evidence, proof_bytes, old_cases)
+    body = (json_text(result, indent=1) + "\n").encode("utf-8")
     # From here, a stop signal waits: a sealed result is a complete run (gate_write.SEALING).
     gate_write.SEALING.set()
-    gate_write.replace(folder / RESULT, (json_text(result, indent=1) + "\n").encode("utf-8"))
+    gate_write.replace(folder / RESULT, body)
     try:
         seal.write(folder)
     except OSError as e:
@@ -826,11 +831,10 @@ def compute(
     if waiting:
         # Only a result with an inconclusive test has the key, so an older folder verifies.
         result[INCONCLUSIVE] = waiting
-    # Only a gate file with the key "proofs" gets the key in the result. Thus a result of a
-    # gate file with no proof files is the same as before #572, and an older folder verifies.
+    # Only a gate file with the key "proofs" (#572), "totals" (#757) or "variants" (#859) gets the
+    # keys of it in the result. Thus the result of another gate file is the same as before.
     if "proofs" in read_top(data):
         result["proofs"] = checked
-    # Only a gate file with the key "totals" gets the key in the result (#757).
     if "totals" in read_top(data):
         result["totals"] = totals
     unusable = {name for name, used in counted.items() if not used}
@@ -848,7 +852,6 @@ def compute(
             outside_failures.judge(out, proof)
             return out, bool(used)
 
-        # Only a gate file with the key "variants" gets the 2 keys in the result (#859).
         gate_variants.add(result, declared, variants, inputs, ledger, evidence, judge)
     return result
 

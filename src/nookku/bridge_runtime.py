@@ -307,7 +307,7 @@ def running(
             cleanup.callback(tap.server_close)
             if account is None:
                 # A stop signal can come before the test is ready (SPEC.md section 7.10).
-                cleanup.callback(agent.stop)
+                cleanup.callback(bridge.stop_start.last, agent.stop)
             try:
                 targets: dict[str, gate_targets.Endpoint] = {}
                 before = {}

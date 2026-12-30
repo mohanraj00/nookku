@@ -337,5 +337,13 @@ def test_a_signal_after_the_result_does_not_stop_a_complete_run(
         return done
 
     monkeypatch.setattr(seal, "write", late)
+    verify = gate.verify
+
+    def later(*given: Any) -> Any:
+        # The signal protection also covers the check and the output of the result.
+        signal.raise_signal(signal.SIGTERM)
+        return verify(*given)
+
+    monkeypatch.setattr(gate, "verify", later)
     code, out = run(root, capsys, {})
     assert code == 0 and out["result"]["verdict"] == "pass"
