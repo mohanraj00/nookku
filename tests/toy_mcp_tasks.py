@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ def observe(folder: Path) -> dict[str, Any]:
         proxies.start()
         try:
             host, port = proxies.proxies[0].server_address
-            for step in case["steps"]:
+            for count, step in enumerate(case["steps"], 1):
                 request = step["request"]
                 response = step["response"]
                 body = json.dumps(response).encode() if response is not None else b""
@@ -52,6 +53,12 @@ def observe(folder: Path) -> dict[str, Any]:
                     assert resp.read() == body
                 finally:
                     conn.close()
+                # The case gives the line of each row. The proxy writes the row after the full
+                # response, so wait for it before the next call (#868).
+                deadline = time.monotonic() + 10
+                while not path.exists() or path.read_bytes().count(b"\n") < count:
+                    assert time.monotonic() < deadline, f"no row of step {count}"
+                    time.sleep(0.01)
         finally:
             proxies.stop()
 
