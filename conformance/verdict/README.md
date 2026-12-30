@@ -23,3 +23,7 @@ Each folder is one case of the verdict (SPEC.md section 7.14). `case.json` gives
 | `retrieval_limit` | 2 `retrieval_miss` findings and a limit of 1 in the app spec (SPEC.md section 7.17). The class fails, so the verdict is `fail`. |
 | `citation_evidence` | A manifest with `citation_evidence` `app` and 4 rows of `citations`: 1 with `record` evidence and 3 with `app` evidence (SPEC.md section 8.6). The limit 0 of `citation_not_read` passes, and `citation_evidence` gives `app_only` 3. |
 | `citation_evidence_no_list` | The same manifest, and a `findings.json` with no list `citations`. `app_only` is `null`, and the problem fails the verdict. |
+| `entry_failed_limit` | An entry that ended by itself with exit code 1 (SPEC.md section 7.2), and a limit of 0. The class fails, so the verdict is `fail`. |
+| `entry_failed_no_limit` | The same end with no limit. The count is 1, and the verdict is `pass`. |
+| `entry_exit_limit_pass` | An entry that ended with exit code 0, and a limit of 0. The verdict is `pass`. |
+| `entry_exit_unknown_limit` | A test that does not know the end of its entry, and a limit of 0. The count is `null` and not 0, so the class fails. |

@@ -53,11 +53,14 @@ class TrustedRunner:
         be gone while a child of it is still in the group."""
         os.killpg(pid, sig)
 
-    def kill(self, proc: subprocess.Popen[bytes], sig: int = signal.SIGKILL) -> None:
+    def kill(self, proc: subprocess.Popen[bytes], sig: int = signal.SIGKILL) -> bool:
         """Send a signal to the process group, only if the process is not reaped. Until then, the
-        system does not give its pid to a new process, so the group id is the id of this group."""
+        system does not give its pid to a new process, so the group id is the id of this group.
+        Return True if the process itself still ran, so the signal can be the cause of its end."""
         with self._lock:
+            ran = proc.returncode is None and not _exited(proc.pid)
             self._kill(proc, sig)
+            return ran
 
     def _kill(self, proc: subprocess.Popen[bytes], sig: int) -> None:
         if proc.returncode is None:
@@ -85,16 +88,17 @@ class TrustedRunner:
             time.sleep(POLL)
         return code
 
-    def stop(self, proc: subprocess.Popen[bytes], grace: float) -> None:
+    def stop(self, proc: subprocess.Popen[bytes], grace: float) -> int | None:
         """Close stdin, then SIGTERM the process group, then SIGKILL it. Wait `grace` seconds
         after each step. At the end, wait until no process is in the group, GROUP_WAIT seconds at
-        most."""
+        most. Return the last signal that the process got while it ran, or None."""
+        sent = None
         if proc.stdin is not None:
             with contextlib.suppress(OSError):
                 proc.stdin.close()
         for sig in (None, signal.SIGTERM, signal.SIGKILL):
-            if sig is not None:
-                self.kill(proc, sig)
+            if sig is not None and self.kill(proc, sig):
+                sent = sig
             try:
                 self.wait(proc, grace)
                 break
@@ -104,6 +108,7 @@ class TrustedRunner:
         deadline = time.monotonic() + GROUP_WAIT
         while group_exists(proc.pid) and time.monotonic() < deadline:
             time.sleep(POLL)
+        return sent
 
 
 def _exited(pid: int) -> bool:

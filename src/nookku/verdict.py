@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from nookku import answer_key, app_spec, gate_trust, issues, retrieval, seal
+from nookku import answer_key, app_spec, entry_exit, gate_trust, issues, retrieval, seal
 from nookku.answer_check import KEY_UNUSABLE
 from nookku.check_keys import trace_keys
 from nookku.citations import SCOPE_UNUSABLE
@@ -247,6 +247,9 @@ def compute(
     limits, unread = limits_of(manifest)
     problems += unread
     counts, problem = _counts(findings)
+    if entry_exit.known(manifest) is None:
+        # Nookku does not know how the entry ended, so no limit can pass (SPEC.md 7.14).
+        counts[entry_exit.CHECK] = None
     if problem is not None:
         problems.append(problem)
     if manifest.get("answer_key") is not None:

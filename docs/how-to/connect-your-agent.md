@@ -40,7 +40,7 @@ Obey these rules:
 - Use one app conversation for the whole test. `session` is the test id. Use `history` only if the app needs the earlier turns from outside.
 - Read and write UTF-8. Split input lines only on `\n`.
 - If the app fails on one message, write an `error` line and continue.
-- Exit when stdin closes.
+- Exit with code 0 when stdin closes, in 5 seconds or less. The record names another code, and a limit of [`entry_failed`](read-the-results.md) makes it fail the test.
 
 ### Contract helpers
 

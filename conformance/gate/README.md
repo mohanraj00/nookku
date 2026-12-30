@@ -42,3 +42,5 @@ Each folder is one case of the gate run (SPEC.md section 7.15). `gate.json` is t
 | `answers_key_changed` | A test with `answers` whose `answer_key.json` changed after the seal of the test. The check `evidence` fails and names the file, and the test has no later check. |
 | `refused_answers_tolerance` | A gate file whose test 1 has the key `answers` with the match `exact` and a tolerance. Nookku refuses the gate file, so no test runs. |
 | `refused_answer_key` | A gate file whose test 2 has the key `answer_key`. Nookku refuses the gate file and names the `Answer key` section of the app spec, so no test runs. |
+| `entry_failed_limit` | A test whose entry answered its message and then ended by itself with exit code 1, and the gate limit 0 for `entry_failed`. The check `limits` fails. |
+| `entry_exit_limit_pass` | The same gate file, and an entry that ended with exit code 0. The gate passes. |

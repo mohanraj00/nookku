@@ -103,6 +103,7 @@ TESTED = {
 HARNESS_INTERNAL = {"claude-code": {"ToolSearch"}, "codex": set()}
 CHECKS = (
     "agent_error",
+    "entry_failed",
     "repeated_reply",
     "reply_not_from_model",
     "citation_not_read",
@@ -1313,6 +1314,11 @@ def build(folder: Path) -> dict[str, Any]:
         calls=codex_calls,
         approved=approved,
     )
+    from nookku import entry_exit
+
+    failed = entry_exit.failure(manifest)
+    if failed is not None:
+        findings.append(_finding(entry_exit.CHECK, None, failed))
     # The checks of a replay with the recorded backends (SPEC.md section 8.6).
     from nookku import replay
 
