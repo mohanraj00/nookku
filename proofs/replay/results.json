@@ -1,5 +1,5 @@
 {
- "date": "2026-12-29",
+ "date": "2026-12-30",
  "versions": {
   "nookku": "1.4.0",
   "python": "3.13.12",
@@ -8,7 +8,7 @@
  "script": "examples/toy-shop/script.jsonl",
  "turns": 3,
  "base": {
-  "test": "20261229-162120-d0da",
+  "test": "20261230-132053-ebb6",
   "passed": true,
   "findings": 3,
   "server_calls": 18
@@ -21,7 +21,7 @@
  "runs": [
   {
    "run": 1,
-   "test": "20261229-162128-dc0d",
+   "test": "20261230-132100-e3ad",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -38,7 +38,7 @@
   },
   {
    "run": 2,
-   "test": "20261229-162132-8386",
+   "test": "20261230-132103-bdca",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -55,7 +55,7 @@
   },
   {
    "run": 3,
-   "test": "20261229-162136-acfe",
+   "test": "20261230-132107-c6b5",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -72,7 +72,7 @@
   },
   {
    "run": 4,
-   "test": "20261229-162140-38b6",
+   "test": "20261230-132110-7032",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -89,7 +89,7 @@
   },
   {
    "run": 5,
-   "test": "20261229-162144-13dd",
+   "test": "20261230-132114-61d0",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -106,7 +106,7 @@
   },
   {
    "run": 6,
-   "test": "20261229-162148-d8b1",
+   "test": "20261230-132117-de5b",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -123,7 +123,7 @@
   },
   {
    "run": 7,
-   "test": "20261229-162152-3701",
+   "test": "20261230-132120-a3fe",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -140,7 +140,7 @@
   },
   {
    "run": 8,
-   "test": "20261229-162155-e0c2",
+   "test": "20261230-132123-3759",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -157,7 +157,7 @@
   },
   {
    "run": 9,
-   "test": "20261229-162159-b667",
+   "test": "20261230-132126-11c3",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -174,7 +174,7 @@
   },
   {
    "run": 10,
-   "test": "20261229-162203-4138",
+   "test": "20261230-132129-f168",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
