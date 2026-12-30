@@ -106,6 +106,33 @@ I ran the same toy shop gates with 1.2.0 and 1.3.0, and I gave the files of each
 
 Do not run `nookku trace` to make a gate result usable for the other version. The command writes `findings.json` again, and then the 2 versions refuse the gate result. For a test folder with `citation_evidence` `app`, `nookku trace` of 1.2.0 ignores the key and gives the [findings](glossary.md#findings) of `record`. [upgrade.md](../how-to/upgrade.md#130) gives the steps.
 
+## The formats of 1.4.0
+
+1.4.0 writes and reads the same row versions as 1.3.0. It writes `0.2` to `0.5`, and it reads `0.1` to `0.5`. Thus it is in the row "1.3.0 and later" of the matrix, and the spec version stays `1.0`. The other formats keep their versions:
+
+- **`verdict.json`** stays version 1. `classes` has 1 more object in each test, for the new class `entry_failed` ([#861](https://github.com/mohanraj00/nookku/issues/861)). The `count` of this class is `null` if Nookku does not know how the [entry](glossary.md#entry) ended. The pin [verdict_v1.json](../../conformance/compat/verdict_v1.json) gives the types.
+- **`findings.json`** gets the class `entry_failed` in `counts` of each test.
+- **The test manifest** has the new key `entry_exit` in each test ([SPEC.md section 7.2](../../SPEC.md#72-start-and-end)).
+- **The gate result** stays version 1. It gets the 2 optional fields `normal_verdict` and `variants`, only for a gate file with the key `variants` ([#859](https://github.com/mohanraj00/nookku/issues/859), [gate-result.md](gate-result.md#the-change-rule)).
+- **The gate file** stays version 1. 1.4.0 adds the optional top key `variants`, and it accepts the class `entry_failed` in a limit and in a total limit.
+- **The key file** gets the match `absent` of a field ([#858](https://github.com/mohanraj00/nookku/issues/858), [app-spec.md](app-spec.md#answer-key)).
+- **The gate release record** and the **[finding record](glossary.md#finding-record)** do not change.
+
+### 1.3.0 and 1.4.0 with the files of each other
+
+I ran the same toy shop gates with 1.3.0 and 1.4.0, and I gave the gate folders of each version to the other version ([results and method](../../proofs/release/claude-code-1.4.0.md#the-gate-comparison-with-130)).
+
+| File | 1.4.0 reads the file of 1.3.0 | 1.3.0 reads the file of 1.4.0 |
+|---|---|---|
+| A gate result | No. `nookku gate verify` exits with 2. | No. `nookku gate verify` exits with 2. |
+| A gate result in a release record | No. `nookku gate release` refuses the gate result and exits with 1. | No, with the same exit code. |
+| The [seal](glossary.md#seal) of a test | Yes. `nookku verify` exits with 0. | Yes, with the same exit code. |
+| A gate file with no new key | Yes. | Yes. |
+| A gate file with `variants`, or with a limit of `entry_failed` | 1.3.0 does not know them. | No. `nookku gate run` exits with 2 and runs no test. |
+| A key file with the match `absent` | 1.3.0 does not know the match. | No. `nookku gate run` exits with 2 and runs no test. |
+
+The cause of the first row is the class `entry_failed`: each version computes `verdict.json` again with its own list of classes.
+
 ## The spec version and the row versions
 
 Spec version 1.0 includes the row versions `0.1` to `0.5`: a reader of this spec reads each of them. 1.0.0 is the first release with this spec version ([#735](https://github.com/mohanraj00/nookku/issues/735)).
