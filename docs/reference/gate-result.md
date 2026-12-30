@@ -1,6 +1,6 @@
 # The gate result contract
 
-Release: nookku 1.3.0.
+Release: nookku 1.4.0.
 
 A rollout controller reads the result of a gate run to decide if it promotes a new version of an app. This page is the contract of that result, version 1: the fields, their types, the rule of the controller, the exit codes, the JSON output of `nookku gate verify` and the rule for a change ([#713](https://github.com/mohanraj00/nookku/issues/713)). [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives each rule of a gate run. [Gate a rollout on a gate result](../how-to/gate-a-rollout.md) shows the steps with an example.
 
@@ -167,7 +167,7 @@ These additions came in 1.3.0. Each one is a change of the first list, so `v` st
 | `answers` | A new value of `check`, in `reasons` and in the checks of a test. | Only for a test with the key `answers` of the gate file. The test used the answer key that the run read before the first test ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "The answer key of a test", [#806](https://github.com/mohanraj00/nookku/issues/806)). |
 | The runner `pod` | A second value of `entry_trust`: `{"mode": "untrusted", "runner": "pod"}`. | The entry of each test ran in its own pod, and the gate proved the stop of its container from the pod object of the cluster API ([SPEC.md section 7.15](../../SPEC.md#the-pod-runner), [#788](https://github.com/mohanraj00/nookku/issues/788)). Nookku 1.2.0 and older refuse this value in `nookku gate verify` and exit with 2. |
 
-These additions come in the next minor release. Each one is a change of the first list, so `v` stays 1:
+These additions came in 1.4.0. Each one is a change of the first list, so `v` stays 1:
 
 | Addition | Where | Meaning |
 |---|---|---|
@@ -198,4 +198,4 @@ A version 1 controller stops the rollout if `v` is not 1.
 - The 3 schemas check the form only. They do not check a rule that compares 2 fields, and they do not check the seal.
 - Step 2 of the rule shows only that `result.json` did not change after the seal. It does not check the [test folders](glossary.md#test-folder). Only `nookku gate verify` does the full check.
 - An inconclusive test keeps each of its checks, but a check that fails is not in `reasons` ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Inconclusive tests"). Thus read `tests[].checks` for each failed check.
-- `nookku gate verify` computes the result again and compares it with `result.json`. An older Nookku version does not compute a field that a later version added, so it can refuse a result of the later version. A later version computes a class of `verdict.json` for each check that it added, so it can also refuse a result of an older version. 1.3.0 added the class `retrieval_miss`, so 1.2.0 and 1.3.0 refuse the gate results of each other ([compatibility.md](compatibility.md#120-and-130-with-the-files-of-each-other)). Thus run `nookku gate verify` with the Nookku version that made the gate run.
+- `nookku gate verify` computes the result again and compares it with `result.json`. An older Nookku version does not compute a field that a later version added, so it can refuse a result of the later version. A later version computes a class of `verdict.json` for each check that it added, so it can also refuse a result of an older version. 1.3.0 added the class `retrieval_miss`, so 1.2.0 and 1.3.0 refuse the gate results of each other ([compatibility.md](compatibility.md#120-and-130-with-the-files-of-each-other)). 1.4.0 added the class `entry_failed`, so 1.3.0 and 1.4.0 refuse the gate results of each other ([compatibility.md](compatibility.md#130-and-140-with-the-files-of-each-other)). Thus run `nookku gate verify` with the Nookku version that made the gate run.

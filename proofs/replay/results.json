@@ -1,14 +1,14 @@
 {
- "date": "2026-12-12",
+ "date": "2026-12-30",
  "versions": {
-  "nookku": "1.3.0",
+  "nookku": "1.4.0",
   "python": "3.13.12",
   "os": "Darwin"
  },
  "script": "examples/toy-shop/script.jsonl",
  "turns": 3,
  "base": {
-  "test": "20261212-053619-6685",
+  "test": "20261230-132053-ebb6",
   "passed": true,
   "findings": 3,
   "server_calls": 18
@@ -21,7 +21,7 @@
  "runs": [
   {
    "run": 1,
-   "test": "20261212-053626-577c",
+   "test": "20261230-132100-e3ad",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -38,7 +38,7 @@
   },
   {
    "run": 2,
-   "test": "20261212-053629-339b",
+   "test": "20261230-132103-bdca",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -55,7 +55,7 @@
   },
   {
    "run": 3,
-   "test": "20261212-053633-1db0",
+   "test": "20261230-132107-c6b5",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -72,7 +72,7 @@
   },
   {
    "run": 4,
-   "test": "20261212-053636-239a",
+   "test": "20261230-132110-7032",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -89,7 +89,7 @@
   },
   {
    "run": 5,
-   "test": "20261212-053639-216e",
+   "test": "20261230-132114-61d0",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -106,7 +106,7 @@
   },
   {
    "run": 6,
-   "test": "20261212-053642-bdaa",
+   "test": "20261230-132117-de5b",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -123,7 +123,7 @@
   },
   {
    "run": 7,
-   "test": "20261212-053645-ba6e",
+   "test": "20261230-132120-a3fe",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -140,7 +140,7 @@
   },
   {
    "run": 8,
-   "test": "20261212-053649-3c0f",
+   "test": "20261230-132123-3759",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -157,7 +157,7 @@
   },
   {
    "run": 9,
-   "test": "20261212-053651-e2a3",
+   "test": "20261230-132126-11c3",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,
@@ -174,7 +174,7 @@
   },
   {
    "run": 10,
-   "test": "20261212-053654-0e07",
+   "test": "20261230-132129-f168",
    "exit": 0,
    "changed": 0,
    "replay_changed": 0,

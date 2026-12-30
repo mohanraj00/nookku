@@ -1,6 +1,6 @@
 # `nookku gate`
 
-Release: nookku 1.3.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. New in 1.3.0: the option `--entry-pod`, and the test key `answers` of a gate file.
+Release: nookku 1.4.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. New in 1.3.0: the option `--entry-pod`, and the test key `answers` of a gate file. New in 1.4.0: the option `--variant`, and the key `variants` of a gate file.
 
 ```text
 nookku gate run FILE --subject DIGEST [--variant NAME=DIGEST ...] [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
@@ -25,7 +25,7 @@ The flags of `run` and `verify`:
 - `--entry-trust untrusted`, for `verify` only. Require the untrusted entry mode.
 - `--no-entry-supplied`, for `verify` only. Require empty evidence lists. Use it with `--entry-trust untrusted`.
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.
-- `--variant NAME=DIGEST`, for `run` only: the digest of a fault variant of the gate file. Give it one time for each variant. A gate file with the key `variants` requires it ([how-to](../../how-to/check-that-a-gate-finds-a-fault.md)). A digest cannot be the subject. The option comes in the next minor release after 1.3.0.
+- `--variant NAME=DIGEST`, for `run` only: the digest of a fault variant of the gate file. Give it one time for each variant. A gate file with the key `variants` requires it ([how-to](../../how-to/check-that-a-gate-finds-a-fault.md)). A digest cannot be the subject. The option is new in 1.4.0.
 - `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder: the folder in `.nookku/gates/` with the latest modification time. That can be the folder of an earlier gate run, so a controller gives the gate id that the current `nookku gate run` printed ([the gate result contract](../gate-result.md#the-json-output-of-nookku-gate-verify)).
 - `--root PATH`: the project. The default is the current folder.
 - `--tests-dir PATH`: the [tests folder](../cli.md#the-tests-folder). The default is `$NOOKKU_TESTS_DIR`, else `.nookku/tests`.
