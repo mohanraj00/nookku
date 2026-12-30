@@ -328,7 +328,8 @@ def running(
                         p.addresses = gate_targets.addresses(before.get(p.backend.name))
                     for d in dbs:
                         d.addresses = gate_targets.addresses(before.get(d.database.name))
-                agent.start()
+                with bridge.stop_start.held():
+                    agent.start()
                 log(f"entry started: {config.entry}")
                 assert agent.proc is not None
                 if account is None:

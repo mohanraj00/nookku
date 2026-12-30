@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -417,18 +417,38 @@ def start(
             start_new_session=True,
         )
     _children[proc.pid] = proc
-    deadline = time.monotonic() + wait
-    while time.monotonic() < deadline:
-        cur = current(root)
-        if cur is not None and cur.get("test") == test:
-            if pending:
-                discovery.take(root)
-            return cur
-        if proc.poll() is not None:
-            raise BridgeError(f"the test did not start:\n{_tail(folder / 'bridge.log')}")
-        time.sleep(0.1)
-    proc.terminate()
-    raise BridgeError(f"the test did not start in {wait:g} s:\n{_tail(folder / 'bridge.log')}")
+    try:
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            cur = current(root)
+            if cur is not None and cur.get("test") == test:
+                if pending:
+                    discovery.take(root)
+                return cur
+            if proc.poll() is not None:
+                raise BridgeError(f"the test did not start:\n{_tail(folder / 'bridge.log')}")
+            time.sleep(0.1)
+        proc.terminate()
+        text = f"the test did not start in {wait:g} s:\n{_tail(folder / 'bridge.log')}"
+        raise BridgeError(text)
+    except BaseException:
+        release(proc.pid)
+        raise
+
+
+def release(pid: int) -> None:
+    """Close the pipe of the bridge of an owned test, and wait for the end of the bridge. The
+    closed pipe ends a bridge that still runs. After a stop signal, the bridge removes
+    current.json before it writes the seal, so the caller must not read the test before this."""
+    proc = _children.get(pid)
+    if proc is None or proc.stdin is None:
+        return
+    proc.stdin.close()
+    try:
+        proc.wait(END_WAIT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
 
 
 def _prepare_start(
@@ -1163,8 +1183,30 @@ def _start_failed(folder: Path, manifest: dict[str, Any]) -> int:
     return 1
 
 
-def _stop_start(*_: object) -> None:
-    raise SystemExit(1)
+class _StopStart:
+    """The handler of a stop signal before the test is ready. It unwinds the start. While `held`
+    is open, it waits: the entry then runs, but the bridge does not have its process yet."""
+
+    def __init__(self) -> None:
+        self._asked = self._held = False
+
+    def __call__(self, *_: object) -> None:
+        self._asked = True
+        if not self._held:
+            raise SystemExit(1)
+
+    @contextlib.contextmanager
+    def held(self) -> Iterator[None]:
+        self._held = True
+        try:
+            yield
+        finally:
+            self._held = False
+        if self._asked:
+            raise SystemExit(1)
+
+
+stop_start = _StopStart()
 
 
 def _watch_owner(pipe: int) -> None:
@@ -1193,7 +1235,7 @@ def run(
 
     stop = threading.Event()
     # Before the test is ready, a stop signal unwinds the start, which also stops the entry.
-    signal.signal(signal.SIGTERM, _stop_start)
+    signal.signal(signal.SIGTERM, stop_start)
     if owned:
         threading.Thread(target=_watch_owner, args=(sys.stdin.fileno(),), daemon=True).start()
 

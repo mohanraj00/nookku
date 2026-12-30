@@ -32,8 +32,11 @@ class Limit:
         self.fired = self.fired or time.monotonic() >= self._end
         return self.fired
 
+    def left(self) -> float:
+        return max(0.0, self._end - time.monotonic())
+
     def watch(self, cur: dict[str, Any]) -> threading.Timer:
-        timer = threading.Timer(max(0.0, self._end - time.monotonic()), self._stop, [cur])
+        timer = threading.Timer(self.left(), self._stop, [cur])
         timer.daemon = True
         timer.start()
         return timer
@@ -58,25 +61,35 @@ def _running(
     limit: Limit | None,
 ) -> Iterator[dict[str, Any]]:
     if account is None:
-        cur = bridge.start(
-            root,
-            entry_name=entry_name,
-            script_path=script_path,
-            egress=egress,
-            play=play,
-            answers=answers,
-            owned=True,
-        )
+        # The time of the start is a part of the limit.
+        left = bridge.START_WAIT if limit is None else min(bridge.START_WAIT, limit.left())
+        try:
+            cur = bridge.start(
+                root,
+                wait=left,
+                entry_name=entry_name,
+                script_path=script_path,
+                egress=egress,
+                play=play,
+                answers=answers,
+                owned=True,
+            )
+        except bridge.BridgeError:
+            if limit is not None:
+                limit.expired()
+            raise
         timer = None if limit is None else limit.watch(cur)
         try:
             yield cur
         finally:
-            if timer is not None:
+            if limit is not None and timer is not None:
+                # The timer can be late, so read the clock before the end of the timer.
+                limit.expired()
                 timer.cancel()
             # After the time limit, the bridge can end the test before this call.
-            cur["manifest"] = (
-                bridge.end(root, find_stopped=False) or manifest_of(Path(cur["dir"])) or {}
-            )
+            ended = bridge.end(root, find_stopped=False)
+            bridge.release(cur["pid"])
+            cur["manifest"] = ended or manifest_of(Path(cur["dir"])) or {}
     else:
         folder, _ = bridge._prepare_start(
             root, entry_name, script_path, egress, None, play, answers

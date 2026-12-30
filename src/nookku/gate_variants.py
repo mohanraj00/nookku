@@ -231,14 +231,13 @@ class _Run:
         other = [c for c in self.failed if c not in LIMIT_CHECKS]
         return bool(other) or not self.counted or not clean
 
-    def trace_problem(self) -> bool:
-        """True if the trace of this test or of the normal test is not the pinned file."""
-        for row, proof in ((self.row, self.proof), (self.normal, self.base)):
-            pinned = row.get("files") if isinstance(row.get("files"), dict) else {}
-            copy = (proof or {}).get("copy") or {}
-            if gate_evidence.pin_problem(TRACE, pinned or {}, copy, _files(proof)) is not None:
-                return True
-        return False
+    def trace_problem(self, normal: bool = False) -> bool:
+        """True if the trace of this test, or with `normal` the trace of the normal test, is not
+        the pinned file. A test that did not run has no trace."""
+        row, proof = (self.normal, self.base) if normal else (self.row, self.proof)
+        pinned = row.get("files") if isinstance(row.get("files"), dict) else {}
+        copy = (proof or {}).get("copy") or {}
+        return gate_evidence.pin_problem(TRACE, pinned or {}, copy, _files(proof)) is not None
 
     def ends(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None, bool]:
         """How the entry ended here and in the normal test, and if it failed here."""
@@ -262,7 +261,7 @@ def _reason(
         return "test_not_run"
     if any(run.row.get("test") is None for run in runs):
         return "test_not_run"
-    if any("evidence" in run.failed for run in runs):
+    if any("evidence" in run.failed or run.trace_problem() for run in runs):
         return "record_not_valid"
     if any("turns" in run.failed for run in runs):
         return "no_reply"
@@ -278,7 +277,7 @@ def _reason(
     link = variant["expect"]
     linked = next(run for run in runs if run.row["name"] == link["test"])
     if answer(linked.proof, link, turn) == "mismatch":
-        if linked.trace_problem():
+        if linked.trace_problem(normal=True):
             return "record_not_valid"
         more = _failed_calls(linked.proof, turn) - _failed_calls(linked.base, turn)
         return "failed_call" if more else "zero_limit"
@@ -349,7 +348,7 @@ def add(
             "result": kind,
             "reason": reason,
             "text": text.format(turn=turn, seconds=variant["timeout_seconds"])
-            + _scope(variant, len(declared), kind),
+            + _scope(variant, len(declared), kind, reason),
             "tests": [{"name": name, "test": found.get(name)} for name in variant["tests"]],
             "tests_total": len(declared),
             "questions": sum(checked.get(t, 0) for t in variant["tests"]) if passed else None,
@@ -371,9 +370,11 @@ def add(
     result[KEY] = out
 
 
-def _scope(variant: dict[str, Any], total: int, kind: str) -> str:
+def _scope(variant: dict[str, Any], total: int, kind: str, reason: str) -> str:
     """What the result says about the tests that the variant did not run."""
     left = total - len(variant["tests"])
+    if reason in ("question_absent", "question_not_checked"):
+        return " The variant did not run."
     if not left or kind not in (FOUND, MISSED, WRONG):
         return ""
     count = f"The variant ran {len(variant['tests'])} of {total} tests."
