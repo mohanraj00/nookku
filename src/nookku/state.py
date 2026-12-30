@@ -12,11 +12,12 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import subprocess
 
+    from nookku.structured_input import Input
+
 from nookku import contract, seal
 from nookku.adapters import History
 from nookku.config import STATE_DIR as STATE_DIR
 from nookku.record import RecordError, loads, turns
-from nookku.structured_input import Input, input_of
 
 # Longer than the tap's wait for the agent, shorter than the hook deadline (kit.HOOK_DEADLINE).
 TIMEOUT = 270
@@ -410,6 +411,8 @@ def send(
     import urllib.error
     import urllib.request
     import uuid
+
+    from nookku.structured_input import input_of
 
     rid = rid or uuid.uuid4().hex
     previous = [

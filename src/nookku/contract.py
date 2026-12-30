@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nookku.adapters import History
-from nookku.structured_input import Input, StructuredInput, unique_keys, wire
+
+if TYPE_CHECKING:
+    from nookku.structured_input import Input
 
 VERSION = 1
 INPUT_VERSION = 2
-InputHistory = list[tuple[Input, str]]
 
 
 class ContractError(ValueError):
@@ -25,6 +26,8 @@ def _no_constant(name: str) -> Any:
 
 def request(rid: str, session: str, message: Input, history: Sequence[tuple[Input, str]]) -> bytes:
     """The input line for one message, without its line end."""
+    from nookku.structured_input import StructuredInput, wire
+
     structured = isinstance(message, StructuredInput) or any(
         isinstance(m, StructuredInput) for m, _ in history
     )
@@ -54,8 +57,34 @@ def _object(line: bytes, what: str, versions: tuple[int, ...] = (VERSION,)) -> d
     return data
 
 
-def _read_input(row: dict[str, Any], structured: bool) -> Input:
-    if structured and "input" in row and "message" not in row:
+def _text_request(data: dict[str, Any]) -> tuple[str, str, History]:
+    """The version 1 text contract, including the errors of its entry helpers."""
+    if (
+        not isinstance(data.get("session"), str)
+        or not isinstance(data.get("message"), str)
+        or "input" in data
+    ):
+        raise ContractError("the request needs a string 'session' and a string 'message'")
+    turns = data.get("history")
+    if not isinstance(turns, list):
+        raise ContractError("the request 'history' is not a list")
+    history: History = []
+    for turn in turns:
+        if not (
+            isinstance(turn, dict)
+            and isinstance(turn.get("message"), str)
+            and isinstance(turn.get("reply"), str)
+            and "input" not in turn
+        ):
+            raise ContractError("each history turn needs a string 'message' and 'reply'")
+        history.append((turn["message"], turn["reply"]))
+    return data["id"], data["message"], history
+
+
+def _read_input(row: dict[str, Any]) -> Input:
+    from nookku.structured_input import StructuredInput
+
+    if "input" in row and "message" not in row:
         try:
             return StructuredInput.from_value(row["input"])
         except ValueError as e:
@@ -68,32 +97,33 @@ def _read_input(row: dict[str, Any], structured: bool) -> Input:
 
 def parse_input_request(
     body: bytes, *, structured: bool = False
-) -> tuple[str, Input, InputHistory]:
+) -> tuple[str, Input, Sequence[tuple[Input, str]]]:
     """Validate the input line. Accept version 2 only for an entry that declares it."""
     data = _object(body, "request", (VERSION, INPUT_VERSION) if structured else (VERSION,))
-    v2 = data["v"] == INPUT_VERSION
-    if v2:
-        if type(data["v"]) is not int:
-            raise ContractError("the request version must be an integer")
-        try:
-            data = json.loads(body, object_pairs_hook=unique_keys, parse_constant=_no_constant)
-        except (ValueError, RecursionError) as e:
-            raise ContractError(str(e)) from None
+    if data["v"] == VERSION:
+        return _text_request(data)
+
+    from nookku.structured_input import StructuredInput, unique_keys
+
+    if type(data["v"]) is not int:
+        raise ContractError("the request version must be an integer")
+    try:
+        data = json.loads(body, object_pairs_hook=unique_keys, parse_constant=_no_constant)
+    except (ValueError, RecursionError) as e:
+        raise ContractError(str(e)) from None
     if not isinstance(data.get("session"), str):
         raise ContractError("the request needs a string 'session'")
-    message = _read_input(data, v2)
+    message = _read_input(data)
     turns = data.get("history")
     if not isinstance(turns, list):
         raise ContractError("the request 'history' is not a list")
-    history: InputHistory = []
+    history: list[tuple[Input, str]] = []
     for turn in turns:
         if not isinstance(turn, dict) or not isinstance(turn.get("reply"), str):
             raise ContractError("each history turn needs a string 'reply'")
-        history.append((_read_input(turn, v2), turn["reply"]))
-    if (
-        v2
-        and not isinstance(message, StructuredInput)
-        and not any(isinstance(value, StructuredInput) for value, _ in history)
+        history.append((_read_input(turn), turn["reply"]))
+    if not isinstance(message, StructuredInput) and not any(
+        isinstance(value, StructuredInput) for value, _ in history
     ):
         raise ContractError("a version 2 request needs structured input in the turn or history")
     return data["id"], message, history
@@ -101,13 +131,7 @@ def parse_input_request(
 
 def parse_request(body: bytes) -> tuple[str, str, History]:
     """Read a version 1 text request. Version 2 needs parse_input_request."""
-    rid, message, inputs = parse_input_request(body)
-    assert isinstance(message, str)
-    history: History = []
-    for text, reply in inputs:
-        assert isinstance(text, str)
-        history.append((text, reply))
-    return rid, message, history
+    return _text_request(_object(body, "request"))
 
 
 def parse_reply(line: bytes, rid: str) -> tuple[str | None, str | None]:

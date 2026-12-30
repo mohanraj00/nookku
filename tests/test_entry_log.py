@@ -110,7 +110,7 @@ print({answer!r}, flush=True)
     )
     handler = _Handler.__new__(_Handler)
     handler.server = SimpleNamespace(
-        agent=agent, writer=Writer(record), token="stock", lock=threading.Lock()
+        agent=agent, writer=Writer(record), token="stock", lock=threading.Lock(), structured=False
     )
     handler.path = "/"
     request = contract.request("stock", "shop", "Is the mug in stock?", [])
