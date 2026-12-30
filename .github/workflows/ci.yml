@@ -79,9 +79,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-        # GitHub has few macOS runners. Ubuntu covers each Python version, and macOS covers the
-        # oldest and the newest. macOS found defects that Ubuntu did not (#17).
+        # GitHub has few macOS runners, so a job can wait for a long time. Ubuntu covers each Python
+        # version. On main, macOS covers the oldest and the newest. A PR runs only the newest on
+        # macOS (#866). Do not remove it: 14 bridge tests failed only on macOS in #17.
         exclude:
+          # On main, this entry is the same as the entry for 3.11 below.
+          - os: macos-latest
+            python: ${{ github.event_name == 'pull_request' && '3.10' || '3.11' }}
           - os: macos-latest
             python: "3.11"
           - os: macos-latest
