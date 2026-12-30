@@ -260,6 +260,43 @@ def test_a_variant_is_never_the_subject_of_a_release(
         gate_release.run(root, release, [name])
 
 
+@pytest.mark.real_discovery
+def test_the_variants_pass_after_a_real_register(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The run removes the egress answer before the variants, so their pins do not have it."""
+    root = shop(tmp_path)
+    answer = tmp_path / "egress.json"
+    answer.write_text(json.dumps(discovery.make()))
+    assert main(["register", "--file", str(answer), "--root", str(root)]) == 0
+    capsys.readouterr()
+    code, out = run(root, capsys)
+    assert code == 0, out
+    assert [r for r, _ in results(out)] == ["found", "found"]
+    assert not discovery.path(root).exists()
+    ledger = json.loads((Path(out["gate"]) / "run.json").read_text())
+    assert all("discovery.json" in row["config_sha256"] for row in ledger["tests"])
+    for variant in ledger["variants"]:
+        for row in variant["tests"]:
+            assert sorted(row["config_sha256"]) == ["config.json", "policy.json"]
+    assert main(["gate", "verify", Path(out["gate"]).name, "--root", str(root)]) == 0
+
+
+def test_a_variant_that_changes_the_config_is_not_a_find(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The entry of the first test changes config.json, so the second test has another config."""
+    code = (
+        "import sys; sys.path.insert(0, '.'); import agent, faults;"
+        "open('.nookku/config.json', 'a').write(chr(10)); agent.serve(faults.no_refusal)"
+    )
+    root = shop(tmp_path, only("no-refusal"), **{"no-refusal": [sys.executable, "-c", code]})
+    status, out = run(root, capsys, {"no-refusal": "sha256:n0"})
+    assert status == 1
+    assert results(out) == [("run_error", "record_not_valid")]
+    assert {"test": "refusals", "check": "entry"} in out["result"]["variants"][0]["failed"]
+
+
 def test_a_stopped_gate_run_leaves_no_process_and_no_result(tmp_path: Path) -> None:
     root = shop(tmp_path, only("no-refusal"), **{"no-refusal": [sys.executable, "-c", SLOW]})
     discovery.register(root, discovery.make())

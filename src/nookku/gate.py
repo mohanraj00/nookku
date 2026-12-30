@@ -176,6 +176,8 @@ def _variant_pin(
         raise GateError(f"the variant {variant['name']}: {e}") from None
     if same:
         raise GateError(f"the variant {variant['name']} has the command of the normal entry")
+    # The run removes the egress answer before the first variant (#877).
+    pinned["config_sha256"].pop(discovery.NAME, None)
     try:
         body = (base / test["script"]).read_bytes()
     except OSError:
@@ -885,16 +887,11 @@ def verify(
             inputs.setdefault(parts[1], {})[parts[2]] = body
         if len(parts) == 2 and parts[0] == PROOFS and parts[1].isdigit():
             proofs[int(parts[1])] = body
+    old_cases = data.get(gate_cases.PREVIOUS_FILE)
     try:
         _ledger_trust(ledger)
         report = compute(
-            folder.name,
-            data[GATE_FILE],
-            inputs,
-            ledger,
-            read_evidence(ledger),
-            proofs,
-            data.get(gate_cases.PREVIOUS_FILE),
+            folder.name, data[GATE_FILE], inputs, ledger, read_evidence(ledger), proofs, old_cases
         )
     except LedgerError as e:
         return None, str(e)
