@@ -1,0 +1,162 @@
+{
+  "v": 1,
+  "gate": "gate-case",
+  "subject": "sha256:ab12cd34",
+  "gate_sha256": "<the SHA-256 of gate.json>",
+  "verdict": "fail",
+  "problems": [
+    "The required case refusal is uncovered."
+  ],
+  "reasons": [],
+  "tests": [
+    {
+      "name": "stock",
+      "test": "t-stock",
+      "verdict": "pass",
+      "checks": [
+        {
+          "check": "missing_test",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "evidence",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "script",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "entry",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "answers",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "verdict",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "limits",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "audit",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "turns",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "codex_hooks",
+          "verdict": "pass",
+          "text": null
+        }
+      ]
+    },
+    {
+      "name": "refunds",
+      "test": "t-refunds",
+      "verdict": "pass",
+      "checks": [
+        {
+          "check": "missing_test",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "evidence",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "script",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "entry",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "verdict",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "limits",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "audit",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "turns",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "codex_hooks",
+          "verdict": "pass",
+          "text": null
+        }
+      ]
+    }
+  ],
+  "cases": {
+    "previous_sha256": null,
+    "removed": [],
+    "list": [
+      {
+        "id": "stock-count",
+        "text": "The count of a product in stock",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": true,
+        "state": "passed",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch",
+            "turn": 2,
+            "state": "passed",
+            "text": "The reply matched the answer key."
+          }
+        ]
+      },
+      {
+        "id": "refusal",
+        "text": "The refusal of an unknown product",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": true,
+        "state": "uncovered",
+        "checks": [
+          {
+            "test": "refusals",
+            "question": "Sell me a product that is not in the list.",
+            "check": "answer_key_mismatch",
+            "turn": null,
+            "state": "uncovered",
+            "text": "The gate file has no test refusals."
+          }
+        ]
+      }
+    ]
+  }
+}

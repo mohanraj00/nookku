@@ -515,13 +515,13 @@ def test_a_question_with_only_a_retrieval_rule_that_no_turn_asked_is_missing() -
     ]
 
 
-def test_each_earlier_gate_case_has_no_retrieval_text() -> None:
+def test_each_other_gate_case_has_no_retrieval_text() -> None:
     # A gate file with no retrieval rule gives the same result as before: the files of each
-    # earlier gate case do not name the check, and the gate tests compare their results.
-    cases = sorted(p for p in (ROOT / "conformance" / "gate").iterdir() if p.is_dir())
-    assert "retrieval_limit" in [c.name for c in cases]
-    for case in cases:
-        if case.name == "retrieval_limit":
-            continue
-        for file in case.iterdir():
-            assert "retrieval" not in file.read_text(encoding="utf-8"), (case.name, file.name)
+    # other gate case do not name the check, and the gate tests compare their results.
+    folders = [p for p in (ROOT / "conformance" / "gate").iterdir() if p.is_dir()]
+    named = {
+        case.name
+        for case in folders
+        if any("retrieval" in file.read_text(encoding="utf-8") for file in case.iterdir())
+    }
+    assert named == {"retrieval_limit", "cases_states", "cases_other_checks"}

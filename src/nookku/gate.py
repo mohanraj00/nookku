@@ -23,6 +23,7 @@ from nookku import (
     discovery,
     gate_answers,
     gate_base,
+    gate_cases,
     gate_evidence,
     gate_pod,
     gate_proofs,
@@ -46,10 +47,10 @@ from nookku.gate_file import SUBJECT_MAX as SUBJECT_MAX
 from nookku.gate_file import VERSION as VERSION
 from nookku.gate_file import GateError as GateError
 from nookku.gate_file import parse as parse
+from nookku.gate_file import parse_cases, read_top
 from nookku.gate_file import parse_proofs as parse_proofs
 from nookku.gate_file import parse_totals as parse_totals
 from nookku.gate_file import parse_variants as parse_variants
-from nookku.gate_file import read_top
 from nookku.gate_file import subject_problem as subject_problem
 from nookku.gate_proofs import ABOVE_LIMIT as ABOVE_LIMIT
 from nookku.gate_proofs import MISSING as MISSING
@@ -228,14 +229,16 @@ def run(
     entry_account: str | None = None,
     pod: PodStarter | None = None,
     variants: dict[str, str] | None = None,
+    previous: str | None = None,
 ) -> tuple[Path, list[str]]:
     """Run each declared test, write the result folder, and return it with the lines of each
     test run. Raise GateError if the gate file or the subject is not valid or no egress answer
     exists. Then no test runs and no folder is written. Raise seal.WriteError if the result
     cannot be sealed. With `entry_account` or with `pod`, a pod starter, the run uses the
-    untrusted entry mode. `variants` gives the digest of each fault variant by its name."""
+    untrusted entry mode. `variants` gives the digest of each fault variant by its name.
+    `previous` is the SHA-256 of the earlier gate file that the required cases name."""
     if entry_account is None and pod is None:
-        return _run(root, gate_path, subject, given=variants)
+        return _run(root, gate_path, subject, given=variants, previous=previous)
     completed = None
     try:
         made: EntryRunner = (
@@ -246,7 +249,7 @@ def run(
             problem = move_old_state(root)
             if problem:
                 raise GateError(f"no test started: {problem}")
-            completed = _run(root, gate_path, subject, runner, variants)
+            completed = _run(root, gate_path, subject, runner, variants, previous)
     except AccountError as error:
         # A failed test already has its reason in the sealed result. A cleanup retry may
         # also fail as the runner releases its lock.
@@ -267,6 +270,7 @@ def _run(
     subject: str,
     runner: EntryRunner | None = None,
     given: dict[str, str] | None = None,
+    previous: str | None = None,
 ) -> tuple[Path, list[str]]:
     problem = subject_problem(subject)
     if problem:
@@ -283,11 +287,12 @@ def _run(
     if variants and runner is not None:
         raise GateError("a gate file with variants takes no --entry-account and no --entry-pod")
     variant_digests = gate_variants.digests(variants, given or {}, subject)
+    base = gate_path.absolute().parent
+    old_cases = gate_cases.read(base, parse_cases(data), tests, previous)
     egress = discovery.pending(root)
     if egress is None:
         raise GateError(discovery.no_answer())
     tests_dir = state.tests_dir(root).absolute()
-    base = gate_path.absolute().parent
     # The key of each test with `answers`, read one time before the run makes the gate folder.
     keys: dict[str, tuple[dict[str, Any], bytes]] = {}
     for n, test in enumerate(tests, 1):
@@ -305,6 +310,7 @@ def _run(
             raise GateError(f"no test started: {refusal}") from None
     folder = _new_folder(root)
     (folder / GATE_FILE).write_bytes(data)
+    gate_cases.keep(folder, old_cases)
     # Snapshot each input of each test before the first test starts. A test can change a
     # project file, so a later read could give bytes that the gate did not declare.
     planned: list[Plan] = []
@@ -350,6 +356,7 @@ def _run(
             else base_pin(tests_dir, want["base"], want["recorded"], untrusted=runner is not None)
         )
         planned.append((test, snapshot, error, pinned, replay_pin))
+    gate_cases.check_copies(parse_cases(data), held)
     abort = None
     run_test = bridge.run_script
     if runner is not None:
@@ -410,6 +417,8 @@ def _run(
         "tests_dir": str(tests_dir),
         "tests": rows,
     }
+    if old_cases is not None:
+        ledger[gate_cases.PREVIOUS] = previous
     proof_rows, proof_bytes = [], {}
     try:
         for plan in planned:
@@ -455,7 +464,7 @@ def _run(
                 discovery.take(root)
 
         evidence = read_evidence(ledger)
-        normal = compute(folder.name, data, held, ledger, evidence, proof_bytes)
+        normal = compute(folder.name, data, held, ledger, evidence, proof_bytes, old_cases)
         ledger[gate_variants.KEY] = gate_variants.run(
             variants,
             variant_digests,
@@ -467,7 +476,9 @@ def _run(
         ledger[gate_trust.FIELD] = trust_of(runner)
     _restore(folder, data, held, [test["name"] for test in tests], proof_bytes)
     gate_write.replace(folder / RUN, (json_text(ledger, indent=1) + "\n").encode("utf-8"))
-    result = compute(folder.name, data, held, ledger, read_evidence(ledger), proof_bytes)
+    gate_cases.keep(folder, old_cases)
+    evidence = read_evidence(ledger)
+    result = compute(folder.name, data, held, ledger, evidence, proof_bytes, old_cases)
     body = (json_text(result, indent=1) + "\n").encode("utf-8")
     # From here, a stop signal waits: a sealed result is a complete run (gate_write.SEALING).
     gate_write.SEALING.set()
@@ -733,15 +744,17 @@ def compute(
     ledger: dict[str, Any],
     evidence: dict[str, dict[str, Any]],
     proofs: dict[int, bytes] | None = None,
+    previous: bytes | None = None,
 ) -> dict[str, Any]:
     """The result of a gate run from the bytes of the gate file, the bytes of the inputs of each
     test, the ledger, the evidence of each test and the copy of each proof file, by its number
-    from 1. It reads no file."""
+    from 1. `previous` is the earlier gate file of the required cases. It reads no file."""
     declared = parse(data)
     trust = _ledger_trust(ledger)
     if read_top(data).get(gate_trust.FIELD) is not None and trust is None:
         raise LedgerError("run.json does not record the required entry mode")
     declared_totals = parse_totals(data)
+    cases = parse_cases(data)
     rows: list[Any] = ledger["tests"] if isinstance(ledger.get("tests"), list) else []
     app_limits: list[set[str]] = []
     if trust is not None:
@@ -783,6 +796,7 @@ def compute(
             "checks": checks,
         }
         if trust is not None:
+            limits = limits | gate_cases.limits(cases, test["name"])
             limited = gate_trust.entry_limits(test, declared_totals, limits)
             proved = gate_evidence.proved_entry_checks(limited, test, row, proof, checks)
             out[gate_trust.SUPPLIED] = sorted(limited - proved)
@@ -829,13 +843,14 @@ def compute(
     if waiting:
         # Only a result with an inconclusive test has the key, so an older folder verifies.
         result[INCONCLUSIVE] = waiting
-    # Only a gate file with the key "proofs" gets the key in the result. Thus a result of a
-    # gate file with no proof files is the same as before #572, and an older folder verifies.
+    # Only a gate file with the key "proofs" (#572), "totals" (#757) or "variants" (#859) gets the
+    # keys of it in the result. Thus the result of another gate file is the same as before.
     if "proofs" in read_top(data):
         result["proofs"] = checked
-    # Only a gate file with the key "totals" gets the key in the result (#757).
     if "totals" in read_top(data):
         result["totals"] = totals
+    unusable = {name for name, used in counted.items() if not used}
+    gate_cases.add(result, cases, previous, ledger, inputs, evidence, unusable)
     variants = parse_variants(data)
     if variants:
 
@@ -849,7 +864,6 @@ def compute(
             outside_failures.judge(out, proof)
             return out, bool(used)
 
-        # Only a gate file with the key "variants" gets the 2 keys in the result (#859).
         gate_variants.add(result, declared, variants, inputs, ledger, evidence, judge)
     return result
 
@@ -883,10 +897,11 @@ def verify(
             inputs.setdefault(parts[1], {})[parts[2]] = body
         if len(parts) == 2 and parts[0] == PROOFS and parts[1].isdigit():
             proofs[int(parts[1])] = body
+    old_cases = data.get(gate_cases.PREVIOUS_FILE)
     try:
         _ledger_trust(ledger)
         report = compute(
-            folder.name, data[GATE_FILE], inputs, ledger, read_evidence(ledger), proofs
+            folder.name, data[GATE_FILE], inputs, ledger, read_evidence(ledger), proofs, old_cases
         )
     except LedgerError as e:
         return None, str(e)
@@ -984,6 +999,7 @@ def summary(report: dict[str, Any]) -> list[str]:
         got = "not provable" if total["count"] is None else f"{total['count']}, {total['verdict']}"
         where = gate_totals.scope(total)
         lines.append(f"Total {total['check']} in {where}: {got}. The limit is {total['most']}.")
+    lines += gate_cases.summary(report)
     lines += gate_variants.summary(report)
     lines += [f"Problem: {p}" for p in report["problems"]]
     lines += outside_failures.summary(report)

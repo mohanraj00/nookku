@@ -1284,7 +1284,7 @@ The cases in [`conformance/verdict/`](conformance/verdict/) give the spec files,
 
 A gate run is one declared set of scripted tests (section 7.10), with optional proof files. One command runs the set and writes one sealed result. The result holds the verdict of each test, the result of each proof file, one aggregate verdict and a subject digest from the caller. A program, for example a CI job or a rollout controller, reads it with no model. The checks of a gate run are deterministic: each one reads only records that a seal covers.
 
-**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups`, `totals`, `variants` and `entry_trust`. Another key is refused. A key that occurs 2 times in one object is refused.
+**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups`, `totals`, `cases`, `variants` and `entry_trust`. Another key is refused. A key that occurs 2 times in one object is refused.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -1293,6 +1293,7 @@ A gate run is one declared set of scripted tests (section 7.10), with optional p
 | `proofs` | list | Optional. 0 to 200 proof files (below, #572). |
 | `groups` | object | Optional. 0 to 200 groups of tests (below, #757). |
 | `totals` | list | Optional. 0 to 200 total limits (below, #757). |
+| `cases` | object | Optional. The list of required cases (below, #857). |
 | `variants` | list | Optional. 1 to 200 fault variants (below, #859). |
 | `entry_trust` | string | Optional. The only value is `untrusted`. The run requires `--entry-account` or `--entry-pod`. |
 
@@ -1657,7 +1658,7 @@ Each time limit is a chosen value. If the proof does not come in its limit, the 
 
 #### Evidence of an untrusted entry
 
-Each test row of an untrusted result has `entry_supplied`, a sorted list of check names. A name occurs only if a limit covers the check and trusted items alone do not show that it passes. A limit can come from the app spec, as pinned by the ledger, from the gate file, or from a total that covers the test. The limits added by a recorded test also apply. The verdict uses all items, as in the normal mode.
+Each test row of an untrusted result has `entry_supplied`, a sorted list of check names. A name occurs only if a limit covers the check and trusted items alone do not show that it passes. A limit can come from the app spec, as pinned by the ledger, from the gate file, from a total that covers the test, or from a link of a required case with `must_pass`. The limits added by a recorded test also apply. The verdict uses all items, as in the normal mode.
 
 Model session files, OTLP spans and logs, driver queries made from spans, and `app-state/` come from the entry. The trace does not read `app-state/`. Rows with `transport: "stdio"` are entry-supplied. The rows show what the wrapper passed on, and the answers come from a process of the entry. The bridge writes the row before the copy, so a failed copy can also leave a row. The entry can start the server directly, so a missing row does not show that no call occurred. If the wrapper cannot reach the bridge and the entry hides its failure, the bridge has no connection from which to report the attempted launch. Tool results in a model API request and the answer to an MCP elicitation also come from the entry. A proxy record can contain both trusted and entry-supplied parts. The tap reply is the subject of the test.
 
@@ -1716,6 +1717,53 @@ A server that repeats its input can give a trusted row with text that the entry 
 - An adjudicated answer key mismatch does not count in a verdict (section 7.17). But an adjudication changes `verdict.json`, so a gate result cannot hold a test with an adjudication (section 7.17, "After an adjudication"): the check `verdict` of that test fails. Thus the count of a test of a gate result is always the count of `findings.json`.
 - A total limit is not provable if one of its tests gives no such count: the test did not run, a check before `verdict` failed, `verdict.json` is not the computed verdict, the class has no valid count, or the test is inconclusive (below). The total then has no count. The test that did not run or that failed already fails the gate, and an inconclusive test already makes the gate `inconclusive`, so the total adds nothing. If a test with the verdict `pass` gives no count, the total adds a problem (below). Thus a gate never has the verdict `pass` with a total limit that is not provable.
 - The gate file version stays `1`. Nookku 1.0.0 and older refuse a gate file with a top key that is not `v`, `tests` or `proofs`. Thus an older Nookku runs no test of a gate file with the key `groups` or `totals`, and exits with 2. It does not ignore a total limit.
+
+**Required cases.** A green gate says that its tests passed. It does not say which behavior has no test. The list of required cases names each behavior that the gate must show, and the result gives each case a state (#857). A person writes or accepts the list. Nookku does not know if the list is complete. The table Coverage of the report (section 9.3) is another thing: it tells which parts of the app the records can see. `cases` is an object with these keys. Another key is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `list` | list | 0 to 1000 cases. |
+| `previous` | string | Optional. The path of an earlier gate file, relative to the folder of the gate file. |
+| `removed` | list | Optional, only with `previous`. One object `{"id", "reason"}` for each case that the earlier file has and this list does not have. An object can be absent. |
+
+Each case is an object with these keys. Another key is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `id` | string | A stable id. It has the form of a test id (section 7) and is unique in the list, also when case is ignored. |
+| `text`, `source` | string | One line of 1 to 1000 characters: what the case is, and where it comes from, for example a rule of the app spec. |
+| `checks` | list | 0 to 50 links. A link says which check of which message shows the case. |
+| `must_pass` | boolean | Optional. The default is `false`: the case changes no verdict. |
+
+A link has the keys `test`, `question`, `check` and the optional `turn` of a link of a fault variant (below), with these differences:
+
+- `check` is `answer_key_mismatch`, `retrieval_miss` or `action_without_approval`. A link of `action_without_approval` also has `action` and `source`: the `Action` and the `Source` of 1 row of the approvals (section 7.18), because 2 rows can have the same action.
+- The gate file can have no test with the name `test`. This is the sign of a deleted test. A name that differs from the name of a test only in case is refused.
+- The limit of a link is 0 for its message, also if the gate permits more findings of the check.
+
+**The state of a link.** The first row that applies gives the state:
+
+| Order | Facts | State |
+|---|---|---|
+| 1 | The gate file has no test with the name. | `uncovered` |
+| 2 | The script of the test does not have the message, or not at `turn`. | `unobserved` |
+| 3 | A check of the test fails that is not `verdict` or `limits`, or `verdict.json` is not the computed verdict or has a problem. | `unobserved` |
+| 4 | The test is inconclusive (section 8.13). | `unobserved` |
+| 5 | `findings.json` has no row that checked the message. | `unobserved` |
+| 6 | The row shows a violation. | `failed` |
+| 7 | The row shows no violation. | `passed` |
+
+The rows of `findings.json` are these. `answer_key_mismatch` uses the row of `answers` with the turn and the question. `retrieval_miss` uses the row of `retrieval` with the turn and the question. `action_without_approval` uses the object of `approvals` with the action and the source, and its row of `turns` with the turn. If 2 rows apply, or if the counts are not integers with 0 <= `without_approval` <= `actions`, the link is `unobserved`. If the app did not do the action in the turn, the link is `unobserved`: a check with 0 actions shows nothing. An adjudication (section 7.17) does not change a state.
+
+**The state of a case.** A case has the state `failed` if a link is `failed`. Else it is `uncovered` if it has no link, or if a link is `uncovered`. Else it is `unobserved` if a link is `unobserved`. Else it is `passed`. Thus 1 deleted test makes a case with 2 links `uncovered`. Only the normal subject gives a state. A run of a fault variant never does.
+
+- **`must_pass`.** A case with `must_pass` `true` that is not `passed` adds the problem `The required case <id> is <state>.` to `problems`, so the verdict is `fail`. There is 1 exception: if each link of the case that is not `passed` is `unobserved` for an inconclusive test, the case adds no problem, and the verdict is `inconclusive` if nothing else fails. The fault variants run only if the verdict with the cases is `pass`.
+- **An earlier list.** If the gate file has `previous`, the caller gives the SHA-256 of that file with `--previous-cases`. Thus the author of the gate file cannot select another file alone. The run reads the file before the first test, compares its SHA-256, and puts a copy as `previous.json` into the gate folder. If `run.json` has `previous_cases` and the gate file has no `previous`, or the reverse, the result cannot be used. The result names each case of the earlier list with an id that this list does not have, with its reason or with `no reason given`. A removed case changes no verdict.
+- The run exits with 2 and starts no test if the file and `--previous-cases` do not agree, if only one of them is given, if the earlier file is not a valid gate file, if `removed` has an id that is not a removed case, or if a script has the message of a link more than one time and the link has no `turn`.
+- **No list.** A gate file with no `cases` gives the same `run.json` and `result.json` as before. The output of `nookku gate` then has the line `Required cases: unknown. The gate file has no list of required cases.`
+- The output gives the count of each state and the line of each case that is not `passed`. It gives no percentage, because 10 easy cases can hide the 1 rule that matters.
+
+The cases with a name that starts with `cases_` and `refused_cases_` in [`conformance/gate/`](conformance/gate/) give each state.
 
 **Fault variants.** A gate can be green because its tests ask nothing about the important behavior. A fault variant shows that a test of the gate can fail (#859). It is an entry of the app with 1 planted fault. The user makes it. Nookku does not change the code of an app. The gate runs the normal subject first and then each variant, and it passes only if it finds each planted fault. Each variant is an object with these keys. Another key is refused.
 
@@ -1819,7 +1867,7 @@ The result of each proof file names each failure with one of these reasons:
 | `stale` | The age is less than 0 or more than `max_age`. |
 | `above_limit` | Only for a proof file with `bound`. The value of the field is more than `most`. The reason also occurs if the file is not UTF-8 JSON, has a key 2 times in one object, has no such field, or the value is not a number, because then the run cannot show that the value is in the bound. |
 
-**Run.** `nookku gate run <file> --subject <digest> [--variant NAME=DIGEST ...] [--entry-account NAME | --entry-pod] [--root DIR] [--tests-dir PATH] [--json]`:
+**Run.** `nookku gate run <file> --subject <digest> [--previous-cases SHA256] [--variant NAME=DIGEST ...] [--entry-account NAME | --entry-pod] [--root DIR] [--tests-dir PATH] [--json]`:
 
 1. It reads the gate file and checks the subject: 1 to 512 characters with no control character. Nookku does not interpret the subject. It reads the egress answer (section 7.11). It reads and checks the key file of each test with `answers` ("The answer key of a test"). If one of these is not valid, it runs no test, writes no folder and exits with 2.
 2. It makes the gate folder `.nookku/gates/<gate id>/`. The gate id is `gate-<date>-<time>-<8 hex digits>`. The random part keeps 2 gate ids different when 2 projects share `NOOKKU_HOME`, because the seal copies of all projects are in one folder. The folder is not in the tests folder, so a gate folder never looks like a test. It writes the bytes of the gate file as `gate.json`.
@@ -1843,6 +1891,7 @@ The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inco
 | `entry_trust` | object | Only if the run uses the untrusted entry mode. It names the mode and the runner. |
 | `tests` | list | One row for each declared test, in the order of the gate file. |
 | `proofs` | list | Only if the gate file has the key `proofs`. One row for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the bytes that the run read, or `null`), `modified` (the modified time of the file in whole Unix seconds, or `null`), `checked` (the time of the read in whole Unix seconds) and `error` (why the run could not read the file, or `null`). |
+| `previous_cases` | string | Only if the gate file names an earlier list of cases. The SHA-256 of the caller. |
 | `variants` | list | Only if the gate file has the key `variants`. One object for each variant, in the order of the gate file: `name`, `digest`, `timeout` (the name of the test that the time limit ended, or that did not start because of it, else `null`) and `tests` (one row for each test of the part that the run started or could not start, with the keys of a row of `tests`; an empty list if the variant did not run). The `files` of such a row also pin `trace.jsonl`. The `config_sha256` of such a row does not have `discovery.json`, because the run removes the egress answer before the first variant (section 7.11). The row of `tests` of each test that an `expect` names pins `trace.jsonl` too. |
 
 Each row has `name`, `test` (the test id, or `null` if the test did not run), `error` (why the test did not run, or `null`), `entry`, `policy`, `spec`, `config_sha256` and `files`. The run reads `entry`, `policy`, `spec` and `config_sha256` from the project before the first test starts, as a test start does (sections 7.1 and 7.9). They are `null` if the test did not start. A tested entry can change a project file, so the run does not read them again between tests. `files` pins the SHA-256 of each file of the test folder that the checks read, from the copy of the test seal: `manifest.json`, `findings.json`, `verdict.json`, `audit.json`, `relay.jsonl` and the script copy. For a test with `replay`, `files` also pins `tap.jsonl`, and the row has `replay`: an object with `base` and `files`. Before the first test starts, `files` pins the SHA-256 of `relay.jsonl` and `tap.jsonl` of the base test, from the copy of its seal. Thus a test of the run cannot change the base. If the base test has no folder or no seal copy, `files` is empty. For a recorded test, the object also has `"recorded": true`, and `files` also pins `manifest.json`, `backend.jsonl`, `model_api.jsonl` and `mcp.jsonl` of the base test, each only if the copy of its seal names it. These are the manifest that gives the egress answer and the records that the players use (section 7.10). The object of another test has no key `recorded`. A later `nookku trace` of the test changes the test seal (section 7.4), so it breaks the gate result.
@@ -1868,6 +1917,7 @@ Each row has `name`, `test` (the test id, or `null` if the test did not run), `e
 | `proofs` | list of objects | One object for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the copy, or `null`), `age` (in seconds, or `null` if the file is missing), `value` (the number of the field of `bound`, or `null`), `verdict` (`pass` if `failures` is empty, else `fail`) and `failures`: one object `{"reason", "text"}` for each failure, in the order of the table of reasons. The key is in the result only if the gate file has the key `proofs`. Thus a gate file with no key `proofs` gives the result of Nookku 0.5.7, and a gate folder of 0.5.7 still verifies. |
 | `inconclusive` | list of objects | One object `{"test", "reason", "calls", "retried"}` for each row with more `calls` than `retried` of each inconclusive test (below). The key is in the result only if a test is inconclusive. |
 | `totals` | list of objects | One object for each declared total limit, in the order of the gate file: `check`, `group` (the name of the group, or `null` for all the tests), `most` (the declared limit), `tests` (the count of the tests of the total), `count` (the total, or `null` if the total is not provable), `verdict` (`pass` if `count` is `most` or less, `fail` if it is more, `null` if the total is not provable), `unproved` (the name of each test that gives no count, in the order of the gate file) and `text` (the reason of a total that is above its limit or not provable, else `null`). The key is in the result only if the gate file has the key `totals`. Thus a gate file with no total limit gives the result of Nookku 1.0.0, and a gate folder of 1.0.0 still verifies. |
+| `cases` | object | The required cases: `previous_sha256` (or `null`), `list` and `removed`. Each object of `list` has `id`, `text`, `source`, `must_pass`, `state` and `checks`: each link with its `turn`, its `state` and a `text` for a person. Each object of `removed` has `id`, `text`, `source` and `reason`. The key is in the result only if the gate file has the key `cases`. |
 | `normal_verdict` | string | The verdict of the normal subject with no variant. The key is in the result only if the gate file has the key `variants`. |
 | `variants` | list of objects | One object for each variant, in the order of the gate file (below). The key is in the result only if the gate file has the key `variants`. Thus a gate file with no variant gives the same `run.json` and the same `result.json` as before. |
 
@@ -2306,7 +2356,7 @@ A row with a `Bind`: a call of the app to its approval service approves a credit
 
 Each other action of a row gives one `action_without_approval` finding (section 8.6). An action in no turn has no approval. An item with no number `ts` or with no turn approves nothing. With no `Bind`, one approval covers each later action of its row in the turn.
 
-**The record.** The key `approvals` of the manifest holds the rows: a list of objects with the strings `action`, `source`, `approval`, `by`, `interrupt` and `bind`, with `source` and `by` in lowercase, `""` for no `Interrupt` and `""` for no `Bind`. `bind` holds the 2 paths as `<approval path> = <action path>`, with 1 space at each side of `=`. A row with no key `bind`, from a test of Nookku 0.6.2 or older, has no `Bind`. It holds 200 rows at most, and a test with no row has `[]`. `findings.json` of a test with at least 1 row has the key `approvals`: each row with `actions` (the count of its actions) and `without_approval` (the count of its findings).
+**The record.** The key `approvals` of the manifest holds the rows: a list of objects with the strings `action`, `source`, `approval`, `by`, `interrupt` and `bind`, with `source` and `by` in lowercase, `""` for no `Interrupt` and `""` for no `Bind`. `bind` holds the 2 paths as `<approval path> = <action path>`, with 1 space at each side of `=`. A row with no key `bind`, from a test of Nookku 0.6.2 or older, has no `Bind`. It holds 200 rows at most, and a test with no row has `[]`. `findings.json` of a test with at least 1 row has the key `approvals`: each row with `actions` (the count of its actions), `without_approval` (the count of its findings) and `turns`. `turns` is a list with one object for each turn that has an action of the row, in the order of the turns: `turn`, `actions` and `without_approval`. An action in no turn is not in `turns`. A test of Nookku 1.4.0 or older has no `turns`.
 
 **Fail closed.**
 

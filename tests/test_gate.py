@@ -569,7 +569,14 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
         (folder / "answer_key.json").write_bytes(key[1])
     (folder / "manifest.json").write_text(json.dumps(manifest))
     findings = {"counts": given["counts"]}
-    for key in ("second_messages", "outside_failures", "answers", "findings"):
+    for key in (
+        "second_messages",
+        "outside_failures",
+        "answers",
+        "findings",
+        "retrieval",
+        "approvals",
+    ):
         if key in given:
             findings[key] = given[key]
     (folder / "findings.json").write_text(json.dumps(findings))
@@ -701,6 +708,9 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     }
     if "entry_trust" in given:
         ledger["entry_trust"] = given["entry_trust"]
+    if (case / "previous.json").exists():
+        # The caller gives the SHA-256 of the earlier gate file (SPEC.md section 7.15, #857).
+        ledger["previous_cases"] = seal.sha256_of((case / "previous.json").read_bytes())
     if "variants" in given:
         ledger["variants"] = []
         for variant, ran in zip(gate.parse_variants(data), given["variants"], strict=True):
@@ -721,7 +731,11 @@ def test_each_case_gives_its_result(case: Path, tmp_path: Path) -> None:
     expect = json.loads((case / "expect_result.json").read_text(encoding="utf-8"))
     expect["gate_sha256"] = seal.sha256_of(data)
     evidence = gate.read_evidence(ledger)
-    assert gate.compute("gate-case", data, inputs, ledger, evidence, copies) == expect
+    previous = case / "previous.json"
+    old = previous.read_bytes() if previous.exists() else None
+    if old is not None:
+        expect["cases"]["previous_sha256"] = seal.sha256_of(old)
+    assert gate.compute("gate-case", data, inputs, ledger, evidence, copies, old) == expect
 
 
 @pytest.mark.parametrize("case", REFUSED, ids=[c.name for c in REFUSED])
@@ -783,7 +797,10 @@ def test_the_cases_cover_a_pass_a_fail_and_a_missing_test() -> None:
     assert {c.name for c in CASES} >= {"pass", "fail", "missing_test"}
     refused = {"refused_answer_key", "refused_answers_tolerance"}
     variants = {"check", "entry_trust", "limit", "time_limit"}
-    assert {c.name for c in REFUSED} == refused | {f"refused_variant_{v}" for v in variants}
+    assert {c.name for c in REFUSED} == refused | {f"refused_variant_{v}" for v in variants} | {
+        "refused_cases_id",
+        "refused_cases_removed",
+    }
     answers = {"answers_two_keys", "answers_question_not_asked", "answers_app_spec_key"}
     assert {c.name for c in CASES} >= answers | {"answers_key_changed"}
     proofs = {"proof_pass", "proof_missing", "proof_stale", "proof_above_limit"}
