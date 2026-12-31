@@ -6,6 +6,7 @@ Each date is the day of the upload to PyPI, in UTC ([nookku](https://pypi.org/pr
 
 - **A list of required cases.** A green gate does not say which behavior has no test. A gate file can now have `cases`: each behavior that the gate must show, with a source and the messages that show it (#857). The result gives each case the state `passed`, `failed`, `unobserved` or `uncovered`, and the output names each case that is not `passed`. By default the list changes no verdict. A case with `must_pass` makes the gate fail if it is not `passed`. With `previous` and `--previous-cases`, the result also names each case that an earlier list had ([how-to](docs/how-to/list-the-required-cases.md)).
 - **Compatibility of the cases.** A gate file with no `cases` gives the same `run.json` and `result.json` as before, and the output gets 1 line. Nookku 1.4.0 and older refuse a gate file with this key. Version 1 of the gate result gets the optional field `cases`. Each object of `approvals` in `findings.json` gets the key `turns`: the actions of each turn.
+- **Short answers in a run with the pod runner.** The pod starter and its client now refuse an HTTP answer that does not give its length, for example an answer that ends inside its header (#881). Before, the error said that the answer is not JSON. The error now also says if the bad answer came from the cluster API or from the pod starter.
 
 ## 1.4.0
 

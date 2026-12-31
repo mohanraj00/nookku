@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from pod_fake import ADDRESS, IMAGE, TRUSTED_IMAGE, FakeCluster
+from pod_fake import ADDRESS, IMAGE, TRUSTED_IMAGE, FakeCluster, closed_port
 
 from nookku import pod_client, pod_peers, pod_starter, runner_pod
 from nookku.cli import main
@@ -337,8 +337,7 @@ def test_the_hostile_clerk_gives_its_report_and_the_sealed_bytes_stay(bench, pro
 
 def test_an_entry_that_connects_at_its_start_records_each_try(bench, proof, net):
     """The toy cluster does not stop an entry, so a port with no listener is the closed one."""
-    with socket.create_server((ADDRESS, 0)) as other:
-        closed = other.getsockname()
+    closed = (ADDRESS, closed_port())
     with socket.create_server((ADDRESS, 0)) as server:
         first = {"open": server.getsockname(), "closed": closed}
         out = bench.run("first", "first", first=first)

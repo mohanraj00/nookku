@@ -1687,15 +1687,17 @@ def test_sigterm_during_entry_start_ends_the_bridge(tmp_path: Path) -> None:
     root = project(tmp_path, ["shop"])
     folder, _ = bridge._prepare_start(root, None, None, None, None, None)
     child = """
-import signal
 import sys
+import time
 from pathlib import Path
 from unittest.mock import Mock
 from nookku import bridge, bridge_runtime
 
 def starting(self):
     print('Starting the toy shop.', flush=True)
-    signal.pause()
+    # signal.pause() does not end for a signal that came just before it.
+    while not bridge.stop_start._asked:
+        time.sleep(0.01)
 
 bridge_runtime.StdioTap = Mock()
 bridge_runtime.otlp.Receiver = Mock(return_value=Mock(url="http://127.0.0.1:1/"))

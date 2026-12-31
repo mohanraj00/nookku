@@ -19,8 +19,9 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import closing, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -40,29 +41,61 @@ DEFAULTS = {
 MOUNTS = {"NOOKKU_RUNNER_PROJECT": "project", "NOOKKU_RUNNER_SCRATCH": "scratch"}
 
 
+class Reserved:
+    """A port of the loopback address with no listener. A connected socket has the port, so the
+    kernel refuses each connection to it, and it gives the port to no other program until
+    close(). A socket that is only bound is not sufficient: macOS does not answer a connection
+    to its port."""
+
+    def __init__(self, port: int = 0) -> None:
+        self._peer = socket.create_server((ADDRESS, 0))
+        self._sock = socket.socket()
+        try:
+            if port:
+                # A connection that ended a moment ago can still have the port.
+                self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._sock.bind((ADDRESS, port))
+            self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 0)
+            self._sock.connect(self._peer.getsockname())
+        except OSError:
+            self.close()
+            raise
+        self.port = int(self._sock.getsockname()[1])
+
+    def close(self) -> None:
+        self._sock.close()
+        self._peer.close()
+
+
+# The last ports of closed_port(), so that no other listener gets one of them.
+_RESERVED: deque[Reserved] = deque(maxlen=16)
+
+
 def closed_port() -> int:
     """A port of the loopback address with no listener."""
-    with socket.socket() as sock:
-        sock.bind((ADDRESS, 0))
-        return int(sock.getsockname()[1])
+    if len(_RESERVED) == _RESERVED.maxlen:
+        _RESERVED.popleft().close()
+    _RESERVED.append(Reserved())
+    return _RESERVED[-1].port
 
 
 class Address:
     """An address that a pod connects to until the network policy is active for the pod. Then
-    the listener closes, so the kernel refuses each connection. With the delay 0, the listener
-    is closed before the pod starts. `seen` counts the connections."""
+    the listener closes, so the kernel refuses each connection. With the delay 0, there is no
+    listener. The port stays reserved until close(). `seen` counts the connections."""
 
     def __init__(self, delay: float | None) -> None:
         self.seen = 0
+        self._end = None if delay is None else time.monotonic() + delay
+        self._closed = threading.Event()
+        self._reserved = Reserved() if delay == 0 else None
+        if self._reserved is not None:
+            self.port = self._reserved.port
+            return
         self._sock = socket.create_server((ADDRESS, 0))
         self._sock.settimeout(0.02)
         self.port = int(self._sock.getsockname()[1])
-        self._end = None if delay is None else time.monotonic() + delay
-        self._closed = threading.Event()
-        if delay == 0:
-            self._sock.close()
-        else:
-            threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
         with self._sock:
@@ -70,9 +103,14 @@ class Address:
                 with suppress(OSError):
                     self._sock.accept()[0].close()
                     self.seen += 1
+        if not self._closed.is_set():
+            with suppress(OSError), closing(Reserved(self.port)):
+                self._closed.wait()
 
     def close(self) -> None:
         self._closed.set()
+        if self._reserved is not None:
+            self._reserved.close()
 
 
 class Pod:
@@ -85,6 +123,8 @@ class Pod:
         self.deleted = False
         # The cluster API as this pod sees it.
         self.api: Address | None = None
+        # The address that a probe pod connects to in place of the bridge.
+        self.bridge: Address | None = None
 
 
 class Pods:
@@ -168,7 +208,8 @@ class Pods:
             if "NOOKKU_RUNNER_API_PORT" in env:
                 env.update(NOOKKU_RUNNER_API_HOST=ADDRESS, NOOKKU_RUNNER_API_PORT=str(pod.api.port))
             if self.policy and not entry:
-                env["NOOKKU_RUNNER_PORT"] = str(Address(self.delay).port)
+                pod.bridge = Address(self.delay)
+                env["NOOKKU_RUNNER_PORT"] = str(pod.bridge.port)
             command = [self._short(part) for part in container["command"]]
             if command[0] == "python3":
                 command[0] = self.python.get(container["image"], sys.executable)
@@ -232,8 +273,9 @@ class Pods:
     def remove(self, name: str) -> None:
         pod = self.pods.get(name) or self.others[name]
         pod.deleted = True
-        if pod.api is not None:
-            pod.api.close()
+        for address in (pod.api, pod.bridge):
+            if address is not None:
+                address.close()
         for proc in (pod.init, pod.entry):
             if proc is not None:
                 self._stop_group(proc)
