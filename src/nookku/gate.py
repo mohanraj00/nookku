@@ -175,6 +175,8 @@ def _variant_pin(
         raise GateError(f"the variant {variant['name']}: {e}") from None
     if same:
         raise GateError(f"the variant {variant['name']} has the command of the normal entry")
+    # The run removes the egress answer before the first variant (#877).
+    pinned["config_sha256"].pop(discovery.NAME, None)
     try:
         body = (base / test["script"]).read_bytes()
     except OSError:
