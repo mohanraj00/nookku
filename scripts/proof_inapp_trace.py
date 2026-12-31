@@ -19,6 +19,7 @@ usage: python scripts/proof_inapp_trace.py
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -44,6 +45,7 @@ from nookku.record import loads  # noqa: E402
 
 # The trace tool, with the version that the proof records.
 PHOENIX = "arize-phoenix==21.0.0"
+PHOENIX_LOCK = ROOT / "scripts" / "requirements-phoenix.txt"
 # The packages of the app.
 PACKAGES = ["opentelemetry-sdk==1.44.0", "opentelemetry-exporter-otlp-proto-http==1.44.0"]
 PROJECT = "toy-shop"
@@ -172,7 +174,7 @@ def calls_of(spans: list[dict[str, Any]]) -> list[str]:
 
 def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="nookku-inapp-"))
-    phoenix_bin = venv(work / "phoenix-venv", [PHOENIX])
+    phoenix_bin = venv(work / "phoenix-venv", ["-r", str(PHOENIX_LOCK)])
     project = work / "shop"
     (project / ".nookku").mkdir(parents=True)
     (project / "entry.py").write_text(ENTRY)
@@ -230,6 +232,7 @@ def main() -> int:
             "python": sys.version.split()[0],
             "os": os.uname().sysname,
             "phoenix": PHOENIX,
+            "phoenix_requirements_sha256": hashlib.sha256(PHOENIX_LOCK.read_bytes()).hexdigest(),
             "app_packages": PACKAGES,
         },
         "model_used": False,
