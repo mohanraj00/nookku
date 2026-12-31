@@ -405,6 +405,7 @@ class _Test:
         except RecordError as e:
             raise ExportError(f"Test {self.name}: {e}") from None
         self.turns = [(r.input, r.reply) for r in rows if isinstance(r, Exchange)]
+        self.structured_inputs = [r.structured_input for r in rows if isinstance(r, Exchange)]
         copy = next((n for n in SCRIPT_COPIES if n in self.files), None)
         self.script = None if copy is None else (copy, seal.sha256_of(self.read(copy)))
 
@@ -436,6 +437,11 @@ class _Test:
         """One record with the fields that each kind has. `more` gives the other fields."""
         if not self.turns:
             raise ExportError(f"Test {self.name}: {TAP} has no exchange.")
+        if any(self.structured_inputs):
+            raise ExportError(
+                f"Test {self.name}: finding record version 1 cannot preserve structured input. "
+                "Use the sealed test and its saved script."
+            )
         names = [*SOURCES[kind], *([self.script[0]] if self.script else [])]
         record = {
             "record": NAME,
@@ -519,10 +525,13 @@ def _mismatches(test: _Test) -> list[tuple[int, dict[str, Any]]]:
     out = []
     for number in confirmed:
         turn, row = test.turn(number, "an adjudication"), last[number]
-        rule = key["answers"].get(turn["input"])
-        if rule is None or row["question"] != turn["input"]:
+        question = answer_key.question_of(
+            {**turn, "structured_input": test.structured_inputs[number - 1]}, key["answers"]
+        )
+        if question is None or row["question"] != question:
             text = f"Test {test.name}: turn {number} does not ask a question of the answer key."
             raise ExportError(text)
+        rule = key["answers"][question]
         field, seen = key["field"], shown[number]
         if "fields" in rule:
             # A record holds 1 expected value: the first field that did not match.

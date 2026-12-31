@@ -115,6 +115,12 @@ PASS
 
 ## Releases with a special step
 
+### Unreleased
+
+A [tap record](../reference/glossary.md#tap-record) or a [relay record](../reference/glossary.md#relay-record) gets the row version `"0.6"` only for a [structured input](../reference/commands/run.md). Without structured input, the row versions do not change, and no step is necessary.
+
+Nookku 1.4.0 and older refuse a record with a `"0.6"` row and a script with a structured input. Upgrade each computer that runs such a script or reads its record. If your entry reads the input lines itself, it must read input version 2 before you add it to `structured_entries` ([config.md](../reference/config.md)).
+
 ### 1.4.0
 
 No record changes its row version, and the commands of the project hooks do not change ([compatibility.md](../reference/compatibility.md#the-formats-of-140)). A step is necessary if you keep or verify gate results. If none of these cases applies to you, no step is necessary:

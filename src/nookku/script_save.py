@@ -17,6 +17,7 @@ from typing import Any
 
 from nookku import kit, script, state
 from nookku.record import RecordError, id_problem, turns
+from nookku.structured_input import StructuredInput, input_of
 
 # The folder of the saved scripts, in the state folder of the project. The guard protects it.
 FOLDER = kit.SCRIPTS
@@ -43,16 +44,17 @@ def script_bytes(folder: Path) -> bytes:
         raise SaveError(str(e)) from None
     if not found:
         raise SaveError(f"test {folder.name} has no turn, and a script needs one message")
-    saids = [t.said for t in found]
+    inputs = [input_of(t.said, t.structured_input) for t in found]
+    saids = [value.value() if isinstance(value, StructuredInput) else value for value in inputs]
     # json.dumps escapes each control character, also a line feed, so each row is one line.
     # ensure_ascii=False keeps each other character as it is, also U+2028.
     data = "".join(json.dumps({"said": s}, ensure_ascii=False) + "\n" for s in saids).encode()
     # Fail closed: the reader of `nookku run` must give each message back, byte for byte.
     try:
-        messages, _ = script.parse(data)
+        messages = script.inputs(data)
     except script.ScriptError as e:
         raise SaveError(f"the script does not read back: {e}") from None
-    if messages != saids:
+    if messages != inputs:
         raise SaveError("the script does not give back each message byte for byte")
     return data
 

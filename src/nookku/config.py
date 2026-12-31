@@ -139,6 +139,7 @@ class Config:
     page: bool = True
     # Named entries for scripted tests and verifier measurements. entry stays the default.
     entries: dict[str, list[str]] = field(default_factory=dict)
+    structured_entries: list[str | None] = field(default_factory=list)
     # The most bytes of a body that a backend or model API proxy keeps in the record (SPEC.md
     # section 7.6). The app always gets all of the bytes.
     record_limit: int = 1024 * 1024
@@ -412,6 +413,12 @@ def check(data: Any) -> dict[str, Any]:
             )
         if not (isinstance(argv, list) and argv and all(isinstance(a, str) for a in argv)):
             raise ConfigError(f"{FILE}: the entry {name!r} must be a list of strings")
+    structured = data.get("structured_entries", [])
+    if not isinstance(structured, list) or any(
+        name is not None and (not isinstance(name, str) or name not in entries)
+        for name in structured
+    ):
+        raise ConfigError(f"{FILE}: 'structured_entries' must list null or names from 'entries'")
     return data
 
 

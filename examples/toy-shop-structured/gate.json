@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "tests": [
+    {
+      "name": "order",
+      "script": "order.jsonl",
+      "limits": {"answer_key_mismatch": 0, "answer_key_missing": 0},
+      "answers": {"file": "answer_key.json", "field": "total", "match": "number", "tolerance": "0"}
+    }
+  ]
+}

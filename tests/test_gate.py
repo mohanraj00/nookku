@@ -600,6 +600,19 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
     return body
 
 
+def test_a_text_turn_is_not_the_structured_message_of_the_script() -> None:
+    cases = ROOT / "conformance" / "cases" / "structured_clean"
+    script = (cases / "script.jsonl").read_bytes()
+    rows = [{**json.loads(x), "ok": True} for x in (cases / "relay.jsonl").open()]
+    relay = "\n".join(map(json.dumps, rows)).encode()
+    assert gate._all_answered(script, relay)
+    del rows[0]["structured_input"]
+    assert not gate._all_answered(script, "\n".join(map(json.dumps, rows)).encode())
+    # The same text, sent as a text message by the script, is not a structured turn.
+    texts = "".join(json.dumps({"said": r["said"]}) + "\n" for r in rows).encode()
+    assert not gate._all_answered(texts, relay)
+
+
 def _records(folder: Path, messages: list, oks: list, tap: list | None) -> None:
     """The relay record of a case test and, if the case gives the reply of each turn, the tap
     record."""
@@ -808,7 +821,7 @@ def test_a_turn_with_a_unicode_line_separator_is_one_turn() -> None:
     data = (
         json.dumps({"type": "turn", "said": text, "ok": True}, ensure_ascii=False) + "\n"
     ).encode()
-    assert gate._turns(data) == [(text, True)]
+    assert gate._turns(data) == [(text, True, False)]
 
 
 MEASURE = "reports/measure.json"

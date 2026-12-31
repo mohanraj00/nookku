@@ -1,6 +1,6 @@
-# Nookku specification, v1.0
+# Nookku specification, v1.1
 
-The version of this spec is the version of the record format (section 2), not the version of the package. Spec version 1.0 includes the row versions `0.1` to `0.5`: a reader of this spec reads each of them. A new row version needs a new spec version ([docs/reference/compatibility.md](docs/reference/compatibility.md#the-spec-version-and-the-row-versions)).
+The version of this spec is the version of the record format (section 2), not the version of the package. Spec version 1.1 includes the row versions `0.1` to `0.6`: a reader of this spec reads each of them. A new row version needs a new spec version ([docs/reference/compatibility.md](docs/reference/compatibility.md#the-spec-version-and-the-row-versions)).
 
 This file defines the two records and the audit. The conformance cases in `conformance/` are the executable form of this file. If the code and this file disagree, the code is wrong.
 
@@ -17,7 +17,7 @@ Two processes write two records. The relay writes the **relay record**: what the
 
 ## 2. Record format
 
-Each record is a UTF-8 JSONL file. Each line is one JSON object. Each object has a version `v` and a `type`. A writer writes `"v": "0.2"`, except for the row of a failed stream (section 2.1), which has `"v": "0.3"`. A reader accepts `"0.1"`, `"0.2"`, `"0.3"` and `"0.5"`. The tap record also uses `"0.4"` for SSE parts and WebSocket frames. A row with attachments has `"v": "0.5"` (section 2.4). A type or a field that this section marks as 0.2 is not valid in a `"0.1"` row. A `"0.3"` row can have each type and field of a `"0.2"` row. Each text field has a `<field>_sha256` field: the SHA-256 of the UTF-8 bytes of the text, in lower-case hex. If the text is `null`, its hash is `null`. `ts` is a Unix time in seconds.
+Each record is a UTF-8 JSONL file. Each line is one JSON object. Each object has a version `v` and a `type`. A writer writes `"v": "0.2"`, except for the row of a failed stream (section 2.1), which has `"v": "0.3"`. A reader accepts `"0.1"`, `"0.2"`, `"0.3"`, `"0.5"` and `"0.6"`. The tap record also uses `"0.4"` for SSE parts and WebSocket frames. A row with attachments has `"v": "0.5"` (section 2.4). An exchange or a turn with structured input has `"v": "0.6"` (section 2.5). A type or a field that this section marks as 0.2 is not valid in a `"0.1"` row. A `"0.3"` row can have each type and field of a `"0.2"` row. Each text field has a `<field>_sha256` field: the SHA-256 of the UTF-8 bytes of the text, in lower-case hex. If the text is `null`, its hash is `null`. `ts` is a Unix time in seconds.
 
 **Compatibility.** Each release reads each row version of each older release. A change that an older reader can read with a wrong result gives the changed rows a new version. [docs/reference/compatibility.md](docs/reference/compatibility.md) gives the row versions that each release writes and reads, and the rule for a change.
 
@@ -151,6 +151,12 @@ The writer can use an existing side file again if it is a regular file with the 
 **Seal.** The seal covers each file of the test folder and its subfolders (section 7.4). Thus it covers `tap.attachments/` and `relay.attachments/`. A change to a side file after the end of a test breaks the seal.
 
 The harness surfaces that can carry an attachment, and the attachments that the tap captures, are in [docs/reference/attachments.md](docs/reference/attachments.md). The cases are `attachment_*` in [`conformance/cases/`](conformance/cases/).
+
+### 2.5 Structured input
+
+Only a scripted test can send structured input (sections 6 and 7.10). The tap exchange and the relay turn each have `structured_input: true`, and their `input` or `said` is the canonical JSON text of the input object. The usual SHA-256 covers that text. A row with version `0.6` must have this key and valid canonical input text. Only an exchange or a turn can have this key, and such a turn has `harness: script`. An exchange row has no harness, so its reader cannot check this. A structured row has no attachments or stream fields. An earlier reader refuses the row for its version.
+
+For the audit of structured input (section 3.2), both the type of input (text or structured) and its bytes must match. An equal string sent as text does not match a structured input. A changed input type gives `altered_input` or `script_mismatch` as applicable, with the expected and actual type. A type change does not need a byte difference.
 
 ## 3. Audit
 
@@ -320,9 +326,9 @@ Each timeout on the relay path ends before the next one, so that each part gets 
 
 | Order | Timeout | Seconds |
 |---|---|---|
-| 1 | The agent timeout of the tap, the same in HTTP mode and stdio mode | [240](src/nookku/stdio.py#L27) |
+| 1 | The agent timeout of the tap, the same in HTTP mode and stdio mode | [240](src/nookku/stdio.py#L29) |
 | 2 | The tap answers the relay, at most 5 seconds after the agent timeout | [245](tests/test_timeouts.py#L21) |
-| 3 | The relay waits for the tap of a test (section 7) | [270](src/nookku/state.py#L21) |
+| 3 | The relay waits for the tap of a test (section 7) | [270](src/nookku/state.py#L23) |
 | 3 | The relay waits for the tap of section 4.1 | [280](src/nookku/kit.py#L33) |
 | 4 | The harness stops the `UserPromptSubmit` hook | [300](src/nookku/kit.py#L36) |
 
@@ -493,6 +499,12 @@ Input:
 | `message` | string | The exact text that the tester typed. |
 | `history` | list | The earlier turns of the conversation, as `{"message": string, "reply": string}` objects, oldest first. The agent can use it or keep its own state. |
 
+**Structured input.** An entry can declare that it accepts structured input with the config key `structured_entries`. The list has `null` for the default entry, or names from `entries` for named entries. A script with structured input refuses to start if its selected entry is not in the list.
+
+A structured input is a JSON object with exactly `kind`, `name` and `value`. The kind is `form` or `action`. The name is a string that is not empty. The value can be any JSON value. All strings must hold Unicode scalar values. The canonical input text is the JSON object with keys sorted in Unicode code point order, including keys of objects inside `value`. It has no white space between fields and items. It uses the JSON escapes for quotes, backslashes and control characters, with other Unicode characters as themselves. The number representation is that of the Python JSON encoder for an integer or a finite float. Non-finite numbers and duplicate keys are invalid.
+
+The input line has `v: 2` when the current input or an input in `history` is structured. The fields `id`, `session` and `history` stay as before. In place of `message`, a structured turn has `input`, holding the input object. Each history object of a structured turn has the same `input` object and its `reply`. A text turn and a text history object keep `message`. Each turn has exactly one of `message` and `input`. The output format stays at version 1. An entry that does not declare structured input gets only version 1 request lines. The entry must use the value of `input` directly as a form answer or action.
+
 Output: an object with `v: 1`, the same `id`, and exactly one of these fields:
 
 | Field | Type | Meaning |
@@ -554,6 +566,7 @@ Thus a mounted volume can keep the tests when the project folder is removed, for
 | `evaluate` | boolean | Optional. `false` stops the evaluation at the end of a test (section 9). The default is `true`. |
 | `otel` | boolean | Optional. `false` stops the OTLP receiver of a test (section 7.5). The default is `true`. |
 | `entries` | object | Optional. Named entry argument vectors for a scripted test ([section 7.10](#710-scripted-tests)) or a verifier ([section 11](#11-verifier-measurement)). A name has letters, digits, `_`, `.` and `-`, and starts with a letter or a digit. `entry` stays the default entry for a test. |
+| `structured_entries` | list | Optional. A list of `null` for the default entry or names from `entries` that accept structured input (section 6). The default is empty. |
 | `check_message` | string | Optional. The one message of `nookku check`. It must have a character that is not white space, and no lone surrogate. The default is `Hello from nookku check. What can you help me with?`. |
 | `repeated_reply` | integer | Optional. The count of consecutive turns with the same reply that gives a `repeated_reply` finding (section 8.6). It must be 0 or 2 or more. `0` turns the check off. The default is 2. |
 | `model_reply_field` | string | Optional. The dot path of the client text in the JSON of a structured model output, for the `reply_not_from_model` check (section 8.6). Each part of the path has at least 1 character. The default is empty: the check uses the full text of each model output. |
@@ -940,9 +953,9 @@ The conformance cases of the deny are in [`conformance/policy/`](conformance/pol
 
 `nookku run --script <file> [--entry <name>]` runs a scripted test. Each message comes byte for byte from a script file that exists before the test starts. The model never retypes a message: it gives only the path of the script and the name of an entry.
 
-A script has one of 2 forms. Each message is the decoded JSON string.
+A script has one of 2 forms. Each text message is the decoded JSON string. Each structured input has its own canonical JSON text (section 6).
 
-- JSONL: one row for each turn, each a JSON object with the string `said`. A row can also have the number `during` (below), and no other key. A last empty line is permitted.
+- JSONL: one row for each turn, each a JSON object with `said` (a string or a structured input object, section 6). A row can also have the number `during` (below), and no other key. A last empty line is permitted.
 - JSON: one array of strings. The first character that is not white space is `[`.
 
 The script must be UTF-8 and must have at least one message. A message with a lone surrogate (section 2) is refused. `run` reads the script before the test starts, and a script that breaks a rule starts no test.
@@ -993,7 +1006,7 @@ The transcript shows a scripted turn as `script, turn N`, never as a typed turn.
 
 **Save a test as a script.** `nookku script save [TEST]` writes a script from a test, so the tester can send the same messages again after a fix. The "Save as script" button of the chat page (section 5) does the same for the test that the page shows.
 
-- The script is JSONL: one `{"said": "..."}` row for each `turn` row of the relay record, in file order. Each `said` is the text of the turn, byte for byte. Each control character in a message, also a line feed, is a JSON escape, so each row is one line. Each other character stays as it is, also U+2028. `run` reads the script with no change.
+- The script is JSONL: one `{"said": "..."}` row for each `turn` row of the relay record, in file order. Each `said` is the text of the turn, byte for byte, or the structured input object that its version 0.6 relay row names. The saved script gives the same input type and bytes on read. Each control character in a message, also a line feed, is a JSON escape, so each row is one line. Each other character stays as it is, also U+2028. `run` reads the script with no change.
 - The path is `.nookku/scripts/<test id>.jsonl`. The form of a script has no other field, so the file name records the source test id. When `run` runs the script, the manifest of the new test records this path in `script.source`.
 - The guard protects `scripts/` as a state file (section 5), so a model tool call cannot change a saved script before the tester runs it. A model command can read it. The relay also denies a model command that runs `nookku script`, with each policy (section 5, "Drive commands").
 - The command prints the `run` command. In the project folder, the script path is relative. In another folder, the command has `--root` and the full script path, because `run` reads a relative script path from the current folder. With the policy key `scripts` set to `model`, a model call that runs `nookku run` or `run_script` with this path is denied too, because the guard cannot tell a run from a write.
@@ -1767,7 +1780,7 @@ A link names one answer of one test. It is an object with these keys. Another ke
 | Key | Type | Meaning |
 |---|---|---|
 | `test` | string | The name of a test of the gate file. |
-| `question` | string | The exact message of the script. |
+| `question` | string | The exact message of the script. For a structured input, it is the canonical JSON text of the input object (section 6). The answer key checks the input type of the turn. |
 | `check` | string | `answer_key_mismatch`. This version accepts no other check. |
 | `turn` | integer | Optional. The number of the message in the script, from 1. It is necessary only if the script has the message more than one time. |
 
@@ -2042,6 +2055,8 @@ Thus the spend logs of the gateway have each model call of the test with the ali
 The test [`tests/test_testkey.py`](tests/test_testkey.py) runs a test with a key folder and a toy gateway. It checks that the gateway gets the key and that no file of the test folder or the state folder holds it. The CI job `kind-testkey` runs [`scripts/kind_testkey.py`](scripts/kind_testkey.py): 2 scripted tests of [`examples/toy-shop/gateway_agent.py`](examples/toy-shop/gateway_agent.py) in a Workspace on kind, with the pinned Koodam tag and its bundled mock model. It checks the alias in the manifest and in the spend logs of the gateway, that the 2 tests have different aliases, and that no record file holds the key ([data](proofs/testkey/kind.json): the artifact `kind-testkey` of a run of the CI job, with no change. The release notes give the run). [docs/getting-started-cluster.md](docs/getting-started-cluster.md#the-koodam-tag-of-the-ci-job) names the pinned tag and how to change it.
 
 ### 7.17 Answer key
+
+For a structured input, an answer of the key has `structured_input: true` and its `question` is the canonical JSON text of the input object (section 6). The type and the text of the recorded input must both match the key. A question with no `structured_input` key matches a text message only. Each question names the observed turn for the answer key. The audit checks the independent script and record bytes (section 2.5).
 
 An answer key gives the expected value of a reply field for each question of a test. The check compares each value with no model. It is a deterministic check, so it can fail a verdict (section 7.14).
 
@@ -3271,6 +3286,7 @@ The export fails closed. It prints no record and exits with 2 if one of these is
 - The seal of the test folder is not intact (section 7.4). For a test of a gate run, the copy of the seal must also be `same`.
 - A record of the test folder is not valid: `tap.jsonl`, `adjudications.jsonl` with the rules of the reader of section 7.17, `evaluation.json` (section 9.4), or the answer key copy (section 7.17).
 - A turn of an adjudication or of an issue row is not a turn of `tap.jsonl`.
+- A record to export comes from a test with structured input. Major version 1 of the finding record cannot preserve its input type. Use the sealed test and its saved script.
 - A confirmed mismatch has no field with the match `exact` or `number` that does not match, only fields with `absent` (section 7.17). `match` is a closed set of major version 1, so a record of this version cannot hold the rule.
 - The subject breaks the rule of section 7.15, or a test has no `--subject`.
 - For a gate run: the seal of the gate folder is not intact with a `same` copy, `run.json` and `result.json` do not agree on the subject, a test folder does not exist, or a pinned file of a test other than `verdict.json` does not have its pinned SHA-256 in the seal of the test.

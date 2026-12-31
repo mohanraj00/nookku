@@ -83,6 +83,8 @@ def turn_of(body: bytes | None, link: dict[str, Any]) -> int | None:
         messages = script.parse(body or b"")[0]
     except script.ScriptError:
         return None
+    # The question of a structured input is its canonical text (SPEC.md section 6). The answer key
+    # checks the input type of the turn, so `answer` gives None for a text of the same bytes.
     turns = [n for n, said in enumerate(messages, 1) if said == link["question"]]
     if link["turn"] is not None:
         return link["turn"] if link["turn"] in turns else None

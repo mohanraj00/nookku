@@ -1,0 +1,17 @@
+{
+ "requests": [
+  "{\"v\": 2, \"id\": \"m-1\", \"session\": \"t-1\", \"input\": {\"value\": {\"gift\": true, \"date\": \"2028-05-12\"}, \"name\": \"delivery\", \"kind\": \"form\"}, \"history\": []}"
+ ],
+ "agent": [],
+ "forwarded": [],
+ "http": [
+  400
+ ],
+ "rows": [
+  {
+   "type": "unparsed",
+   "method": "POST",
+   "path": "/"
+  }
+ ]
+}

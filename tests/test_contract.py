@@ -75,7 +75,12 @@ def test_contract_case(case_dir: Path, tmp_path: Path) -> None:
     script.write_text(SCRIPTED)
     argv = [sys.executable, str(script), str(case_dir / "case.json"), str(got)]
     agent = Agent(argv, tmp_path, tmp_path / "app.log", timeout=1)
-    tap = StdioTap(("127.0.0.1", 0), agent, tmp_path / "tap.jsonl")
+    tap = StdioTap(
+        ("127.0.0.1", 0),
+        agent,
+        tmp_path / "tap.jsonl",
+        structured=case.get("structured", False),
+    )
     agent.start()
     start_in_thread(tap)
     try:
@@ -95,7 +100,7 @@ def test_contract_case(case_dir: Path, tmp_path: Path) -> None:
     assert len(rows) == len(case["rows"])
     for row, want in zip(rows, case["rows"], strict=True):
         assert {k: row.get(k) for k in want} == want
-        assert row["v"] == "0.2"
+        assert row["v"] == want.get("v", "0.2")
         if row["type"] == "exchange":
             assert row["started"] <= row["ts"]
 
@@ -168,6 +173,48 @@ def test_request_round_trip() -> None:
     line = contract.request("m-1", "t-1", "Ça marche?\u2028", [("Hi", "Hello  ")])
     assert b"\n" not in line
     assert contract.parse_request(line) == ("m-1", "Ça marche?\u2028", [("Hi", "Hello  ")])
+
+
+def test_version_two_carries_input_and_history_without_text_conversion() -> None:
+    from nookku.structured_input import StructuredInput
+
+    form = StructuredInput.from_value({"name": "delivery", "kind": "form", "value": {"gift": True}})
+    action = StructuredInput.from_value({"name": "confirm", "kind": "action", "value": None})
+    line = contract.request("m-2", "test", action, [(form, "Order ready.")])
+    assert json.loads(line) == {
+        "v": 2,
+        "id": "m-2",
+        "session": "test",
+        "input": action.value(),
+        "history": [{"input": form.value(), "reply": "Order ready."}],
+    }
+    with pytest.raises(contract.ContractError):
+        contract.parse_request(line)
+    assert contract.parse_input_request(line, structured=True) == (
+        "m-2",
+        action,
+        [(form, "Order ready.")],
+    )
+    line = contract.request("m-3", "test", "Thanks", [(action, "Done")])
+    assert contract.parse_input_request(line, structured=True) == (
+        "m-3",
+        "Thanks",
+        [(action, "Done")],
+    )
+
+
+def test_the_error_of_a_version_names_each_version_that_is_permitted() -> None:
+    line = b'{"v":3,"id":"m","session":"t","message":"Hi","history":[]}'
+    with pytest.raises(contract.ContractError, match=r"is not contract version 1$"):
+        contract.parse_request(line)
+    with pytest.raises(contract.ContractError, match=r"is not contract version 1 or 2$"):
+        contract.parse_input_request(line, structured=True)
+
+
+def test_version_two_with_only_text_is_refused() -> None:
+    line = b'{"v":2,"id":"m","session":"t","message":"Hi","history":[]}'
+    with pytest.raises(contract.ContractError, match="needs structured input"):
+        contract.parse_input_request(line, structured=True)
 
 
 @pytest.mark.parametrize(

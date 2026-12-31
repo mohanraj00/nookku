@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import subprocess
 
+    from nookku.structured_input import Input
+
 from nookku import contract, seal
 from nookku.adapters import History
 from nookku.config import STATE_DIR as STATE_DIR
@@ -397,7 +399,7 @@ def history(relay: Path) -> History:
 
 def send(
     cur: dict[str, Any],
-    said: str,
+    said: Input,
     timeout: float = TIMEOUT,
     during: str | None = None,
     rid: str | None = None,
@@ -410,8 +412,15 @@ def send(
     import urllib.request
     import uuid
 
+    from nookku.structured_input import input_of
+
     rid = rid or uuid.uuid4().hex
-    body = contract.request(rid, cur["test"], said, history(Path(cur["dir"]) / "relay.jsonl"))
+    previous = [
+        (input_of(t.said, t.structured_input), t.shown)
+        for t in turns(Path(cur["dir"]) / "relay.jsonl", missing_ok=True)
+        if t.ok is True and isinstance(t.shown, str)
+    ]
+    body = contract.request(rid, cur["test"], said, previous)
     # A current.json with no token gets a 403 from the tap, so the relay fails closed.
     token = cur.get(TOKEN_KEY)
     headers = tap_headers(token if isinstance(token, str) else "", during)

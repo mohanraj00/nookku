@@ -20,8 +20,9 @@ from typing import Any
 from nookku import answer_key, bridge, discovery, replay, script, seal, state
 from nookku.adapters import AdapterError, pick
 from nookku.gate import subject_problem
-from nookku.record import RecordError, json_text, loads
+from nookku.record import RecordError, json_text, loads, turns
 from nookku.structured import structured
+from nookku.structured_input import Input, input_of, text_of
 from nookku.verdict import FAIL as FAIL
 from nookku.verdict import MANIFEST
 from nookku.verdict import PASS as PASS
@@ -256,7 +257,7 @@ def value_of(reply: str | None, field: str) -> Any:
 
 
 def _replies(
-    side: str, row: dict[str, Any], record: dict[str, Any] | None, data: bytes, cases: list[str]
+    side: str, row: dict[str, Any], record: dict[str, Any] | None, data: bytes, cases: list[Input]
 ) -> tuple[list[str | None] | None, list[str]]:
     """The reply of each case for a subject, or None and the problems of its evidence."""
     test = row.get("test")
@@ -283,12 +284,16 @@ def _replies(
     ):
         return None, [f"the test of subject {side} did not run the case set."]
     try:
-        turns = replay.replies(Path(test), relay=files[RELAY], tap_data=files[TAP])
+        found_turns = replay.replies(Path(test), relay=files[RELAY], tap_data=files[TAP])
+        said = [
+            input_of(t.said, t.structured_input)
+            for t in turns(Path(test) / RELAY, data=files[RELAY])
+        ]
     except RecordError as e:
         return None, [f"the records of subject {side} are not valid: {e}"]
-    if len(turns) > len(cases) or any(s != cases[n] for n, (s, _) in enumerate(turns)):
+    if said != cases[: len(said)]:
         return None, [f"the turns of subject {side} are not the cases of the case set."]
-    return [r for _, r in turns] + [None] * (len(cases) - len(turns)), []
+    return [r for _, r in found_turns] + [None] * (len(cases) - len(said)), []
 
 
 def compute(
@@ -298,7 +303,7 @@ def compute(
     each test (read_evidence)."""
     problem = _ledger_problem(name, ledger)
     try:
-        cases = script.parse(data)[0]
+        cases = script.inputs(data)
     except script.ScriptError:
         cases = []
         problem = problem or "the case set copy is not a valid script."
@@ -336,7 +341,7 @@ def compute(
             result["mismatches"].append(
                 {
                     "turn": n + 1,
-                    "said": _cut(said),
+                    "said": _cut(text_of(said)),
                     "field": rule["field"],
                     "a": None if a is None else answer_key.shown(a),
                     "b": None if b is None else answer_key.shown(b),

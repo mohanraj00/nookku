@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from nookku import answer_key, commands, differential, seal
+from nookku import answer_key, commands, differential, script, seal
 from nookku.cli import main
 
 # A unit converter. Its argument maps each message to the JSON text of the value, so the reply
 # keeps each digit, for example 12.70 and 12.7001.
+ROOT = Path(__file__).resolve().parent.parent
 CONVERTER = """
 import json, sys
 values = json.loads(sys.argv[1])
@@ -289,3 +290,27 @@ def test_agree_uses_the_match_rules_of_the_answer_key(
 )
 def test_the_relay_denies_a_differential_run_of_the_model(command: str, denied: bool) -> None:
     assert (commands.drive(command) is not None) == denied
+
+
+@pytest.mark.parametrize("text", [False, True])
+def test_a_subject_must_get_each_case_with_its_input_type(text: bool) -> None:
+    case = ROOT / "conformance" / "cases" / "structured_clean"
+    data = (case / "script.jsonl").read_bytes()
+    files = {name: (case / name).read_bytes() for name in ("relay.jsonl", "tap.jsonl")}
+    if text:  # the same bytes, but as a text message
+        rows = [json.loads(line) for line in files["relay.jsonl"].splitlines()]
+        del rows[0]["structured_input"]
+        rows[0]["v"] = "0.2"
+        files["relay.jsonl"] = "".join(json.dumps(r) + "\n" for r in rows).encode()
+    files["script.jsonl"] = data
+    sha = seal.sha256_of(data)
+    files["manifest.json"] = json.dumps({"script": {"sha256": sha}}).encode()
+    pins = {name: seal.sha256_of(body) for name, body in files.items()}
+    record = {"sealed": True, "copy": pins, "files": files}
+    row = {"test": "test-1", "files": pins}
+    replies, problems = differential._replies("a", row, record, data, script.inputs(data))
+    if text:
+        assert replies is None
+        assert problems == ["the turns of subject a are not the cases of the case set."]
+    else:
+        assert (replies, problems) == (["Order ready.", '{"total":24}'], [])

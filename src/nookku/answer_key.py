@@ -28,6 +28,7 @@ from typing import Any
 from . import app_spec
 from .config import ConfigError, is_scope, spec_bytes
 from .record import loads, lone_surrogate
+from .structured_input import StructuredInput
 
 SECTION = "answer key"
 COLUMNS = ("file", "match")
@@ -271,6 +272,16 @@ def in_scope(locator: str, scope: list[str]) -> bool:
     return any(locator.startswith(s[:-1]) if s.endswith("*") else locator == s for s in scope)
 
 
+def question_of(row: dict[str, Any], answers: dict[str, Any]) -> str | None:
+    """The question of a recorded turn, with the independent input type of its key."""
+    question = row.get("input")
+    if not isinstance(question, str) or question not in answers:
+        return None
+    if row.get("structured_input", False) != answers[question].get("structured_input", False):
+        return None
+    return question
+
+
 def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
     """The source, the version and the answers of a key file: a dict from each question to its
     `answer`, its `match` and its `tolerance` (a Decimal, or None for exact), or to its `fields`
@@ -307,6 +318,11 @@ def parse(data: bytes, match: str, tolerance: str | None) -> dict[str, Any]:
             out[question] = {"fields": _fields(a, n, match, tolerance)}
         else:
             out[question] = _rule(a, f"answer {n}", match, tolerance)
+        if "structured_input" in a:
+            if a["structured_input"] is not True:
+                raise ValueError(f"answer {n}: structured_input must be true")
+            StructuredInput.from_text(question)
+            out[question]["structured_input"] = True
         if "retrieval" in a:
             out[question]["retrieval"] = _retrieval(a["retrieval"], n)
         scope = a.get("scope")

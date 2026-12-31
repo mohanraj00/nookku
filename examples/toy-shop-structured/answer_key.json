@@ -1,0 +1,11 @@
+{
+  "source": "Toy shop order total",
+  "version": "1",
+  "answers": [
+    {
+      "question": "{\"kind\":\"action\",\"name\":\"confirm_order\",\"value\":null}",
+      "structured_input": true,
+      "answer": 24
+    }
+  ]
+}

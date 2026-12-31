@@ -1,0 +1,11 @@
+{
+  "inputs": [
+    "Order a mug",
+    "{\"kind\":\"form\",\"name\":\"delivery\",\"value\":{\"date\":\"2028-05-12\",\"gift\":true}}",
+    "{\"kind\":\"action\",\"name\":\"confirm_order\",\"value\":null}"
+  ],
+  "typed": [false, true, true],
+  "replies": ["Please fill the delivery form.", "Delivery on 2028-05-12. Gift: True.", "{\"total\": 24}"],
+  "refused": "the selected entry does not declare structured input",
+  "replay": {"changed": [], "seal_intact": true}
+}

@@ -1516,6 +1516,70 @@ def test_run_script_starts_no_test_for_a_bad_entry_or_script(
     assert not (root / ".nookku" / "tests").exists()
 
 
+def test_structured_input_refusal_and_replay(tmp_path: Path, homes: tuple) -> None:
+    from nookku import answer_key, finding_record, gate_answers, replay, script_save
+    from nookku.record import read_rows
+
+    example = ROOT / "examples" / "toy-shop-structured"
+    case = ROOT / "conformance" / "structured_input" / "scenarios.json"
+    want = json.loads(case.read_text())
+    root = project(tmp_path, [sys.executable, str(example / "agent.py")])
+    script_path = example / "order.jsonl"
+    with pytest.raises(bridge.BridgeError, match=want["refused"]):
+        bridge.run_script(root, script_path)
+    assert not (root / ".nookku" / "tests").exists()
+
+    config = root / ".nookku" / "config.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "structured_entries": [None]}))
+    key_file = root / "key.json"
+    key_file.write_bytes((example / "answer_key.json").read_bytes())
+    policy.set_key(root, "answer_keys", "key.json")
+    declared = {"file": "key.json", "field": "total", "match": "number", "tolerance": "0"}
+    key, _ = gate_answers.read_key(root, root, declared)
+    passed, lines, folder = bridge.run_script(root, script_path, answers=(key_file, key))
+    assert passed, lines
+    exchanges = [r for _, r in read_rows("tap", folder / "tap.jsonl") if r["type"] == "exchange"]
+    assert [r["input"] for r in exchanges] == want["inputs"]
+    assert [r.get("structured_input", False) for r in exchanges] == want["typed"]
+    assert [r["reply"] for r in exchanges] == want["replies"]
+    report = json.loads((folder / "findings.json").read_text())
+    assert [(r["turn"], r["result"]) for r in report["answers"]] == [(3, "match")]
+    assert answer_key.load(folder, key)["answers"]
+    assert seal.verify(folder)["intact"]
+
+    saved, count = script_save.save(root, folder.name)
+    assert count == len(want["inputs"])
+    passed, lines, again = bridge.run_script(root, saved, play=folder, answers=(key_file, key))
+    assert passed, lines
+    assert (
+        replay.changed_turns(replay.replies(folder), replay.replies(again))
+        == want["replay"]["changed"]
+    )
+    assert [r.get("structured_input", False) for r in relay_turns(again)] == want["typed"]
+    assert seal.verify(again)["intact"] == want["replay"]["seal_intact"]
+    # Finding records of the current major version cannot reproduce a typed script.
+    added = [
+        "evaluation",
+        "add",
+        again.name,
+        "--root",
+        str(root),
+        "--author",
+        "Asha",
+        "--class",
+        "business_rule",
+        "--turn",
+        "3",
+        "--evidence",
+        "turn 3",
+        "--text",
+        "The order has the wrong result.",
+    ]
+    assert main(added) == 0
+    with pytest.raises(finding_record.ExportError, match="cannot preserve structured input"):
+        finding_record.of_test(again, "sha256:toy")
+
+
 ERROR_APP = """
 import json, sys
 for raw in sys.stdin.buffer:

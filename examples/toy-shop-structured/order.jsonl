@@ -1,0 +1,3 @@
+{"said":"Order a mug"}
+{"said":{"kind":"form","name":"delivery","value":{"date":"2028-05-12","gift":true}}}
+{"said":{"kind":"action","name":"confirm_order","value":null}}
