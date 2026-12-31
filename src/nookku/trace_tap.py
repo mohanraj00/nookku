@@ -33,6 +33,21 @@ def _exchanges(tap: Path) -> list[dict[str, Any]]:
     return [row for _, row in exchange_rows(tap)]
 
 
+def agent_errors(exchanges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One agent_error finding for each failed exchange (SPEC.md section 8.6)."""
+    out = []
+    for i, row in enumerate(exchanges, 1):
+        status = row.get("status")
+        if status != 200:
+            what = "a timeout or a crash" if status is None else f"status {status}"
+        elif row.get("reply") is None:
+            what = "status 200 with no reply"
+        else:
+            continue
+        out.append(_finding("agent_error", i, f"the agent gave {what}"))
+    return out
+
+
 def _excerpt(text: str) -> str:
     """The first EXCERPT code points of a reply as a JSON string, for the detail of a finding."""
     excerpt = json.dumps(text[:EXCERPT], ensure_ascii=False)
