@@ -154,7 +154,7 @@ The harness surfaces that can carry an attachment, and the attachments that the 
 
 ### 2.5 Structured input
 
-Only a scripted test can send structured input (sections 6 and 7.10). The tap exchange and the relay turn each have `structured_input: true`, and their `input` or `said` is the canonical JSON text of the input object. The usual SHA-256 covers that text. A row with version `0.6` must have this key and valid canonical input text. Only an exchange or a turn with `harness: script` can have this key. A structured row has no attachments or stream fields. An earlier reader refuses the row for its version.
+Only a scripted test can send structured input (sections 6 and 7.10). The tap exchange and the relay turn each have `structured_input: true`, and their `input` or `said` is the canonical JSON text of the input object. The usual SHA-256 covers that text. A row with version `0.6` must have this key and valid canonical input text. Only an exchange or a turn can have this key, and such a turn has `harness: script`. An exchange row has no harness, so its reader cannot check this. A structured row has no attachments or stream fields. An earlier reader refuses the row for its version.
 
 For the audit of structured input (section 3.2), both the type of input (text or structured) and its bytes must match. An equal string sent as text does not match a structured input. A changed input type gives `altered_input` or `script_mismatch` as applicable, with the expected and actual type. A type change does not need a byte difference.
 

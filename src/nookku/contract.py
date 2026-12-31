@@ -51,7 +51,8 @@ def _object(line: bytes, what: str, versions: tuple[int, ...] = (VERSION,)) -> d
     if not isinstance(data, dict):
         raise ContractError(f"the {what} is not a JSON object")
     if data.get("v") not in versions or isinstance(data.get("v"), bool):
-        raise ContractError(f"the {what} is not contract version {VERSION}")
+        accepted = " or ".join(str(v) for v in versions)
+        raise ContractError(f"the {what} is not contract version {accepted}")
     if not isinstance(data.get("id"), str):
         raise ContractError(f"the {what} has no string 'id'")
     return data

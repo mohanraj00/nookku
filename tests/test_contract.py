@@ -203,6 +203,14 @@ def test_version_two_carries_input_and_history_without_text_conversion() -> None
     )
 
 
+def test_the_error_of_a_version_names_each_version_that_is_permitted() -> None:
+    line = b'{"v":3,"id":"m","session":"t","message":"Hi","history":[]}'
+    with pytest.raises(contract.ContractError, match=r"is not contract version 1$"):
+        contract.parse_request(line)
+    with pytest.raises(contract.ContractError, match=r"is not contract version 1 or 2$"):
+        contract.parse_input_request(line, structured=True)
+
+
 def test_version_two_with_only_text_is_refused() -> None:
     line = b'{"v":2,"id":"m","session":"t","message":"Hi","history":[]}'
     with pytest.raises(contract.ContractError, match="needs structured input"):
