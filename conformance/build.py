@@ -13,9 +13,10 @@ folder (section 5). `evaluation/` holds the cases of the rule for a check test (
 `gateway/` holds the cases of the read of the gateway logs (section 8.9).
 `verifier/` holds the cases of a verifier measurement (section 11).
 
-Never fill an expectation by running the audit. CI runs this script and fails if the files change.
+Never fill an expectation by running the audit. CI runs this script with `--check`. Then it also
+compares the files with the Git index, and it exits with 1 if a file changed, is gone or is new.
 
-usage: python conformance/build.py
+usage: python conformance/build.py [--check]
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ import hashlib
 import json
 import shutil
 import struct
+import subprocess
+import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -12752,5 +12755,26 @@ def main() -> None:
     )
 
 
+def differences(folder: Path) -> list[str]:
+    """The files of `folder` that are not as in the Git index: changed, removed or not tracked."""
+    diff = ["diff", "--name-status", "--no-renames", "-z"]
+    others = ["ls-files", "--others", "--exclude-standard", "--full-name", "-z"]
+    fields, new = (
+        subprocess.run(
+            ["git", *command, "--", "."], cwd=folder, check=True, capture_output=True, text=True
+        ).stdout.split("\0")[:-1]
+        for command in (diff, others)
+    )
+    changed = [f"{status} {name}" for status, name in zip(fields[::2], fields[1::2], strict=True)]
+    return changed + [f"? {name}" for name in new]
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] not in ([], ["--check"]):
+        sys.exit("usage: python conformance/build.py [--check]")
     main()
+    if sys.argv[1:] and (found := differences(Path(__file__).parent)):
+        sys.exit(
+            "These conformance files are not as in the Git index (M changed, D removed, ? new):\n"
+            + "\n".join(found)
+        )
