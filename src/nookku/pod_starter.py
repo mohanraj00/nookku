@@ -148,6 +148,10 @@ class Cluster:
         status, data = self._call("GET", f"{self._pods}/{name}")
         if status != 200:
             raise ApiError(f"the cluster API gave the status {status}")
+        try:
+            pod_http.value(data)
+        except ValueError:
+            raise ApiError("the read answer is not JSON") from None
         return data
 
     def delete(self, name: str) -> None:

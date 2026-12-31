@@ -53,6 +53,9 @@ class _Call(threading.Thread):
             method, path, body, headers = self.request
             self.connection.request(method, path, body=body, headers=headers)
             answer = self.connection.getresponse()
+            if answer.length is None and not answer.chunked:
+                # The answer can end inside its header, and http.client then gives an empty body.
+                raise OSError("the answer is not complete: it does not give its length")
             data = answer.read(self.most + 1)
             if len(data) > self.most:
                 raise TooLarge("the answer is above the limit of bytes")
@@ -83,7 +86,8 @@ def call(
 ) -> tuple[int, bytes]:
     """The status and the body of the answer. The name lookup, the connect, the TLS handshake,
     the request and its answer have one time limit, also for a server that sends 1 byte at a
-    time. Raise TooLarge for a body above `most` bytes, and OSError for each other failure."""
+    time. The answer must give its length or be chunked. Raise TooLarge for a body above `most`
+    bytes, and OSError for each other failure."""
     connection.timeout = seconds
     work = _Call(connection, (method, path, body, headers), most)
     work.start()

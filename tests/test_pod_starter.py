@@ -474,6 +474,16 @@ def test_a_create_answer_that_is_not_json_gives_502_and_deletes_the_pod(
     assert _call(service, "POST", "/v1/pods", _request())[0] == 502
 
 
+def test_a_read_answer_that_is_not_json_gives_502(
+    service: Service, cluster: FakeCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The error names the cluster API, not the pod starter (#881)."""
+    name = json.loads(_call(service, "POST", "/v1/pods", _request())[1])["pod"]["metadata"]["name"]
+    monkeypatch.setattr(Cluster, "_call", lambda *_: (200, b""))
+    status, body = _call(service, "GET", f"/v1/pods/{name}")
+    assert (status, _reason(body)) == (502, "the read answer is not JSON")
+
+
 def test_a_failed_read_or_delete_gives_502_and_keeps_the_pod_of_the_service(
     service: Service, cluster: FakeCluster
 ) -> None:
@@ -796,7 +806,8 @@ def test_an_answer_of_the_pod_starter_that_breaks_a_rule_is_an_error(
     body: bytes, reason: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(pod_client, "ANSWER_BYTES", 8192)
-    server = _Answers(b"HTTP/1.0 200 OK\r\n\r\n" + body)
+    head = f"HTTP/1.0 200 OK\r\nContent-Length: {len(body)}\r\n\r\n"
+    server = _Answers(head.encode() + body)
     try:
         with pytest.raises(OSError, match=reason):
             HttpStarter(ADDRESS, server.port, TOKEN, ADDRESS).read("nookku-entry-" + "0" * 16)
@@ -886,9 +897,40 @@ def test_an_answer_that_is_shorter_than_its_length_is_an_error() -> None:
         server.listener.close()
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b"HTTP/1.0 200 OK",
+        b"HTTP/1.0 200 OK\r\n",
+        b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n",
+        b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Len",
+        b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{}",
+    ],
+    ids=["status", "status-line", "header", "header-name", "no-length"],
+)
+def test_an_answer_that_does_not_give_its_length_is_an_error(answer: bytes) -> None:
+    """The answer can end inside its header. http.client then gives an empty body (#881)."""
+    server = _Answers(answer)
+    connection = http.client.HTTPConnection(ADDRESS, server.port)
+    try:
+        with pytest.raises(OSError, match="the answer is not complete"):
+            pod_http.call(connection, "GET", "/", {}, None, 10, 4096)
+    finally:
+        server.listener.close()
+
+
+def test_an_answer_in_chunks_is_complete() -> None:
+    server = _Answers(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n")
+    connection = http.client.HTTPConnection(ADDRESS, server.port)
+    try:
+        assert pod_http.call(connection, "GET", "/", {}, None, 10, 4096) == (200, b"{}")
+    finally:
+        server.listener.close()
+
+
 def test_an_operation_of_the_client_has_a_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pod_client, "LIMIT", 0.3)
-    server = _Answers(b"HTTP/1.0 200 OK\r\n\r\n{}", hold=2.0)
+    server = _Answers(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}", hold=2.0)
     try:
         start = time.monotonic()
         with pytest.raises(OSError):
