@@ -775,21 +775,32 @@ class _Answers(threading.Thread):
     def __init__(self, answer: bytes, hold: float = 0.0) -> None:
         super().__init__(daemon=True)
         self.listener = socket.create_server((ADDRESS, 0))
+        self.listener.settimeout(0.02)
         self.port = self.listener.getsockname()[1]
         self.answer, self.hold = answer, hold
+        self.ended = threading.Event()
         self.start()
 
     def run(self) -> None:
-        while True:
+        while not self.ended.is_set():
             try:
                 sock, _ = self.listener.accept()
-            except OSError:
-                return
+            except TimeoutError:
+                continue
             with sock:
-                sock.recv(65536)
-                time.sleep(self.hold)
+                sock.settimeout(10)
                 with suppress(OSError):
+                    sock.recv(65536)
+                    self.ended.wait(self.hold)
                     sock.sendall(self.answer)
+
+    def close(self) -> None:
+        """End the thread before the listener closes. The next listener of the process can get
+        the same file descriptor, and a thread that starts accept() at that moment takes a
+        connection of that listener (#881)."""
+        self.ended.set()
+        self.join()
+        self.listener.close()
 
 
 @pytest.mark.parametrize(
@@ -812,7 +823,7 @@ def test_an_answer_of_the_pod_starter_that_breaks_a_rule_is_an_error(
         with pytest.raises(OSError, match=reason):
             HttpStarter(ADDRESS, server.port, TOKEN, ADDRESS).read("nookku-entry-" + "0" * 16)
     finally:
-        server.listener.close()
+        server.close()
 
 
 def test_a_refusal_with_no_json_body_gives_its_status() -> None:
@@ -822,7 +833,7 @@ def test_a_refusal_with_no_json_body_gives_its_status() -> None:
         with pytest.raises(OSError, match=r"the pod starter gave the status 503$"):
             HttpStarter(ADDRESS, server.port, TOKEN, ADDRESS).read("nookku-entry-" + "0" * 16)
     finally:
-        server.listener.close()
+        server.close()
 
 
 def test_an_answer_that_comes_1_byte_at_a_time_gets_no_more_time() -> None:
@@ -894,7 +905,7 @@ def test_an_answer_that_is_shorter_than_its_length_is_an_error() -> None:
         with pytest.raises(OSError):
             pod_http.call(connection, "GET", "/", {}, None, 10, 4096)
     finally:
-        server.listener.close()
+        server.close()
 
 
 @pytest.mark.parametrize(
@@ -916,7 +927,7 @@ def test_an_answer_that_does_not_give_its_length_is_an_error(answer: bytes) -> N
         with pytest.raises(OSError, match="the answer is not complete"):
             pod_http.call(connection, "GET", "/", {}, None, 10, 4096)
     finally:
-        server.listener.close()
+        server.close()
 
 
 def test_an_answer_in_chunks_is_complete() -> None:
@@ -925,7 +936,7 @@ def test_an_answer_in_chunks_is_complete() -> None:
     try:
         assert pod_http.call(connection, "GET", "/", {}, None, 10, 4096) == (200, b"{}")
     finally:
-        server.listener.close()
+        server.close()
 
 
 def test_an_operation_of_the_client_has_a_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -937,13 +948,13 @@ def test_an_operation_of_the_client_has_a_time_limit(monkeypatch: pytest.MonkeyP
             HttpStarter(ADDRESS, server.port, TOKEN, ADDRESS).read("nookku-entry-" + "0" * 16)
         assert time.monotonic() - start < 1.5
     finally:
-        server.listener.close()
+        server.close()
     junk = _Answers(b"not http\r\n\r\n")
     try:
         with pytest.raises(OSError, match="the pod starter did not answer: the HTTP call failed"):
             HttpStarter(ADDRESS, junk.port, TOKEN, ADDRESS).read("nookku-entry-" + "0" * 16)
     finally:
-        junk.listener.close()
+        junk.close()
 
 
 def test_the_client_of_the_variables_of_the_bridge(

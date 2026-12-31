@@ -115,6 +115,8 @@ def test_a_toy_listener_that_is_closed_keeps_its_port(delay: float) -> None:
     while time.monotonic() < end:
         try:
             socket.create_connection((ADDRESS, address.port), timeout=5).close()
+        except ConnectionResetError:
+            continue  # The listener closed during this connection.
         except ConnectionRefusedError:
             break
     time.sleep(0.1)
