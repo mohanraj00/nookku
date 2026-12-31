@@ -190,7 +190,7 @@ The record cuts the third request body at 1 MiB, but the stock service got all o
 
 ### A call that the in-app trace does not show
 
-[scripts/proof_inapp_trace.py](../scripts/proof_inapp_trace.py) runs a toy shop app that reads the stock of a teapot set and then reserves it, at a toy stock service. The app sends its spans to a local Phoenix with the OpenTelemetry SDK. It makes a span for the stock read and no span for the reserve call: that is the planted call. It needs no model. After the test, the proof reads the spans back from the REST API of Phoenix and runs `nookku trace --openinference` with them ([SPEC.md section 8.10](../SPEC.md#810-openinference-spans)). In the run with nookku 1.4.0 on 2026-12-30, arize-phoenix 21.0.0 and opentelemetry-sdk 1.44.0, these results came ([results](../proofs/inapp-trace/results.json)):
+[scripts/proof_inapp_trace.py](../scripts/proof_inapp_trace.py) runs a toy shop app that reads the stock of a teapot set and then reserves it, at a toy stock service. The app sends its spans to a local Phoenix with the OpenTelemetry SDK. It makes a span for the stock read and no span for the reserve call: that is the planted call. It needs no model. After the test, the proof reads the spans back from the REST API of Phoenix and runs `nookku trace --openinference` with them ([SPEC.md section 8.10](../SPEC.md#810-openinference-spans)). In the run with nookku 1.4.0 on 2026-12-31, arize-phoenix 21.0.0 and opentelemetry-sdk 1.44.0, these results came ([results](../proofs/inapp-trace/results.json)):
 
 - The stock service got 2 calls, `GET /stock` and `POST /reserve`, and the backend proxy recorded both.
 - Phoenix had 1 span, for `GET /stock`, and no span for `POST /reserve`.
