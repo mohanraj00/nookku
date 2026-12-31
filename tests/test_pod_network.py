@@ -4,6 +4,7 @@ peer address in each proxy and in the OTLP receiver."""
 
 from __future__ import annotations
 
+import errno
 import http.client
 import json
 import socket
@@ -106,9 +107,23 @@ def test_the_probe_refuses_a_cluster_that_does_not_enforce_the_network_policy(
     assert pod.deleted and pod.entry is not None and pod.entry.returncode == 0
 
 
-def test_a_toy_listener_with_no_delay_is_closed_before_its_pod_starts() -> None:
+@pytest.mark.parametrize("delay", [0.0, 0.1])
+def test_a_toy_listener_that_is_closed_keeps_its_port(delay: float) -> None:
+    """No other listener of this computer gets the port, so each connection stays refused."""
+    address = Address(delay)
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        try:
+            socket.create_connection((ADDRESS, address.port), timeout=5).close()
+        except ConnectionRefusedError:
+            break
+    time.sleep(0.1)
+    with socket.socket() as other, pytest.raises(OSError) as error:
+        other.bind((ADDRESS, address.port))
+    assert error.value.errno == errno.EADDRINUSE
     with pytest.raises(ConnectionRefusedError):
-        socket.create_connection((ADDRESS, Address(0.0).port), timeout=5)
+        socket.create_connection((ADDRESS, address.port), timeout=5)
+    address.close()
 
 
 def test_the_probe_permits_a_policy_that_is_late_for_a_new_pod(starter: FakeStarter) -> None:
