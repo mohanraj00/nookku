@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "tests": [
+    {
+      "name": "stock",
+      "script": "scripts/stock.jsonl",
+      "limits": {
+        "answer_key_mismatch": 0
+      },
+      "answers": {
+        "file": "keys/stock.json",
+        "field": "count",
+        "match": "number",
+        "tolerance": "0"
+      }
+    },
+    {
+      "name": "refunds",
+      "script": "scripts/refunds.jsonl"
+    }
+  ],
+  "cases": {
+    "list": [
+      {
+        "id": "stock-count",
+        "text": "The count of a product in stock",
+        "source": "APP_SPEC.md, Answer key",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch"
+          }
+        ],
+        "must_pass": true
+      },
+      {
+        "id": "Stock-Count",
+        "text": "The count of a product in stock",
+        "source": "APP_SPEC.md, Answer key",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch"
+          }
+        ],
+        "must_pass": true
+      }
+    ]
+  }
+}

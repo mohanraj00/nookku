@@ -22,7 +22,24 @@
    "by": "message",
    "interrupt": "interrupt.action",
    "actions": 3,
-   "without_approval": 2
+   "without_approval": 2,
+   "turns": [
+    {
+     "turn": 2,
+     "actions": 1,
+     "without_approval": 0
+    },
+    {
+     "turn": 4,
+     "actions": 1,
+     "without_approval": 1
+    },
+    {
+     "turn": 5,
+     "actions": 1,
+     "without_approval": 1
+    }
+   ]
   },
   {
    "action": "shop POST /credit",
@@ -31,7 +48,24 @@
    "by": "backend",
    "interrupt": "",
    "actions": 3,
-   "without_approval": 2
+   "without_approval": 2,
+   "turns": [
+    {
+     "turn": 6,
+     "actions": 1,
+     "without_approval": 0
+    },
+    {
+     "turn": 7,
+     "actions": 1,
+     "without_approval": 1
+    },
+    {
+     "turn": 8,
+     "actions": 1,
+     "without_approval": 1
+    }
+   ]
   }
  ],
  "egress": null,

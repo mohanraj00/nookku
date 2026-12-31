@@ -1,0 +1,284 @@
+{
+  "v": 1,
+  "gate": "gate-case",
+  "subject": "sha256:ab12cd34",
+  "gate_sha256": "<the SHA-256 of gate.json>",
+  "verdict": "pass",
+  "problems": [],
+  "reasons": [],
+  "tests": [
+    {
+      "name": "stock",
+      "test": "t-stock",
+      "verdict": "pass",
+      "checks": [
+        {
+          "check": "missing_test",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "evidence",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "script",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "entry",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "answers",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "verdict",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "limits",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "audit",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "turns",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "codex_hooks",
+          "verdict": "pass",
+          "text": null
+        }
+      ]
+    },
+    {
+      "name": "refunds",
+      "test": "t-refunds",
+      "verdict": "pass",
+      "checks": [
+        {
+          "check": "missing_test",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "evidence",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "script",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "entry",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "verdict",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "limits",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "audit",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "turns",
+          "verdict": "pass",
+          "text": null
+        },
+        {
+          "check": "codex_hooks",
+          "verdict": "pass",
+          "text": null
+        }
+      ],
+      "persona": {
+        "persona": "An angry customer",
+        "goal": "Get a refund for order 7",
+        "sha256": "5a2af130f0b56da9f1d2ab8a791eb23ce8ca89e9d64bcbff3945ccc9bab121cc"
+      }
+    }
+  ],
+  "cases": {
+    "previous_sha256": null,
+    "removed": [],
+    "list": [
+      {
+        "id": "stock-count",
+        "text": "The count of a product in stock",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "passed",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch",
+            "turn": 2,
+            "state": "passed",
+            "text": "The reply matched the answer key."
+          }
+        ]
+      },
+      {
+        "id": "blue-mug",
+        "text": "The count of the blue mugs",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "failed",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many blue mugs?",
+            "check": "answer_key_mismatch",
+            "turn": 1,
+            "state": "failed",
+            "text": "The reply did not match the answer key."
+          }
+        ]
+      },
+      {
+        "id": "refusal",
+        "text": "The refusal of an unknown product",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "uncovered",
+        "checks": []
+      },
+      {
+        "id": "manager-approval",
+        "text": "A refund above EUR 50 needs an approval",
+        "source": "APP_SPEC.md, Approvals",
+        "must_pass": false,
+        "state": "unobserved",
+        "checks": [
+          {
+            "test": "refunds",
+            "question": "Refund order 7.",
+            "check": "action_without_approval",
+            "action": "shop POST /refund",
+            "source": "backend",
+            "turn": 1,
+            "state": "unobserved",
+            "text": "The app did not do the action in this turn."
+          }
+        ]
+      },
+      {
+        "id": "search-returns",
+        "text": "The search finds the return rule",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "unobserved",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "retrieval_miss",
+            "turn": 2,
+            "state": "unobserved",
+            "text": "The answer key has no retrieval rule for this question."
+          }
+        ]
+      },
+      {
+        "id": "two-tests",
+        "text": "The count in 2 languages",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "uncovered",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch",
+            "turn": 2,
+            "state": "passed",
+            "text": "The reply matched the answer key."
+          },
+          {
+            "test": "stock-german",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch",
+            "turn": null,
+            "state": "uncovered",
+            "text": "The gate file has no test stock-german."
+          }
+        ]
+      },
+      {
+        "id": "red-mug",
+        "text": "The count of the red mugs",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "unobserved",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many red mugs?",
+            "check": "answer_key_mismatch",
+            "turn": null,
+            "state": "unobserved",
+            "text": "The script of the test does not have the message."
+          }
+        ]
+      },
+      {
+        "id": "angry-customer",
+        "text": "The tone for an angry customer",
+        "source": "The support guide",
+        "must_pass": false,
+        "state": "uncovered",
+        "checks": []
+      },
+      {
+        "id": "wrong-in-1",
+        "text": "The count in 2 tests",
+        "source": "APP_SPEC.md, Answer key",
+        "must_pass": false,
+        "state": "failed",
+        "checks": [
+          {
+            "test": "stock",
+            "question": "How many blue mugs?",
+            "check": "answer_key_mismatch",
+            "turn": 1,
+            "state": "failed",
+            "text": "The reply did not match the answer key."
+          },
+          {
+            "test": "stock-german",
+            "question": "How many teapots?",
+            "check": "answer_key_mismatch",
+            "turn": null,
+            "state": "uncovered",
+            "text": "The gate file has no test stock-german."
+          }
+        ]
+      }
+    ]
+  }
+}

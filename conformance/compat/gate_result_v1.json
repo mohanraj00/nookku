@@ -14,6 +14,7 @@
   "proofs": {"type": "list", "required": false, "items": "object"},
   "inconclusive": {"type": "list", "required": false, "items": "object"},
   "totals": {"type": "list", "required": false, "items": "object"},
+  "cases": {"type": "object", "required": false},
   "normal_verdict": {"type": "string", "required": false, "values": ["pass", "fail", "inconclusive"]},
   "variants": {"type": "list", "required": false, "items": "object"}
  },

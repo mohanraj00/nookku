@@ -123,6 +123,9 @@
     "type": "object"
    }
   },
+  "cases": {
+   "type": "object"
+  },
   "normal_verdict": {
    "enum": [
     "pass",

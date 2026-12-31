@@ -24,11 +24,21 @@ MAX_TOTALS = 200
 MAX_VARIANTS = 200
 MAX_SECONDS = 86400
 SUBJECT_MAX = 512
-TOP_KEYS = {"v", "tests", "proofs", "groups", "totals", "variants", "entry_trust"}
+TOP_KEYS = {"v", "tests", "proofs", "groups", "totals", "cases", "variants", "entry_trust"}
 VARIANT_KEYS = {"name", "entry", "expect", "timeout_seconds", "tests"}
 LINK_KEYS = {"test", "question", "check", "turn"}
 # The checks that a link can name. The gate limit of such a check must be 0 (SPEC.md 7.15).
 LINK_CHECKS = (verdict.MISMATCH,)
+# The most required cases of a gate file and the most links of one (#857). These are chosen.
+MAX_CASES = 1000
+MAX_CASE_LINKS = 50
+MAX_CASE_TEXT = 1000
+CASES_KEYS = {"list", "previous", "removed"}
+CASE_KEYS = {"id", "text", "source", "checks", "must_pass"}
+RETRIEVAL_CHECK = "retrieval_miss"
+APPROVAL_CHECK = "action_without_approval"
+CASE_CHECKS = (verdict.MISMATCH, RETRIEVAL_CHECK, APPROVAL_CHECK)
+APPROVAL_KEYS = {"action", "source"}
 TOTAL_KEYS = {"check", "most", "group"}
 # The most keys in the field path of a bound. This is a chosen value.
 MAX_FIELD = 32
@@ -97,7 +107,7 @@ def read_top(data: bytes) -> dict[str, Any]:
     if not isinstance(top, dict) or not {"v", "tests"} <= set(top) <= TOP_KEYS:
         raise GateError(
             'the gate file must be an object with the keys "v" and "tests", and optional "proofs", '
-            '"groups", "totals", "variants" and "entry_trust"'
+            '"groups", "totals", "cases", "variants" and "entry_trust"'
         )
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise GateError(f"the gate file version must be {VERSION}")
@@ -154,6 +164,7 @@ def parse(data: bytes) -> list[dict[str, Any]]:
         row["answers"] = _answers(test["answers"], where) if "answers" in test else None
         out.append(row)
     _totals(top, [row["name"] for row in out])
+    _cases(top, out)
     _variants(top, out)
     return out
 
@@ -249,6 +260,107 @@ def parse_link(value: Any, tests: list[dict[str, Any]], where: str) -> dict[str,
     if test["answers"] is None or test["limits"].get(check) != 0:
         raise GateError(f"{where}: the test {name} must have answers and the limit 0 of {check}")
     return {"test": name, "question": question, "check": check, "turn": turn}
+
+
+def parse_cases(data: bytes) -> dict[str, Any] | None:
+    """The required cases of the bytes of a gate file (SPEC.md section 7.15, #857), or None for
+    a file with no list: `list`, `previous` (a path or None) and `removed` (the reason of each
+    removed id). Raise GateError."""
+    return _cases(read_top(data), parse(data))
+
+
+def _case_text(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_CASE_TEXT:
+        raise GateError(f"{where} must be a string of 1 to {MAX_CASE_TEXT} characters")
+    if any(ord(c) < 32 for c in value):
+        raise GateError(f"{where} must be one line")
+    return value
+
+
+def _case_link(value: Any, names: list[str], where: str) -> dict[str, Any]:
+    """A link of a case. Its test can be absent from the gate file: the case is then uncovered."""
+    keys = {"test", "question", "check"}
+    if isinstance(value, dict) and value.get("check") == APPROVAL_CHECK:
+        keys |= APPROVAL_KEYS
+    if not isinstance(value, dict) or not keys <= set(value) <= keys | {"turn"}:
+        raise GateError(
+            f'{where} must be an object with the keys "test", "question" and "check", and '
+            f'optional "turn". A link of {APPROVAL_CHECK} also has "action" and "source"'
+        )
+    if value["check"] not in CASE_CHECKS:
+        raise GateError(f"{where}: the check must be one of {', '.join(CASE_CHECKS)}")
+    for key in sorted(keys - {"check"}):
+        if not isinstance(value[key], str) or not value[key]:
+            raise GateError(f"{where}: {key} must be a string that is not empty")
+    turn = value.get("turn")
+    if "turn" in value and not (_is_count(turn) and turn):
+        raise GateError(f"{where}: the turn must be a whole number from 1")
+    name = value["test"]
+    if name not in names and name.casefold() in {n.casefold() for n in names}:
+        raise GateError(f"{where}: the test {json_text(name)} has another case in the gate file")
+    return {**{key: value[key] for key in sorted(keys)}, "turn": turn}
+
+
+def _cases(top: dict[str, Any], tests: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if "cases" not in top:
+        return None
+    cases = top["cases"]
+    if not isinstance(cases, dict) or not {"list"} <= set(cases) <= CASES_KEYS:
+        raise GateError(
+            '"cases" must be an object with the key "list", and optional "previous" and "removed"'
+        )
+    if not isinstance(cases["list"], list) or len(cases["list"]) > MAX_CASES:
+        raise GateError(f"the list of cases must have 0 to {MAX_CASES} cases")
+    names = [test["name"] for test in tests]
+    out: list[dict[str, Any]] = []
+    for n, case in enumerate(cases["list"], 1):
+        where = f"case {n}"
+        if not isinstance(case, dict) or not CASE_KEYS - {"must_pass"} <= set(case) <= CASE_KEYS:
+            raise GateError(
+                f'{where} must be an object with the keys "id", "text", "source" and "checks", '
+                'and optional "must_pass"'
+            )
+        name, links, must = case["id"], case["checks"], case.get("must_pass", False)
+        if not isinstance(name, str) or not state.is_test_id(name):
+            raise GateError(f"{where}: the id must have the form of a test id")
+        if any(name.casefold() == c["id"].casefold() for c in out):
+            raise GateError(f"{where}: the id {name} occurs in an earlier case")
+        if not isinstance(must, bool):
+            raise GateError(f"{where}: must_pass must be true or false")
+        if not isinstance(links, list) or len(links) > MAX_CASE_LINKS:
+            raise GateError(f"{where}: checks must be a list of 0 to {MAX_CASE_LINKS} links")
+        checks = [_case_link(v, names, f"{where}: link {i}") for i, v in enumerate(links, 1)]
+        out.append(
+            {
+                "id": name,
+                "text": _case_text(case["text"], f"{where}: text"),
+                "source": _case_text(case["source"], f"{where}: source"),
+                "checks": checks,
+                "must_pass": must,
+            }
+        )
+    previous = None
+    if "previous" in cases:
+        previous = _path(cases["previous"], "the earlier gate file of the cases")
+    return {"list": out, "previous": previous, "removed": _removed(cases, out)}
+
+
+def _removed(cases: dict[str, Any], kept: list[dict[str, Any]]) -> dict[str, str]:
+    rows = cases.get("removed", [])
+    if "removed" in cases and "previous" not in cases:
+        raise GateError('the key "removed" of the cases needs the key "previous"')
+    if not isinstance(rows, list):
+        raise GateError('"removed" of the cases must be a list')
+    out: dict[str, str] = {}
+    for n, row in enumerate(rows, 1):
+        where = f"removed case {n}"
+        if not isinstance(row, dict) or set(row) != {"id", "reason"}:
+            raise GateError(f'{where} must be an object with the keys "id" and "reason"')
+        name = row["id"]
+        if not isinstance(name, str) or name in out or any(c["id"] == name for c in kept):
+            raise GateError(f"{where}: the id must be the id of 1 case that the list does not have")
+        out[name] = _case_text(row["reason"], f"{where}: reason")
+    return out
 
 
 def parse_totals(data: bytes) -> list[dict[str, Any]]:

@@ -29,6 +29,11 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
         metavar="NAME=DIGEST",
         help="the digest of a fault variant of the gate file",
     )
+    run.add_argument(
+        "--previous-cases",
+        metavar="SHA256",
+        help="the SHA-256 of the earlier gate file that the required cases name",
+    )
     run.add_argument("--entry-account", help="the dedicated Linux account for the entry")
     run.add_argument("--entry-pod", action="store_true", help="run each entry in its own pod")
     verify = kinds.add_parser("verify", help="check a gate result against its seal")
@@ -129,6 +134,8 @@ def command(
             more: dict[str, Any] = {}
             if args.variant:
                 more["variants"] = _digests(args.variant)
+            if args.previous_cases is not None:
+                more["previous"] = args.previous_cases
             if args.entry_pod:
                 from nookku import gate_pod
 

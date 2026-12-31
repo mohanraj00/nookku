@@ -20,7 +20,7 @@ A controller reads these 6 fields. Each of them is always in the result.
 | `subject` | string or null | The digest that the caller gave to `nookku gate run --subject`: 1 to 512 characters. `null` only if the ledger has no valid subject. Then the verdict is `fail`. |
 | `gate` | string | The gate id. It is the name of the gate folder and of the copy of the seal. |
 | `reasons` | list of objects | Empty if the verdict is not `fail`. Each object is `{"test": string, "check": string}` for a check of a test that fails, or `{"proof": string, "check": string}` for a failure of a proof file. |
-| `problems` | list of strings | Empty if the verdict is not `fail`. Each string is a problem of the ledger of the run, of a total limit or of a fault variant. |
+| `problems` | list of strings | Empty if the verdict is not `fail`. Each string is a problem of the ledger of the run, of a total limit, of a required case or of a fault variant. |
 
 The result also has these fields. The contract fixes their names and their types. Their items can get new optional fields, and SPEC.md section 7.15 gives the items.
 
@@ -32,6 +32,7 @@ The result also has these fields. The contract fixes their names and their types
 | `proofs` | list of objects | Only if the gate file has the key `proofs`. |
 | `inconclusive` | list of objects | Only if a test is inconclusive. |
 | `totals` | list of objects | Only if the gate file has the key `totals`. |
+| `cases` | object | Only if the gate file has the key `cases`. The state of each [required case](../how-to/list-the-required-cases.md), and the cases that an earlier list had. |
 | `normal_verdict` | string | Only if the gate file has the key `variants`. The verdict of the subject with no [fault variant](../how-to/check-that-a-gate-finds-a-fault.md): `pass`, `fail` or `inconclusive`. |
 | `variants` | list of objects | Only if the gate file has the key `variants`. One object for each fault variant. |
 
@@ -174,6 +175,12 @@ These additions came in 1.4.0. Each one is a change of the first list, so `v` st
 | `normal_verdict` | A new field of the result. | Only for a gate file with the key `variants`. The verdict of the subject with no fault variant ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Fault variants", [#859](https://github.com/mohanraj00/nookku/issues/859)). |
 | `variants` | A new field of the result. | Only for a gate file with the key `variants`. The result of each fault variant, its reason and the part of the gate that it ran. A variant that is not `found` makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`. |
 | `entry_failed` | A new class in `verdict.json` of a test, and a new check of `limits`. | The entry failed after its last reply ([#861](https://github.com/mohanraj00/nookku/issues/861)). |
+
+This addition comes in the next minor release after 1.4.0. It is a change of the first list, so `v` stays 1:
+
+| Addition | Where | Meaning |
+|---|---|---|
+| `cases` | A new field of the result. | Only for a gate file with the key `cases`. The state of each required case ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Required cases", [#857](https://github.com/mohanraj00/nookku/issues/857)). A case with `must_pass` that is not `passed` makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`. |
 
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.
 
