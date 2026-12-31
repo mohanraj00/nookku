@@ -1,10 +1,11 @@
 {
- "date": "2026-12-30",
+ "date": "2026-12-31",
  "versions": {
   "nookku": "1.4.0",
-  "python": "3.13.12",
-  "os": "Darwin",
+  "python": "3.13.18",
+  "os": "Linux",
   "phoenix": "arize-phoenix==21.0.0",
+  "phoenix_requirements_sha256": "390afe7400fe5c8e59f32ad0d36d402c2c4eab2ae805fabe0f89b9fb01b4e328",
   "app_packages": [
    "opentelemetry-sdk==1.44.0",
    "opentelemetry-exporter-otlp-proto-http==1.44.0"
@@ -26,7 +27,7 @@
    "span_kind": "CHAIN",
    "attributes": {
     "http.request.method": "GET",
-    "url.full": "http://127.0.0.1:61877/stock"
+    "url.full": "http://127.0.0.1:35525/stock"
    }
   }
  ],
