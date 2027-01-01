@@ -83,8 +83,17 @@ Test stock-questions: Verdict: pass (0 limits).
 Test stock-questions: PASS
 Gate gate-20261127-194230-d1edf94f: ~/shop/.nookku/gates/gate-20261127-194230-d1edf94f
 stock-questions (20261127-194230-d0db): pass.
+Required cases: unknown. The gate file has no list of required cases.
+What this result covers:
+Tests that ran: 1 live, 0 recorded.
+Checks with a limit: 1 (backend_error).
+Findings with no limit: 0.
+Graded turns: 0 of 3.
+Limits on a check with no source: 1 (backend_error in stock-questions).
 Gate verdict: pass. Subject: sha256:ab12cd34
 ```
+
+The lines from `What this result covers:` to the verdict tell what the verdict does not: here, no answer key checked a reply, and the limit of `backend_error` shows nothing, because the test has no backend record. [What a green gate means](../../how-to/gate-a-release.md#what-a-green-gate-means) explains each line. The summary comes in the next minor release after 1.4.0.
 
 Check the gate result against its seal:
 
@@ -95,6 +104,13 @@ nookku gate verify gate-20261127-194230-d1edf94f
 ```text
 Gate gate-20261127-194230-d1edf94f: ~/shop/.nookku/gates/gate-20261127-194230-d1edf94f
 stock-questions (20261127-194230-d0db): pass.
+Required cases: unknown. The gate file has no list of required cases.
+What this result covers:
+Tests that ran: 1 live, 0 recorded.
+Checks with a limit: 1 (backend_error).
+Findings with no limit: 0.
+Graded turns: 0 of 3.
+Limits on a check with no source: 1 (backend_error in stock-questions).
 Gate verdict: pass. Subject: sha256:ab12cd34
 ```
 

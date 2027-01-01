@@ -15,6 +15,7 @@ from nookku import (
     commands,
     gate,
     gate_access,
+    gate_coverage,
     gate_evidence,
     gate_file,
     gate_proofs,
@@ -569,7 +570,10 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
         manifest["answer_key"] = key[0]
         (folder / "answer_key.json").write_bytes(key[1])
     (folder / "manifest.json").write_text(json.dumps(manifest))
-    findings = {"counts": given["counts"]}
+    counts = given["counts"]
+    if "other_counts" in given:
+        counts = dict.fromkeys(verdict.CHECKS, given["other_counts"]) | counts
+    findings = {"counts": counts}
     for key in (
         "second_messages",
         "outside_failures",
@@ -577,6 +581,7 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
         "findings",
         "retrieval",
         "approvals",
+        "no_source",
     ):
         if key in given:
             findings[key] = given[key]
@@ -747,7 +752,15 @@ def test_each_case_gives_its_result(case: Path, tmp_path: Path) -> None:
     old = previous.read_bytes() if previous.exists() else None
     if old is not None:
         expect["cases"]["previous_sha256"] = seal.sha256_of(old)
+    covered: list[str] = []
+    found = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, covered)
+    assert found == expect
+    # The result is the same with no summary.
     assert gate.compute("gate-case", data, inputs, ledger, evidence, copies, old) == expect
+    # The summary and the line of the verdict have 10 lines at most.
+    assert covered[0] == gate_coverage.HEAD and len(covered) <= 9
+    if (case / "expect_coverage.json").exists():
+        assert covered == json.loads((case / "expect_coverage.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("case", REFUSED, ids=[c.name for c in REFUSED])
@@ -1754,7 +1767,13 @@ def test_entry_trust_conformance(
         assert main([*args, *flags]) == code
         output = capsys.readouterr().out
         if case["name"].startswith("old_") and not flags:
-            assert output.splitlines() == [f"Gate gate-case: {folder}", *gate.summary(expect)]
+            # An older result has the lines of before, and the summary before the verdict (#855).
+            covered: list[str] = []
+            gate.verify(folder, None, covered)
+            assert covered[0] == gate_coverage.HEAD
+            lines = gate.summary(expect, covered)
+            assert output.splitlines() == [f"Gate gate-case: {folder}", *lines]
+            assert [line for line in lines if line not in covered] == gate.summary(expect)
         if case["checks"] or stored == "missing_list":
             assert first["name"] in output
             assert all(name in output for name in case["checks"])

@@ -61,6 +61,12 @@ The last lines of the output are:
 Normal subject: pass.
 Variant old-stock: found. The normal answer of turn 2 matched the key, and the answer of the variant did not. The limit is 0, so no other test can make the gate pass. The variant ran 1 of 2 tests. Failed checks: stock limits.
 Variant no-refusal: found. The normal answer of turn 1 matched the key, and the answer of the variant did not. The limit is 0, so no other test can make the gate pass. Failed checks: refusals limits.
+What this result covers:
+Tests that ran: 2 live, 0 recorded.
+Checks with a limit: 2 (answer_key_mismatch, answer_key_missing).
+Findings with no limit: 0.
+Graded turns: 3 of 3.
+Limits on a check with no source: 0.
 Gate verdict: pass. Subject: sha256:ab12cd34
 ```
 

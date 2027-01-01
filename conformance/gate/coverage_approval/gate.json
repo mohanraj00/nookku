@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "refunds",
+   "script": "scripts/refunds.jsonl"
+  }
+ ],
+ "cases": {
+  "list": [
+   {
+    "id": "refund-approval",
+    "text": "A refund needs an approval",
+    "source": "APP_SPEC.md, Approvals",
+    "checks": [
+     {
+      "test": "refunds",
+      "question": "Refund order 7.",
+      "check": "action_without_approval",
+      "action": "shop POST /refund",
+      "source": "backend"
+     }
+    ],
+    "must_pass": true
+   }
+  ]
+ }
+}
