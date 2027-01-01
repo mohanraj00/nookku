@@ -1,0 +1,46 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "mug",
+   "script": "scripts/mug.jsonl"
+  },
+  {
+   "name": "tea",
+   "script": "scripts/tea.jsonl"
+  },
+  {
+   "name": "cup",
+   "script": "scripts/cup.jsonl"
+  }
+ ],
+ "groups": {
+  "mugs": [
+   "mug"
+  ]
+ },
+ "totals": [
+  {
+   "check": "agent_error",
+   "most": 1,
+   "group": "mugs"
+  }
+ ],
+ "cases": {
+  "list": [
+   {
+    "id": "tea-price",
+    "text": "The price of tea",
+    "source": "APP_SPEC.md, Answer key",
+    "checks": [
+     {
+      "test": "tea",
+      "question": "What is the price of tea?",
+      "check": "answer_key_mismatch"
+     }
+    ],
+    "must_pass": true
+   }
+  ]
+ }
+}

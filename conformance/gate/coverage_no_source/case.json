@@ -1,0 +1,36 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "tests": {
+  "stock": {
+   "messages": [
+    "How many teapots?"
+   ],
+   "replies": [
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {},
+   "other_counts": 0,
+   "counts": {},
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   },
+   "entry_exit": {
+    "code": 0,
+    "signal": null,
+    "stopped_by": null
+   },
+   "no_source": [
+    "tool_error",
+    "backend_error"
+   ]
+  }
+ }
+}

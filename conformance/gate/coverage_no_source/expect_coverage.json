@@ -1,0 +1,8 @@
+[
+ "What this result covers:",
+ "Tests that ran: 1 live, 0 recorded.",
+ "Checks with a limit: 2 (agent_error, backend_error).",
+ "Findings with no limit: 0.",
+ "Graded turns: 0 of 1.",
+ "Limits on a check with no source: 1 (backend_error in stock)."
+]
