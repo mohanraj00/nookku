@@ -1,0 +1,210 @@
+{
+ "proof": "operation-budgets",
+ "date": "2027-01-01",
+ "nookku": "1.4.0",
+ "example": "examples/toy-shop-catalogue",
+ "environment": {
+  "os": "Linux",
+  "release": "6.18.44-fc-v5796",
+  "machine": "x86_64",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cpus": 4,
+  "python": "3.13.18",
+  "nookku": "1.4.0"
+ },
+ "gates": [
+  {
+   "version": "v1",
+   "subject": "sha256:21c51494153f12efbecc92182b7265f91f4efeb4a0a07f6e46ef67cb8daf97cc",
+   "gate": "gate-20270101-145722-cf372309",
+   "exit": 0
+  },
+  {
+   "version": "v2",
+   "subject": "sha256:193df8941277d5ece6622190fb962e3fc1f281061479101c45e95d684cf43a92",
+   "gate": "gate-20270101-145732-4547fdfe",
+   "exit": 0
+  },
+  {
+   "version": "slow",
+   "subject": "sha256:188851bb720b01e9a42b85a5aa649066748705b38a7f16d402c3615a58848a31",
+   "gate": "gate-20270101-145742-848d478e",
+   "exit": 0
+  },
+  {
+   "version": "wrong",
+   "subject": "sha256:d859dff4ae02e6c4a4cf3c03ba630a4fd2a1a0e791c700a2f488bd567677d69c",
+   "gate": "gate-20270101-145758-b8487b90",
+   "exit": 1
+  },
+  {
+   "version": "cut",
+   "subject": "sha256:f29f2222e850fccacc1f19335a1a1e5f1991b6d06c225ff848b962d783abc771",
+   "gate": "gate-20270101-145807-7b79a82f",
+   "exit": 0
+  }
+ ],
+ "comparisons": [
+  {
+   "comparison": "v2",
+   "candidate": "v2",
+   "folder": "v2",
+   "exit": 0,
+   "verify_exit": 0,
+   "verdict": "pass",
+   "operations": {
+    "lookup": "pass",
+    "reserve": "pass"
+   },
+   "reasons": [],
+   "attempts": {
+    "lookup": [
+     200,
+     200
+    ],
+    "reserve": [
+     200,
+     200
+    ]
+   },
+   "ok": true
+  },
+  {
+   "comparison": "slow",
+   "candidate": "slow",
+   "folder": "slow",
+   "exit": 1,
+   "verify_exit": 1,
+   "verdict": "fail",
+   "operations": {
+    "lookup": "fail",
+    "reserve": "pass"
+   },
+   "reasons": [
+    "over_limit"
+   ],
+   "attempts": {
+    "lookup": [
+     200,
+     200
+    ],
+    "reserve": [
+     200,
+     200
+    ]
+   },
+   "ok": true
+  },
+  {
+   "comparison": "wrong",
+   "candidate": "wrong",
+   "folder": "wrong",
+   "exit": 1,
+   "verify_exit": 1,
+   "verdict": "fail",
+   "operations": {
+    "lookup": "fail",
+    "reserve": "pass"
+   },
+   "reasons": [
+    "candidate_failed",
+    "failures",
+    "over_limit"
+   ],
+   "attempts": {
+    "lookup": [
+     200,
+     200
+    ],
+    "reserve": [
+     200,
+     200
+    ]
+   },
+   "ok": true
+  },
+  {
+   "comparison": "cut",
+   "candidate": "cut",
+   "folder": "cut",
+   "exit": 1,
+   "verify_exit": 1,
+   "verdict": "fail",
+   "operations": {
+    "lookup": "fail",
+    "reserve": "fail"
+   },
+   "reasons": [
+    "failed_calls"
+   ],
+   "attempts": {
+    "lookup": [
+     200,
+     200
+    ],
+    "reserve": [
+     200,
+     200
+    ]
+   },
+   "ok": true
+  },
+  {
+   "comparison": "other-environment",
+   "candidate": "v2",
+   "folder": "other-environment",
+   "exit": 3,
+   "verify_exit": 3,
+   "verdict": "inconclusive",
+   "operations": {
+    "lookup": "inconclusive",
+    "reserve": "inconclusive"
+   },
+   "reasons": [
+    "other_environment"
+   ],
+   "attempts": {
+    "lookup": [
+     200,
+     200
+    ],
+    "reserve": [
+     200,
+     200
+    ]
+   },
+   "ok": true
+  },
+  {
+   "comparison": "more-attempts",
+   "candidate": "v2",
+   "folder": "more-attempts",
+   "exit": 3,
+   "verify_exit": 3,
+   "verdict": "inconclusive",
+   "operations": {
+    "lookup": "inconclusive",
+    "reserve": "inconclusive"
+   },
+   "reasons": [
+    "few_attempts"
+   ],
+   "attempts": {
+    "lookup": [
+     200,
+     200
+    ],
+    "reserve": [
+     200,
+     200
+    ]
+   },
+   "ok": true
+  }
+ ],
+ "records": {
+  "file": "records.tar.gz",
+  "sha256": "446d67361a9f8a9613f31fa524f7dd28f495ce6c9a9e0f5cb6552223ecf65a1e"
+ },
+ "passed": true
+}

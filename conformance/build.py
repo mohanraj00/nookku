@@ -10886,6 +10886,11 @@ GUARD_CASES: dict[str, dict] = {
         "event": bash("nookku gate release gates/release.json --gate gate-1 --gate gate-2"),
         "answer": drives("nookku gate"),
     },
+    "shell_runs_a_gate_compare": {
+        "policy_text": '{"scripts": "model"}\n',
+        "event": bash("nookku gate compare budget.json --baseline gate-1 --candidate gate-2"),
+        "answer": drives("nookku gate"),
+    },
     "shell_runs_a_differential": {
         "policy_text": '{"scripts": "model"}\n',
         "event": bash(
@@ -11188,6 +11193,18 @@ GUARD_CASES: dict[str, dict] = {
     "shell_verifies_a_gate_release": {
         "event": bash("nookku gate release verify --json"),
         "answer": None,
+    },
+    "shell_verifies_a_gate_compare": {
+        "event": bash("nookku gate compare verify --json"),
+        "answer": None,
+    },
+    "other_tool_writes_a_comparison": {
+        "event": pevent(
+            "mcp__files__write",
+            path=f"{STATE}/comparisons/compare-1/comparison.json",
+            content="{}",
+        ),
+        "answer": records(f"{STATE}/comparisons/compare-1/comparison.json"),
     },
     "other_tool_writes_a_release_record": {
         "event": pevent(

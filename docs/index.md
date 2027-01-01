@@ -39,6 +39,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 - [Gate a CI job on a verdict](how-to/gate-a-ci-job.md): a GitHub Actions job that runs a [scripted test](reference/glossary.md#scripted-test) with no model and fails on a `fail` verdict, with an example agent that cites its source.
 - [Gate a release with a set of tests](how-to/gate-a-release.md): run a declared set of scripted tests, and read one sealed result with the subject digest in CI.
 - [Gate code that you do not trust](how-to/gate-untrusted-code.md): on Linux, run the [entry](reference/glossary.md#entry) as a second account that cannot write the records, with a complete CI job. In a cluster, the entry can run in its own pod.
+- [Compare 2 gate runs with a budget](how-to/compare-two-gate-runs.md): compare the times and the failures of each operation of a new version with the version before it.
 - [Compare 2 builds of an agent on one case set](how-to/compare-two-subjects.md): run one case set on 2 subjects, and see each reply that does not match.
 - [Plan the runs of a gate](how-to/plan-the-runs-of-a-gate.md): run a live test more than 1 time, and keep a local log of each attempt.
 - [List the required cases of a gate](how-to/list-the-required-cases.md): name each behavior that the gate must show, and see the cases with no test.

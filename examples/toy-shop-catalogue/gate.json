@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "tests": [
+    {
+      "name": "lookup",
+      "script": "scripts/lookup.jsonl",
+      "limits": {
+        "answer_key_mismatch": 0,
+        "answer_key_missing": 0
+      },
+      "answers": {
+        "file": "keys/lookup.json",
+        "field": "price",
+        "match": "number",
+        "tolerance": "0"
+      }
+    },
+    {
+      "name": "reserve",
+      "script": "scripts/reserve.jsonl",
+      "limits": {
+        "answer_key_mismatch": 0,
+        "answer_key_missing": 0
+      },
+      "answers": {
+        "file": "keys/reserve.json",
+        "field": "left",
+        "match": "number",
+        "tolerance": "0"
+      }
+    }
+  ]
+}

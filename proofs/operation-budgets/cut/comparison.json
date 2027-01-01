@@ -1,0 +1,358 @@
+{
+ "v": 1,
+ "comparison": "compare-20270101-145821-7469f898",
+ "verdict": "fail",
+ "budget_sha256": "574cfc65ace963bb1adf584385dc043ed871b126344691fd1d0dcab5461e602a",
+ "attempts_sha256": "d068511adafb1cecca8c984b6a186f6528eb27e7ea23e006ca803948b9755745",
+ "seed": "872",
+ "confidence": 0.95,
+ "reasons": [],
+ "baseline": {
+  "gate": "gate-20270101-145722-cf372309",
+  "subject": "sha256:21c51494153f12efbecc92182b7265f91f4efeb4a0a07f6e46ef67cb8daf97cc",
+  "result_sha256": "519e36b432aa44acf798757950438fa1f5466c74d29eb247cee4d01725da3322",
+  "verdict": "pass",
+  "environment": {
+   "os": "Linux",
+   "release": "6.18.44-fc-v5796",
+   "machine": "x86_64",
+   "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+   "cpus": 4,
+   "python": "3.13.18",
+   "nookku": "1.4.0"
+  },
+  "earlier": []
+ },
+ "candidate": {
+  "gate": "gate-20270101-145807-7b79a82f",
+  "subject": "sha256:f29f2222e850fccacc1f19335a1a1e5f1991b6d06c225ff848b962d783abc771",
+  "result_sha256": "2dda8192c9687bc9a9a4402d2d38d45f708d24f23e7a3a8041006cc555543689",
+  "verdict": "pass",
+  "environment": {
+   "os": "Linux",
+   "release": "6.18.44-fc-v5796",
+   "machine": "x86_64",
+   "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+   "cpus": 4,
+   "python": "3.13.18",
+   "nookku": "1.4.0"
+  },
+  "earlier": []
+ },
+ "operations": [
+  {
+   "operation": "lookup",
+   "test": "lookup",
+   "verdict": "fail",
+   "reasons": [
+    {
+     "side": "candidate",
+     "reason": "failed_calls",
+     "text": "4 failed backend calls, the limit is 0."
+    }
+   ],
+   "least_attempts": 200,
+   "most_failures": 0,
+   "most_failed_calls": 0,
+   "baseline": {
+    "attempts": 200,
+    "results": {
+     "correct": 200,
+     "wrong": 0,
+     "unchecked": 0,
+     "timeout": 0,
+     "refused": 0,
+     "failed_stream": 0,
+     "aborted": 0,
+     "error": 0,
+     "missing": 0
+    },
+    "failures": 0,
+    "failure_upper_limit": 0.0149,
+    "calls": 200,
+    "failed_calls": 0,
+    "retries": 0,
+    "load_per_second": 102.777,
+    "times": [
+     {
+      "stage": "backend",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.004914,
+      "p95": 0.005114,
+      "p99": null
+     },
+     {
+      "stage": "reply",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.006,
+      "p95": 0.006456,
+      "p99": null
+     }
+    ]
+   },
+   "candidate": {
+    "attempts": 200,
+    "results": {
+     "correct": 200,
+     "wrong": 0,
+     "unchecked": 0,
+     "timeout": 0,
+     "refused": 0,
+     "failed_stream": 0,
+     "aborted": 0,
+     "error": 0,
+     "missing": 0
+    },
+    "failures": 0,
+    "failure_upper_limit": 0.0149,
+    "calls": 204,
+    "failed_calls": 4,
+    "retries": 0,
+    "load_per_second": 97.72,
+    "times": [
+     {
+      "stage": "backend",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.004949,
+      "p95": 0.005395,
+      "p99": null
+     },
+     {
+      "stage": "reply",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.006095,
+      "p95": 0.007392,
+      "p99": null
+     }
+    ]
+   },
+   "limits": [
+    {
+     "stage": "reply",
+     "percentile": 95,
+     "most_seconds": 0.5,
+     "most_ratio": 2,
+     "bound_confidence": 0.975,
+     "verdict": "pass",
+     "baseline": {
+      "ranks": {
+       "lower": 184,
+       "value": 190,
+       "upper": 197
+      },
+      "seconds": {
+       "lower": 0.006378,
+       "value": 0.006456,
+       "upper": 0.006884
+      }
+     },
+     "candidate": {
+      "ranks": {
+       "lower": 184,
+       "value": 190,
+       "upper": 197
+      },
+      "seconds": {
+       "lower": 0.006757,
+       "value": 0.007392,
+       "upper": 0.01179
+      }
+     }
+    },
+    {
+     "stage": "reply",
+     "percentile": 50,
+     "most_seconds": null,
+     "most_ratio": 1.5,
+     "bound_confidence": 0.975,
+     "verdict": "pass",
+     "baseline": {
+      "ranks": {
+       "lower": 86,
+       "value": 100,
+       "upper": 115
+      },
+      "seconds": {
+       "lower": 0.005968,
+       "value": 0.006,
+       "upper": 0.006045
+      }
+     },
+     "candidate": {
+      "ranks": {
+       "lower": 86,
+       "value": 100,
+       "upper": 115
+      },
+      "seconds": {
+       "lower": 0.006052,
+       "value": 0.006095,
+       "upper": 0.006151
+      }
+     }
+    }
+   ]
+  },
+  {
+   "operation": "reserve",
+   "test": "reserve",
+   "verdict": "fail",
+   "reasons": [
+    {
+     "side": "candidate",
+     "reason": "failed_calls",
+     "text": "4 failed backend calls, the limit is 0."
+    }
+   ],
+   "least_attempts": 200,
+   "most_failures": 0,
+   "most_failed_calls": 0,
+   "baseline": {
+    "attempts": 200,
+    "results": {
+     "correct": 200,
+     "wrong": 0,
+     "unchecked": 0,
+     "timeout": 0,
+     "refused": 0,
+     "failed_stream": 0,
+     "aborted": 0,
+     "error": 0,
+     "missing": 0
+    },
+    "failures": 0,
+    "failure_upper_limit": 0.0149,
+    "calls": 200,
+    "failed_calls": 0,
+    "retries": 0,
+    "load_per_second": 69.825,
+    "times": [
+     {
+      "stage": "backend",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.00896,
+      "p95": 0.009276,
+      "p99": null
+     },
+     {
+      "stage": "reply",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.01012,
+      "p95": 0.010719,
+      "p99": null
+     }
+    ]
+   },
+   "candidate": {
+    "attempts": 200,
+    "results": {
+     "correct": 200,
+     "wrong": 0,
+     "unchecked": 0,
+     "timeout": 0,
+     "refused": 0,
+     "failed_stream": 0,
+     "aborted": 0,
+     "error": 0,
+     "missing": 0
+    },
+    "failures": 0,
+    "failure_upper_limit": 0.0149,
+    "calls": 204,
+    "failed_calls": 4,
+    "retries": 0,
+    "load_per_second": 67.075,
+    "times": [
+     {
+      "stage": "backend",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.009082,
+      "p95": 0.009416,
+      "p99": null
+     },
+     {
+      "stage": "reply",
+      "result": "correct",
+      "n": 200,
+      "p50": 0.010371,
+      "p95": 0.011498,
+      "p99": null
+     }
+    ]
+   },
+   "limits": [
+    {
+     "stage": "reply",
+     "percentile": 95,
+     "most_seconds": 0.5,
+     "most_ratio": 2,
+     "bound_confidence": 0.975,
+     "verdict": "pass",
+     "baseline": {
+      "ranks": {
+       "lower": 184,
+       "value": 190,
+       "upper": 197
+      },
+      "seconds": {
+       "lower": 0.010589,
+       "value": 0.010719,
+       "upper": 0.011501
+      }
+     },
+     "candidate": {
+      "ranks": {
+       "lower": 184,
+       "value": 190,
+       "upper": 197
+      },
+      "seconds": {
+       "lower": 0.010995,
+       "value": 0.011498,
+       "upper": 0.019731
+      }
+     }
+    },
+    {
+     "stage": "reply",
+     "percentile": 50,
+     "most_seconds": null,
+     "most_ratio": 1.5,
+     "bound_confidence": 0.975,
+     "verdict": "pass",
+     "baseline": {
+      "ranks": {
+       "lower": 86,
+       "value": 100,
+       "upper": 115
+      },
+      "seconds": {
+       "lower": 0.010076,
+       "value": 0.01012,
+       "upper": 0.010181
+      }
+     },
+     "candidate": {
+      "ranks": {
+       "lower": 86,
+       "value": 100,
+       "upper": 115
+      },
+      "seconds": {
+       "lower": 0.010313,
+       "value": 0.010371,
+       "upper": 0.010436
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

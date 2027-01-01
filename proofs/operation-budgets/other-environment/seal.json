@@ -1,0 +1,11 @@
+{
+ "copy": true,
+ "files": {
+  "attempts.jsonl": "bb37aceb51620e6f9131bd2c7a708a614a1e9481e8ef93cc5adb2cadd79dbcde",
+  "budget.json": "943fdb9ed6fab773840917c7f8a2e4373c52588c236731f25c124c9ecfd43988",
+  "comparison.json": "7ef6d672cdf3d6af14d885187548057b315689bd3e0705fb4292642ccaa5c37a"
+ },
+ "sealed": 1798815502.90591,
+ "test": "compare-20270101-145822-fc33e023",
+ "v": 1
+}

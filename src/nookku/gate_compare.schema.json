@@ -1,0 +1,835 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/mohanraj00/nookku/blob/main/src/nookku/gate_compare.schema.json",
+ "title": "Nookku gate comparison, version 1",
+ "description": "The form of comparison.json, the result of `nookku gate compare` (SPEC.md section 7.25). A reader ignores a key that this schema does not name.",
+ "type": "object",
+ "required": [
+  "v",
+  "comparison",
+  "verdict",
+  "budget_sha256",
+  "attempts_sha256",
+  "seed",
+  "confidence",
+  "reasons",
+  "baseline",
+  "candidate",
+  "operations"
+ ],
+ "properties": {
+  "v": {
+   "type": "integer",
+   "const": 1
+  },
+  "comparison": {
+   "type": "string",
+   "pattern": "^compare-"
+  },
+  "verdict": {
+   "type": "string",
+   "enum": [
+    "pass",
+    "fail",
+    "inconclusive"
+   ]
+  },
+  "budget_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "attempts_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "seed": {
+   "type": "string"
+  },
+  "confidence": {
+   "type": "number"
+  },
+  "reasons": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "reason",
+     "text"
+    ],
+    "properties": {
+     "side": {
+      "type": "string",
+      "enum": [
+       "baseline",
+       "candidate"
+      ]
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "candidate_failed",
+       "earlier_failure",
+       "failures",
+       "failed_calls",
+       "over_limit",
+       "other_gate_file",
+       "other_workload",
+       "other_environment",
+       "not_passed",
+       "earlier_attempt",
+       "few_attempts",
+       "not_checked",
+       "not_measured",
+       "not_clear"
+      ]
+     },
+     "text": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "baseline": {
+   "type": "object",
+   "required": [
+    "gate",
+    "subject",
+    "result_sha256",
+    "verdict",
+    "environment",
+    "earlier"
+   ],
+   "properties": {
+    "gate": {
+     "type": "string",
+     "pattern": "^gate-"
+    },
+    "subject": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "result_sha256": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "verdict": {
+     "type": "string",
+     "enum": [
+      "pass",
+      "fail",
+      "inconclusive"
+     ]
+    },
+    "environment": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "earlier": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "attempt",
+       "outcome",
+       "gate"
+      ],
+      "properties": {
+       "attempt": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "outcome": {
+        "type": "string"
+       },
+       "gate": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "candidate": {
+   "type": "object",
+   "required": [
+    "gate",
+    "subject",
+    "result_sha256",
+    "verdict",
+    "environment",
+    "earlier"
+   ],
+   "properties": {
+    "gate": {
+     "type": "string",
+     "pattern": "^gate-"
+    },
+    "subject": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "result_sha256": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "verdict": {
+     "type": "string",
+     "enum": [
+      "pass",
+      "fail",
+      "inconclusive"
+     ]
+    },
+    "environment": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "earlier": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "attempt",
+       "outcome",
+       "gate"
+      ],
+      "properties": {
+       "attempt": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "outcome": {
+        "type": "string"
+       },
+       "gate": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "operations": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": [
+     "operation",
+     "test",
+     "verdict",
+     "reasons",
+     "least_attempts",
+     "most_failures",
+     "most_failed_calls",
+     "baseline",
+     "candidate",
+     "limits"
+    ],
+    "properties": {
+     "operation": {
+      "type": "string"
+     },
+     "test": {
+      "type": "string"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "pass",
+       "fail",
+       "inconclusive"
+      ]
+     },
+     "reasons": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "reason",
+        "text"
+       ],
+       "properties": {
+        "side": {
+         "type": "string",
+         "enum": [
+          "baseline",
+          "candidate"
+         ]
+        },
+        "reason": {
+         "type": "string",
+         "enum": [
+          "candidate_failed",
+          "earlier_failure",
+          "failures",
+          "failed_calls",
+          "over_limit",
+          "other_gate_file",
+          "other_workload",
+          "other_environment",
+          "not_passed",
+          "earlier_attempt",
+          "few_attempts",
+          "not_checked",
+          "not_measured",
+          "not_clear"
+         ]
+        },
+        "text": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "least_attempts": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "most_failures": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "most_failed_calls": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "baseline": {
+      "type": "object",
+      "required": [
+       "attempts",
+       "results",
+       "failures",
+       "failure_upper_limit",
+       "calls",
+       "failed_calls",
+       "retries",
+       "load_per_second",
+       "times"
+      ],
+      "properties": {
+       "attempts": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "results": {
+        "type": "object",
+        "required": [
+         "correct",
+         "wrong",
+         "unchecked",
+         "timeout",
+         "refused",
+         "failed_stream",
+         "aborted",
+         "error",
+         "missing"
+        ],
+        "properties": {
+         "correct": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "wrong": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "unchecked": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "timeout": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "refused": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "failed_stream": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "aborted": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "error": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "missing": {
+          "type": "integer",
+          "minimum": 0
+         }
+        }
+       },
+       "failures": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "failure_upper_limit": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "calls": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "failed_calls": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "retries": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "load_per_second": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "times": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "stage",
+          "result",
+          "n",
+          "p50",
+          "p95",
+          "p99"
+         ],
+         "properties": {
+          "stage": {
+           "type": "string",
+           "enum": [
+            "first_part",
+            "backend",
+            "reply"
+           ]
+          },
+          "result": {
+           "type": "string",
+           "enum": [
+            "correct",
+            "wrong",
+            "unchecked",
+            "timeout",
+            "refused",
+            "failed_stream",
+            "aborted",
+            "error",
+            "missing"
+           ]
+          },
+          "n": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "p50": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "p95": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "p99": {
+           "type": [
+            "number",
+            "null"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "candidate": {
+      "type": "object",
+      "required": [
+       "attempts",
+       "results",
+       "failures",
+       "failure_upper_limit",
+       "calls",
+       "failed_calls",
+       "retries",
+       "load_per_second",
+       "times"
+      ],
+      "properties": {
+       "attempts": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "results": {
+        "type": "object",
+        "required": [
+         "correct",
+         "wrong",
+         "unchecked",
+         "timeout",
+         "refused",
+         "failed_stream",
+         "aborted",
+         "error",
+         "missing"
+        ],
+        "properties": {
+         "correct": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "wrong": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "unchecked": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "timeout": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "refused": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "failed_stream": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "aborted": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "error": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "missing": {
+          "type": "integer",
+          "minimum": 0
+         }
+        }
+       },
+       "failures": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "failure_upper_limit": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "calls": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "failed_calls": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "retries": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "load_per_second": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "times": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "stage",
+          "result",
+          "n",
+          "p50",
+          "p95",
+          "p99"
+         ],
+         "properties": {
+          "stage": {
+           "type": "string",
+           "enum": [
+            "first_part",
+            "backend",
+            "reply"
+           ]
+          },
+          "result": {
+           "type": "string",
+           "enum": [
+            "correct",
+            "wrong",
+            "unchecked",
+            "timeout",
+            "refused",
+            "failed_stream",
+            "aborted",
+            "error",
+            "missing"
+           ]
+          },
+          "n": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "p50": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "p95": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "p99": {
+           "type": [
+            "number",
+            "null"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "limits": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "object",
+       "required": [
+        "stage",
+        "percentile",
+        "most_seconds",
+        "most_ratio",
+        "bound_confidence",
+        "verdict",
+        "baseline",
+        "candidate"
+       ],
+       "properties": {
+        "stage": {
+         "type": "string",
+         "enum": [
+          "first_part",
+          "backend",
+          "reply"
+         ]
+        },
+        "percentile": {
+         "type": "integer",
+         "enum": [
+          50,
+          95,
+          99
+         ]
+        },
+        "most_seconds": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "most_ratio": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "bound_confidence": {
+         "type": "number"
+        },
+        "verdict": {
+         "type": "string",
+         "enum": [
+          "pass",
+          "fail",
+          "inconclusive"
+         ]
+        },
+        "baseline": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "required": [
+          "ranks",
+          "seconds"
+         ],
+         "properties": {
+          "ranks": {
+           "type": "object",
+           "required": [
+            "lower",
+            "value",
+            "upper"
+           ],
+           "properties": {
+            "lower": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "upper": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           }
+          },
+          "seconds": {
+           "type": "object",
+           "required": [
+            "lower",
+            "value",
+            "upper"
+           ],
+           "properties": {
+            "lower": {
+             "type": [
+              "number",
+              "null"
+             ]
+            },
+            "value": {
+             "type": [
+              "number",
+              "null"
+             ]
+            },
+            "upper": {
+             "type": [
+              "number",
+              "null"
+             ]
+            }
+           }
+          }
+         }
+        },
+        "candidate": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "required": [
+          "ranks",
+          "seconds"
+         ],
+         "properties": {
+          "ranks": {
+           "type": "object",
+           "required": [
+            "lower",
+            "value",
+            "upper"
+           ],
+           "properties": {
+            "lower": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "upper": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           }
+          },
+          "seconds": {
+           "type": "object",
+           "required": [
+            "lower",
+            "value",
+            "upper"
+           ],
+           "properties": {
+            "lower": {
+             "type": [
+              "number",
+              "null"
+             ]
+            },
+            "value": {
+             "type": [
+              "number",
+              "null"
+             ]
+            },
+            "upper": {
+             "type": [
+              "number",
+              "null"
+             ]
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

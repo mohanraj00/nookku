@@ -1,0 +1,806 @@
+{
+ "source": "the rules of the toy catalogue, seed 872",
+ "version": "1",
+ "answers": [
+  {
+   "question": "Reserve 8 of sku-659.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 5 of sku-190.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 5 of sku-803.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 8 of sku-878.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 1 of sku-298.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 5 of sku-915.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 3 of sku-542.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 6 of sku-273.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 2 of sku-291.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 8 of sku-113.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 9 of sku-809.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 8 of sku-818.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 6 of sku-653.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 8 of sku-740.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 4 of sku-768.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 1 of sku-215.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 6 of sku-209.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 7 of sku-668.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 9 of sku-875.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 8 of sku-613.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 5 of sku-666.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 4 of sku-549.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 3 of sku-402.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 1 of sku-474.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 2 of sku-929.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 5 of sku-439.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 1 of sku-381.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 5 of sku-103.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 5 of sku-49.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 6 of sku-547.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 1 of sku-967.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 7 of sku-950.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 6 of sku-718.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 9 of sku-680.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 1 of sku-334.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 4 of sku-580.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 3 of sku-728.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 4 of sku-897.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 4 of sku-535.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 5 of sku-87.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 6 of sku-628.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 6 of sku-722.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 1 of sku-316.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 9 of sku-151.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 3 of sku-86.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 4 of sku-588.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 3 of sku-775.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 3 of sku-136.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 1 of sku-323.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 7 of sku-415.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 7 of sku-64.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 9 of sku-126.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 3 of sku-204.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-708.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 8 of sku-700.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 1 of sku-372.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 8 of sku-222.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 8 of sku-92.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 8 of sku-711.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 3 of sku-212.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 4 of sku-938.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 7 of sku-30.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 8 of sku-990.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 5 of sku-492.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 6 of sku-805.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 1 of sku-976.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 2 of sku-553.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 3 of sku-325.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 4 of sku-860.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 6 of sku-616.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 5 of sku-594.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 6 of sku-339.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 8 of sku-656.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 5 of sku-133.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 9 of sku-82.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 8 of sku-851.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 1 of sku-167.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 4 of sku-644.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 7 of sku-420.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 9 of sku-608.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 7 of sku-832.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 7 of sku-531.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 5 of sku-919.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 2 of sku-252.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 9 of sku-586.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 5 of sku-115.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 4 of sku-647.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 4 of sku-618.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 3 of sku-105.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-504.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 1 of sku-353.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 6 of sku-946.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 1 of sku-427.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 1 of sku-505.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 1 of sku-534.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 4 of sku-104.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 3 of sku-94.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 6 of sku-923.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 9 of sku-345.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 4 of sku-356.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 5 of sku-440.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 7 of sku-922.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 3 of sku-179.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 1 of sku-38.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 1 of sku-664.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 2 of sku-207.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 3 of sku-377.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-736.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 4 of sku-988.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 3 of sku-137.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 7 of sku-418.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 2 of sku-51.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 3 of sku-162.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 1 of sku-819.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 7 of sku-689.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 3 of sku-962.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-564.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 2 of sku-849.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 4 of sku-540.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 7 of sku-12.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 1 of sku-895.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 3 of sku-320.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 8 of sku-884.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 2 of sku-953.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 6 of sku-24.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 7 of sku-277.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 3 of sku-120.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 4 of sku-237.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 5 of sku-394.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 5 of sku-100.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 2 of sku-872.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 9 of sku-13.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 9 of sku-933.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 3 of sku-530.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-399.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 9 of sku-667.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 7 of sku-629.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 6 of sku-779.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 3 of sku-308.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 4 of sku-971.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 4 of sku-852.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 1 of sku-788.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 9 of sku-673.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 8 of sku-641.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 7 of sku-228.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 3 of sku-927.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 6 of sku-748.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 1 of sku-578.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 7 of sku-18.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 2 of sku-888.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 9 of sku-731.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 7 of sku-135.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 6 of sku-753.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 5 of sku-617.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 9 of sku-812.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 9 of sku-936.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 4 of sku-766.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 8 of sku-940.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 1 of sku-98.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 8 of sku-424.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 6 of sku-838.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 5 of sku-138.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 2 of sku-326.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 9 of sku-301.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 4 of sku-270.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 8 of sku-186.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 6 of sku-263.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 7 of sku-995.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 6 of sku-59.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 9 of sku-597.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 2 of sku-854.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 2 of sku-363.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 8 of sku-460.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 8 of sku-850.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 2 of sku-795.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 5 of sku-417.",
+   "answer": 15
+  },
+  {
+   "question": "Reserve 6 of sku-140.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 6 of sku-810.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 3 of sku-406.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-513.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 7 of sku-233.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 7 of sku-760.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 4 of sku-341.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 7 of sku-623.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 3 of sku-985.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 2 of sku-229.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 4 of sku-774.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 2 of sku-719.",
+   "answer": 18
+  },
+  {
+   "question": "Reserve 6 of sku-857.",
+   "answer": 14
+  },
+  {
+   "question": "Reserve 3 of sku-365.",
+   "answer": 17
+  },
+  {
+   "question": "Reserve 7 of sku-145.",
+   "answer": 13
+  },
+  {
+   "question": "Reserve 8 of sku-10.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 9 of sku-45.",
+   "answer": 11
+  },
+  {
+   "question": "Reserve 1 of sku-130.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 4 of sku-601.",
+   "answer": 16
+  },
+  {
+   "question": "Reserve 8 of sku-245.",
+   "answer": 12
+  },
+  {
+   "question": "Reserve 1 of sku-757.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 1 of sku-560.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 1 of sku-544.",
+   "answer": 19
+  },
+  {
+   "question": "Reserve 8 of sku-949.",
+   "answer": 12
+  }
+ ]
+}

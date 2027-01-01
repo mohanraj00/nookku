@@ -1,0 +1,9 @@
+{
+  "entry": [
+    "python3",
+    "agent.py",
+    "v1"
+  ],
+  "models": [],
+  "otel": false
+}

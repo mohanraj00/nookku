@@ -8,6 +8,8 @@ nookku gate verify [GATE] [--entry-trust untrusted] [--no-entry-supplied] [--roo
 nookku gate plan FILE --subject DIGEST [--previous SHA256 --reason TEXT] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate release FILE --gate ID [--gate ID ...] [--plan SHA256] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
+nookku gate compare FILE --baseline ID --candidate ID [--root PATH] [--json]
+nookku gate compare verify [COMPARISON] [--root PATH] [--json]
 ```
 
 `nookku gate run` runs each test of a gate file, and writes one sealed result ([SPEC.md section 7.15](../../../SPEC.md#715-gate-run)). Each test runs as `nookku run --script --verdict` does. A test with `"recorded": true` in its `replay` object runs as `nookku replay --recorded --verdict` does, with the recorded responses of its base test. A gate file can also give total limits: the most [findings](../glossary.md#findings) of one check in all its tests or in a group of its tests. The output has one line for each total limit. A test can name its own answer key with the key `answers`, and the run refuses the gate file if it cannot use the key file ([Gate a release](../../how-to/gate-a-release.md#give-a-test-its-own-answer-key)). The result folder is `.nookku/gates/<gate id>/`. The command then verifies the result as `nookku gate verify` does. Only a person runs `nookku gate run`: the [relay](../glossary.md#relay) denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md) shows the steps.
@@ -16,7 +18,7 @@ nookku gate release verify [RECORD] [--root PATH] [--json]
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `COMMAND` | required | `run`, `verify`, `plan` or `release`. The sections [`nookku gate plan`](#nookku-gate-plan) and [`nookku gate release`](#nookku-gate-release) give the last 2. |
+| `COMMAND` | required | `run`, `verify`, `plan`, `release` or `compare`. The sections [`nookku gate plan`](#nookku-gate-plan), [`nookku gate release`](#nookku-gate-release) and [`nookku gate compare`](#nookku-gate-compare) give the last 3. |
 
 The flags of `run` and `verify`:
 
@@ -184,3 +186,25 @@ Check the record later, for example in the release job:
 ```bash
 nookku gate release verify release-20261130-103000-0c1e9d8c
 ```
+
+## `nookku gate compare`
+
+`nookku gate compare` compares the operations of 2 gate runs with the limits of a budget file ([SPEC.md section 7.25](../../../SPEC.md#725-comparison-of-2-gate-runs)). It runs no test. It writes one sealed folder in `.nookku/comparisons/` with `budget.json`, `attempts.jsonl` and `comparison.json`. The command comes in the next minor release after 1.4.0. [Compare 2 gate runs with a budget](../../how-to/compare-two-gate-runs.md) gives the steps.
+
+`nookku gate compare verify` checks a comparison against its seal and the 2 gate runs, and computes it again. The relay lets the model run it, because it only reads.
+
+- `FILE`: the budget file. It is required.
+- `--baseline ID`: the gate ID of the version before. It is required. A path is not a gate ID.
+- `--candidate ID`: the gate ID of the new version. It is required.
+- `COMPARISON`, for `verify` only: a comparison ID or folder. The default is the newest folder.
+- `--root PATH`: the project. The default is the current folder.
+- `--json`: print one JSON object on one line, with the form of `nookku gate verify --json`. `gate` is the path of the comparison folder, and `result` is the object of `comparison.json`.
+
+| Command | Exit code | Meaning |
+|---|---|---|
+| `compare` | 0 | The verified comparison is `pass`. |
+| | 1 | The comparison is `fail`, or it cannot be verified. |
+| | 3 | The comparison is `inconclusive`: for example too few attempts, or another computer. |
+| | 2 | The arguments, the budget or a gate result cannot be used. No folder is written. |
+| `compare verify` | 0, 1, 3 | The comparison can be used, and it is `pass`, `fail` or `inconclusive`. |
+| | 2 | No folder is found, or the comparison cannot be used. |

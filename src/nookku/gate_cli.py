@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, gate_release_cli, gate_trust, gate_write, seal
+from nookku import bridge, gate_compare_cli, gate_release_cli, gate_trust, gate_write, seal
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_help: str) -> None:
@@ -51,6 +51,7 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
     plan.add_argument("--previous", metavar="SHA256", help="the digest of the earlier plan")
     plan.add_argument("--reason", metavar="TEXT", help="why the plan changed")
     gate_release_cli.add_parser(kinds)
+    gate_compare_cli.add_parser(kinds)
     for cmd in (run, verify, plan):
         cmd.add_argument("--root", type=Path, default=Path.cwd())
         cmd.add_argument("--json", action="store_true", help="print the result as JSON")
@@ -117,6 +118,8 @@ def command(
 
     if args.gate_command == "release":
         return gate_release_cli.command(args)
+    if args.gate_command == "compare":
+        return gate_compare_cli.command(args)
 
     def say(text: str, data: dict[str, Any]) -> None:
         print(json.dumps(data) if args.json else text)
