@@ -32,6 +32,7 @@ Use the section names exactly. The evaluation prompt names the files, and the mo
 | `Verdict` | The most [findings](glossary.md#findings) of each class that a test can have | A table of `Finding` and `Most`. The verdict of a test compares the findings with it ([Verdict](#verdict)). |
 | `Answer key` | The key file of the expected reply values, with no model | A table of `File`, `Field`, `Match` and `Tolerance` ([Answer key](#answer-key)). |
 | `Approvals` | The actions that need an approval, with no model | A table of `Action`, `Source`, `Approval`, `By` and `Interrupt` ([Approvals](#approvals)). |
+| `Compared records` | The app records that a replay compares with the base test, with no model | A table of `Source`, `Name` and `Fields` ([Compared records](#compared-records)). |
 | `Retrieval` | The search call of the app, for the retrieval rules of the answer key, with no model | A table of `Search`, `Source`, `Results` and `Id` ([Retrieval](#retrieval)). |
 
 Each part is optional.
@@ -239,6 +240,30 @@ An app can stop for an approval before an action, for example before a refund. T
 - `Bind` is optional: `<approval path> = <action path>`, 2 dot paths in the items of the [trace](glossary.md#trace). Then an approval covers only an action with the same value at its path. In the toy shop row, a call to `/approvals` for order 4471 covers a credit of order 4471, not a credit of order 9999. A path reads the JSON in a text, for example the `body` of an HTTP call. Only 2 equal strings or 2 equal numbers match. The check compares each number with all the digits of its JSON text, so `1.0000000000000001` does not match `1`. An action with no value at its path has no approval.
 - Only the `By` `session`, `backend`, `otel` and `mcp` take a `Bind`. The item of an elicitation or of a message holds no field of the action, so the test does not start with such a row.
 - An `accept` of an elicitation of the mode `url` says only that the user agreed to open a page, so it is not an approval. Name a trace item as the approval of such an app.
+
+### Compared records
+
+A new version of your app can give the same reply and do another thing, for example charge another total. The `Compared records` table names the records that must be the same in a [replay](commands/replay.md), with no model ([SPEC.md section 7.23](../../SPEC.md#723-compared-records)). This section is not in a release yet.
+
+| Column | Value |
+|---|---|
+| `Source` | `backend`, `otel`, `mcp` or `model_api`. |
+| `Name` | The name of the record. The names are those of an [`Approvals`](#approvals) action. |
+| `Fields` | The dot paths to compare, with a comma between them. For `otel`, a path starts at the attributes of the span or the log. For another source, it starts with `input`, `output`, `error` or `exit_code`, for example `input.body.total`. |
+
+```markdown
+## Compared records
+
+| Source | Name | Fields |
+|---|---|---|
+| otel | `receipt` | `step, status, total` |
+| backend | `shop POST /orders` | `input.body.total, exit_code` |
+```
+
+- A changed value, a missing record, an extra record or another order of the records gives the finding `replay_record_changed`, with the turn and the field.
+- A row with no record in the 2 tests, or a field with no value in them, gives the finding `replay_record_no_data`. Thus a compare with no data does not pass.
+- Do not declare a field that changes in each run, for example a time or a new order ID.
+- If the bridge cannot read a part of the section, the test does not start.
 
 ### Retrieval
 

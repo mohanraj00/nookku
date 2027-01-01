@@ -139,6 +139,15 @@
     "type": "object"
    }
   },
+  "plan": {
+   "type": "object"
+  },
+  "groups": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
   "access": {
    "type": "array",
    "items": {

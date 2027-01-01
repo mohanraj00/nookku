@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from nookku import gate, gate_trust, gate_variants, seal, state
+from nookku import gate, gate_plan, gate_trust, gate_variants, seal, state
 from nookku.gate_file import GateError, no_duplicates
 from nookku.record import json_text, loads
 
@@ -21,6 +21,8 @@ RELEASES = "releases"
 PREFIX = "release-"
 RELEASE_FILE = "release.json"
 RECORD = "record.json"
+PLAN_FILE = "plan.json"
+LOG_FILE = "attempts.jsonl"
 VERSION = 1
 MAX_GATES = 200
 RELEASE_MAX = 128
@@ -130,11 +132,41 @@ def _refusal(
     return None
 
 
+def _planned(
+    release: dict[str, Any], gates: list[dict[str, Any]], planned: tuple[bytes, bytes]
+) -> dict[str, Any]:
+    """The key `plan` of the record, from the bytes of the fixed plan and of the log. Raise
+    ReleaseError if they are not valid, or if the plan is not a plan of the release."""
+    try:
+        plan, starts = gate_plan.parse_fixed(planned[0]), gate_plan.read_log(planned[1])
+    except gate_plan.PlanError as e:
+        raise ReleaseError(f"the plan or the log of the attempts is not valid: {e}") from None
+    sha = seal.sha256_of(planned[0])
+    if plan["subject"] != release["subject"]:
+        raise ReleaseError("the subject of the release is not the subject of the plan")
+    if sorted(row["sha256"] for row in plan["gates"]) != sorted(row["sha256"] for row in gates):
+        raise ReleaseError("the gate files of the release are not the gate files of the plan")
+    named = {row["sha256"]: row["gate"] for row in gates}
+    keys = ("attempt", "outcome", "gate", "retry")
+    rows = []
+    for row in plan["gates"]:
+        own = [s for s in starts if (s["plan"], s["path"]) == (sha, row["path"])]
+        found = gate_plan.selection(own, named[row["sha256"]])
+        attempts = [{key: s[key] for key in keys} for s in own]
+        rows.append({"path": row["path"], "attempts": attempts} | found)
+    return {"sha256": sha, "gates": rows}
+
+
 def compute(
-    record: str, data: bytes, names: list[str], facts: dict[str, dict[str, Any]]
+    record: str,
+    data: bytes,
+    names: list[str],
+    facts: dict[str, dict[str, Any]],
+    planned: tuple[bytes, bytes] | None = None,
 ) -> dict[str, Any]:
     """The record from the bytes of the release file, the named gate IDs in order, and the facts
-    of each named gate result. Raise ReleaseError if the release file is not valid."""
+    of each named gate result. `planned` has the bytes of the fixed plan and of the log of the
+    attempts. Raise ReleaseError if the release file or the plan is not valid."""
     release = parse(data)
     taken: dict[str, str] = {}
     accepted: dict[str, dict[str, Any]] = {}
@@ -158,13 +190,16 @@ def compute(
     empty = {"gate": None, "result_sha256": None, "verdict": None}
     gates = [row | accepted.get(row["sha256"], empty) for row in release["gates"]]
     verdicts = [row["verdict"] for row in gates]
-    if refused or any(v not in (PASS, INCONCLUSIVE) for v in verdicts):
+    plan = None if planned is None else _planned(release, gates, planned)
+    # The rule of the plan selects the last attempt. Another named result cannot pass (#856).
+    other = plan is not None and not all(row["same"] for row in plan["gates"])
+    if other or refused or any(v not in (PASS, INCONCLUSIVE) for v in verdicts):
         verdict = FAIL
     elif INCONCLUSIVE in verdicts:
         verdict = INCONCLUSIVE
     else:
         verdict = PASS
-    return {
+    out = {
         "v": VERSION,
         "record": record,
         "release": release["release"],
@@ -175,9 +210,10 @@ def compute(
         "gates": gates,
         "refused": refused,
     }
+    return out if plan is None else out | {"plan": plan}
 
 
-def run(root: Path, path: Path, names: list[str]) -> Path:
+def run(root: Path, path: Path, names: list[str], plan: str | None = None) -> Path:
     """Check the named gate results, write the record folder, seal it and return it. Raise
     ReleaseError if the release file or the names are not valid. Then no folder is written."""
     try:
@@ -188,14 +224,24 @@ def run(root: Path, path: Path, names: list[str]) -> Path:
     problem = named_problem(names)
     if problem:
         raise ReleaseError(problem)
+    planned = None
+    if plan is not None:
+        from nookku import gate_attempts
+
+        planned = (gate_attempts.read_plan(root, plan)[0], gate_attempts.read_attempts(root)[0])
     facts = {name: read_gate(root, name) for name in names}
+    # A plan that is not valid is refused before the folder exists.
+    compute("", data, names, facts, planned)
     results = [found["result"] for found in facts.values()]
     problem = gate_variants.subject_is_variant(parse(data)["subject"], results)
     if problem:
         raise ReleaseError(problem)
     folder = gate.new_folder(folder_of(root), PREFIX)
     (folder / RELEASE_FILE).write_bytes(data)
-    record = compute(folder.name, data, names, facts)
+    if planned is not None:
+        (folder / PLAN_FILE).write_bytes(planned[0])
+        (folder / LOG_FILE).write_bytes(planned[1])
+    record = compute(folder.name, data, names, facts, planned)
     (folder / RECORD).write_text(json_text(record, indent=1) + "\n", encoding="utf-8")
     seal.write(folder)
     return folder
@@ -238,7 +284,11 @@ def verify(root: Path, folder: Path) -> tuple[dict[str, Any] | None, str | None]
         return None, f"{RECORD} is not valid: {problem}."
     facts = {name: read_gate(root, name) for name in names}
     try:
-        report = compute(folder.name, data[RELEASE_FILE], names, facts)
+        plan, log = data.get(PLAN_FILE), data.get(LOG_FILE)
+        if (plan is None) != (log is None):
+            return None, f"The record has only 1 of {PLAN_FILE} and {LOG_FILE}."
+        planned = None if plan is None or log is None else (plan, log)
+        report = compute(folder.name, data[RELEASE_FILE], names, facts, planned)
     except ReleaseError as e:
         return None, f"{RELEASE_FILE} is not valid: {e}"
     results = [found["result"] for found in facts.values()]
@@ -264,6 +314,17 @@ def summary(report: dict[str, Any]) -> list[str]:
         found = f"{row['verdict']} ({row['gate']})." if row["gate"] else "no gate result."
         lines.append(f"Gate file {row['path']}: {found}")
     lines += [f"Refused {r['gate']}: {r['reason']}. {r['text']}" for r in report["refused"]]
+    for row in report.get("plan", {}).get("gates", []):
+        tried = [f"{a['attempt']} {a['outcome']}" for a in row["attempts"]]
+        lines.append(
+            f"Plan, gate file {row['path']}: {len(tried)} attempts recorded locally"
+            f"{': ' if tried else ''}{', '.join(tried)}."
+        )
+        if not row["same"]:
+            lines.append(
+                f"The plan selects the last attempt ({row['selected'] or 'no gate result'}), but "
+                f"the record uses {row['named'] or 'no gate result'}."
+            )
     lines.append(
         f"Release verdict: {report['verdict']}. Release: {report['release']}. "
         f"Subject: {report['subject']}"

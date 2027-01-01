@@ -67,11 +67,15 @@
   "mcp_task_unfinished": 0,
   "replay_changed": 0,
   "replay_miss": 0,
+  "replay_record_changed": 0,
+  "replay_record_no_data": 0,
   "unseen_call": 0,
   "driver_without_span": 0,
   "other_without_span": 0,
   "egress_not_in_discovery": 0,
   "egress_denied": 0,
+  "ingress_without_exchange": 3,
+  "ingress_refused": 1,
   "model_error": 0,
   "turn_without_model": 0,
   "item_between_turns": 0,
@@ -84,5 +88,50 @@
   "action_without_approval": 0,
   "call_cut": 0
  },
- "findings": []
+ "findings": [
+  {
+   "check": "ingress_without_exchange",
+   "turn": 1,
+   "detail": "a request with the status 200: each exchange at its time has another request",
+   "harness": "ingress",
+   "session": "",
+   "source": {
+    "file": "ingress.jsonl",
+    "line": 2
+   }
+  },
+  {
+   "check": "ingress_without_exchange",
+   "turn": 2,
+   "detail": "a request with the status 200: each exchange at its time has another request",
+   "harness": "ingress",
+   "session": "",
+   "source": {
+    "file": "ingress.jsonl",
+    "line": 5
+   }
+  },
+  {
+   "check": "ingress_without_exchange",
+   "turn": 2,
+   "detail": "a request with the status 502: each exchange at its time has another request",
+   "harness": "ingress",
+   "session": "",
+   "source": {
+    "file": "ingress.jsonl",
+    "line": 12
+   }
+  },
+  {
+   "check": "ingress_refused",
+   "turn": null,
+   "detail": "the ingress refused a request: status 401 (signature)",
+   "harness": "ingress",
+   "session": "",
+   "source": {
+    "file": "ingress.jsonl",
+    "line": 3
+   }
+  }
+ ]
 }

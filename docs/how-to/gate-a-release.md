@@ -87,6 +87,8 @@ A replay check compares the replies of a new test with the replies of an older t
 - The check `changed_turns` fails if more turns changed than `changed`. The text names each changed turn, and `result.json` records the base test id, the new test id and the count.
 - To see the words that changed, run `nookku replay` with the same script and `--base`.
 
+A new version can give the same replies and do another thing, for example charge another total. To find this, declare the records of your app in a [`Compared records`](../reference/app-spec.md#compared-records) table of the app spec. The gate then adds the check `changed_records` to each test with a replay check. It fails if a declared field is not the same as in the base test, or if the 2 tests have no such record. To permit a change, give the class a limit in the test, for example `"limits": {"replay_record_changed": 1}`. The toy shop of [examples/toy-shop-records/](../../examples/toy-shop-records/README.md) shows a changed receipt behind an equal reply. This check is not in a release yet.
+
 ## Run a test with the recorded responses of its base test
 
 A live test calls each backend and each model API of the app. A recorded test gets the responses that its base test recorded, so it calls no backend and no model provider ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Recorded tests"). Add `"recorded": true` to the replay check:
@@ -237,7 +239,7 @@ It exits with 0 if the result can be used and its verdict is `pass`, with 1 for 
 
 A release often needs more than one gate file for the same subject, for example `gates/stock.json` for the answers and `gates/refusals.json` for the refusals. Each gate run gives its own result. A release record binds them, so that a later step can show 3 facts: the record uses one gate result for each required gate file, these results have the same subject, and no named gate result changed after the record ([SPEC.md section 7.20](../../SPEC.md#720-release-record)).
 
-The record does not list a gate result that you did not name. For example, `gates/stock.json` failed, passed and failed on one subject, and you name only the result that passed. The record then has the verdict `pass`, and it does not show the 2 failed results ([test](../../tests/test_gate_coverage.py)).
+The record does not list a gate result that you did not name. For example, `gates/stock.json` failed, passed and failed on one subject, and you name only the result that passed. The record then has the verdict `pass`, and it does not show the 2 failed results ([test](../../tests/test_gate_coverage.py)). To select the last attempt and to show the earlier ones, [plan the runs](plan-the-runs-of-a-gate.md) and give `--plan`.
 
 1. Run each gate file on the subject, and keep each gate ID that the command prints.
 2. Write the release file `gates/release.json`. Give each required gate file by its path and its SHA-256:
@@ -270,6 +272,6 @@ It verifies each named gate result again and computes the record again. If a `re
 
 ## Limits
 
-- Only a person or CI runs `nookku gate run` and `nookku gate release`. The relay denies them from the model, with each policy.
+- Only a person or CI runs `nookku gate plan`, `nookku gate run` and `nookku gate release`. The relay denies them from the model, with each policy.
 - By default, the gate trusts the tested code. A tested [entry](../reference/glossary.md#entry) runs with the permissions of the account, so it can change a record before the seal. Run a default gate only on code that you trust ([the trust model](../reference/gate-result.md#the-trust-model)). For other code, [run the entry as a second account](gate-untrusted-code.md) on Linux.
 - In 0.7.0, `nookku gate verify` cannot use a gate folder of Nookku 0.6.2 or older whose `gate.json` has the key `answer_key`. It exits with 2. Run the gate again with 0.7.0.

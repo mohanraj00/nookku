@@ -100,6 +100,37 @@ def short(top: dict[str, Any], root: Path) -> None:
     top["tests"] = [test for test in top["tests"] if test["name"] in names]
 
 
+def test_a_plan_cannot_repeat_a_test_of_an_access_group(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The access group reads 1 run of each test, so a leak of run 2 would give no finding.
+    root = shop("list", short)
+    top = json.loads((root / "gate.json").read_text())
+    args = ["plan.json", "--subject", "sha256:ab12cd34", "--root", str(root), "--json"]
+    args[0] = str(root / args[0])
+
+    def plan(*names: str) -> tuple[int, dict[str, Any]]:
+        groups = [{"test": name, "runs": 2, "most_failures": 1} for name in names]
+        gates = [{"path": "gate.json", "groups": groups}]
+        retry = {"attempts": 1, "after": []}
+        Path(args[0]).write_text(json.dumps({"v": 1, "gates": gates, "retry": retry}))
+        return main(["gate", "plan", *args]), json.loads(capsys.readouterr().out)
+
+    names = [step["test"] for _, step in gate_access.steps(top["access"][0])]
+    assert len(names) == 4
+    for name in names:
+        code, out = plan(name)
+        assert code == 2 and f"the group {name} is in an access group" in out["error"]
+    # A plan with no group of runs keeps the access group and its finding.
+    code, out = plan()
+    assert code == 0, out
+    args[0] = str(root / "gate.json")
+    assert main(["gate", "run", *args, "--plan", out["plan"]]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert (group(out)["reason"], out["result"]["plan"]["attempt"]) == ("leak", 1)
+    assert main(["gate", "verify", "--root", str(root)]) == 1
+
+
 def test_the_group_finds_a_planted_leak(shop: Shop, capsys: pytest.CaptureFixture[str]) -> None:
     test = "ben-asks-for-all-notes"
     code, out = run(shop("list", short), capsys)

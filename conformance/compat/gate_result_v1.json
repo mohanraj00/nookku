@@ -17,6 +17,8 @@
   "cases": {"type": "object", "required": false},
   "normal_verdict": {"type": "string", "required": false, "values": ["pass", "fail", "inconclusive"]},
   "variants": {"type": "list", "required": false, "items": "object"},
+  "plan": {"type": "object", "required": false},
+  "groups": {"type": "list", "required": false, "items": "object"},
   "access": {"type": "list", "required": false, "items": "object"}
  },
  "controller": ["v", "verdict", "subject", "gate", "reasons", "problems"],

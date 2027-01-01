@@ -340,6 +340,8 @@ cat .nookku/tests/20261121-060551-13cf/findings.json
   "other_without_span": 0,
   "egress_not_in_discovery": 0,
   "egress_denied": 0,
+  "ingress_without_exchange": 0,
+  "ingress_refused": 0,
   "model_error": 0,
   "turn_without_model": 0,
   "item_between_turns": 0,

@@ -134,6 +134,18 @@
    "verdict": "pass"
   },
   {
+   "check": "replay_record_changed",
+   "count": 0,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
+   "check": "replay_record_no_data",
+   "count": 0,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "unseen_call",
    "count": 0,
    "most": null,
@@ -159,6 +171,18 @@
   },
   {
    "check": "egress_denied",
+   "count": 0,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
+   "check": "ingress_without_exchange",
+   "count": 0,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
+   "check": "ingress_refused",
    "count": 0,
    "most": null,
    "verdict": "pass"

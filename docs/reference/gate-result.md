@@ -35,6 +35,8 @@ The result also has these fields. The contract fixes their names and their types
 | `cases` | object | Only if the gate file has the key `cases`. The state of each [required case](../how-to/list-the-required-cases.md), and the cases that an earlier list had. |
 | `normal_verdict` | string | Only if the gate file has the key `variants`. The verdict of the subject with no [fault variant](../how-to/check-that-a-gate-finds-a-fault.md): `pass`, `fail` or `inconclusive`. |
 | `variants` | list of objects | Only if the gate file has the key `variants`. One object for each fault variant. |
+| `plan` | object | Only if the run has a [plan](../how-to/plan-the-runs-of-a-gate.md). The digest of the plan, the number of the attempt, and the earlier attempts that the local log has. |
+| `groups` | list of objects | Only if the run has a plan. One object for each group of runs: the counts, the verdict and the tests. |
 | `access` | list of objects | Only if the gate file has the key `access`. The result of each [access group](../how-to/check-the-access-of-a-customer.md). |
 
 ## The field of the copy of the seal
@@ -182,6 +184,7 @@ These additions come in the next minor release after 1.4.0. Each one is a change
 | Addition | Where | Meaning |
 |---|---|---|
 | `cases` | A new field of the result. | Only for a gate file with the key `cases`. The state of each required case ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "Required cases", [#857](https://github.com/mohanraj00/nookku/issues/857)). A case with `must_pass` that is not `passed` makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`. |
+| `plan`, `groups` | 2 new fields of the result. | Only for a run with `--plan` ([SPEC.md section 7.21](../../SPEC.md#721-gate-plan), [#856](https://github.com/mohanraj00/nookku/issues/856)). A group with the verdict `fail` makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`. A failed run that the plan permits changes no verdict. |
 | `access` | A new field of the result. | Only for a gate file with the key `access`. The result of each access group, its reason and its findings ([SPEC.md section 7.22](../../SPEC.md#722-access-group), [#831](https://github.com/mohanraj00/nookku/issues/831)). A group with `fail` makes the verdict `fail` with a text in `problems`. It adds no object to `reasons`. |
 
 A controller for version 1 needs no change: the 6 fields that it reads and the rule do not change. A recorded `pass` and a live `pass` have the same `verdict`. A controller that must not promote on recorded responses reads `replay.recorded` of each object of `tests`.

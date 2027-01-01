@@ -1,0 +1,16 @@
+{
+ "faults": [
+  {
+   "check": "replay_record_changed",
+   "turn": 2
+  },
+  {
+   "check": "replay_record_changed",
+   "turn": 3
+  },
+  {
+   "check": "replay_record_changed",
+   "turn": null
+  }
+ ]
+}

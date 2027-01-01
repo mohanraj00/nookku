@@ -10,6 +10,7 @@ import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,8 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
         metavar="SHA256",
         help="the SHA-256 of the earlier gate file that the required cases name",
     )
+    run.add_argument("--plan", metavar="SHA256", help="the digest of the fixed plan of the run")
+    run.add_argument("--retry-reason", metavar="TEXT", help="why the plan runs a later attempt")
     run.add_argument("--entry-account", help="the dedicated Linux account for the entry")
     run.add_argument("--entry-pod", action="store_true", help="run each entry in its own pod")
     verify = kinds.add_parser("verify", help="check a gate result against its seal")
@@ -42,8 +45,13 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_h
     verify.add_argument(
         "--no-entry-supplied", action="store_true", help="require empty entry-supplied lists"
     )
+    plan = kinds.add_parser("plan", help="fix the plan of gate runs before the first run")
+    plan.add_argument("file", type=Path, help="the plan file (SPEC.md section 7.21)")
+    plan.add_argument("--subject", required=True, help="the digest of the tested thing")
+    plan.add_argument("--previous", metavar="SHA256", help="the digest of the earlier plan")
+    plan.add_argument("--reason", metavar="TEXT", help="why the plan changed")
     gate_release_cli.add_parser(kinds)
-    for cmd in (run, verify):
+    for cmd in (run, verify, plan):
         cmd.add_argument("--root", type=Path, default=Path.cwd())
         cmd.add_argument("--json", action="store_true", help="print the result as JSON")
         cmd.add_argument("--tests-dir", metavar="PATH", help=tests_help)
@@ -124,6 +132,8 @@ def command(
         say(f"nookku: {error}", {"error": error})
         return 2
     root = args.root.resolve()
+    if args.gate_command == "plan":
+        return _plan(args, root, say)
     if args.gate_command == "run":
         path = args.file if args.file.is_absolute() else Path.cwd() / args.file
         try:
@@ -142,8 +152,15 @@ def command(
                 more["pod"] = gate_pod.starter()
             elif args.entry_account is not None:
                 more["entry_account"] = args.entry_account
+            if args.retry_reason is not None and args.plan is None:
+                raise gate.GateError("no test started: --retry-reason needs --plan")
+            run = gate.run
+            if args.plan is not None:
+                from nookku import gate_attempts
+
+                run = partial(gate_attempts.run, sha=args.plan, reason=args.retry_reason)
             with _ended_by_signal():
-                folder, lines = gate.run(root, path, args.subject, **more)
+                folder, lines = run(root, path, args.subject, **more)
                 return _show(args, folder, lines, say)
         except seal.WriteError as e:
             print(f"nookku: {e}", file=sys.stderr)
@@ -161,6 +178,29 @@ def command(
             return 2
         folder = found
     return _show(args, folder, [], say)
+
+
+def _plan(args: argparse.Namespace, root: Path, say: Callable[[str, dict[str, Any]], None]) -> int:
+    """nookku gate plan (SPEC.md section 7.21). It runs no test."""
+    from nookku import gate, gate_attempts
+
+    path = args.file if args.file.is_absolute() else Path.cwd() / args.file
+    try:
+        sha, plan = gate_attempts.fix(root, path, args.subject, args.previous, args.reason)
+    except (gate.GateError, bridge.BridgeError) as e:
+        say(f"nookku: {e}", {"error": str(e)})
+        return 2
+    lines = [f"Plan {sha}: {gate_attempts.plan_path(root, sha)}"]
+    for row in plan["gates"]:
+        groups = [
+            f"{g['test']} runs {g['runs']} times, at most {g['most_failures']} can fail"
+            for g in row["groups"]
+        ]
+        lines.append(f"Gate file {row['path']}: {'; '.join(groups) or 'each test runs 1 time'}.")
+    after = ", ".join(plan["retry"]["after"]) or "no outcome"
+    lines.append(f"Attempts: at most {plan['retry']['attempts']}, a later one after {after}.")
+    say("\n".join(lines), {"plan": sha, "value": plan})
+    return 0
 
 
 def _show(

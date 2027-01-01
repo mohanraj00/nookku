@@ -1185,11 +1185,15 @@ def counts(**n: int) -> dict:
         "mcp_task_unfinished",
         "replay_changed",
         "replay_miss",
+        "replay_record_changed",
+        "replay_record_no_data",
         "unseen_call",
         "driver_without_span",
         "other_without_span",
         "egress_not_in_discovery",
         "egress_denied",
+        "ingress_without_exchange",
+        "ingress_refused",
         "model_error",
         "turn_without_model",
         "item_between_turns",
@@ -8383,7 +8387,19 @@ EGRESS_VERSION_CASE = {
 # 20 and 30 to 40. The spans: 2 requests in turn 1 (one with no `v`), 3 requests in turn 2 (one
 # from another caller, one with the status 502), 1 refused request between the turns, 2 spans
 # outside the window, 1 line that is not JSON, 1 span with no time, 1 span with a status that is a
-# string and 1 blank line. The spans add no finding and no item.
+# string and 1 blank line. Each turn has 1 exchange, so lines 2, 5 and 12 have no exchange: each
+# comes after another `ok` request of its turn. Line 3 is a refused request in no turn.
+def ingress_finding(check: str, turn: int | None, line: int, detail: str) -> dict:
+    return {
+        "check": check,
+        "turn": turn,
+        "detail": detail,
+        "harness": "ingress",
+        "session": "",
+        "source": {"file": "ingress.jsonl", "line": line},
+    }
+
+
 def ingress_span(t: float, status: int = 200, outcome: str = "ok", **fields: Any) -> dict:
     """One ingress span, with the fields of the App ingress span of Koodam (contract v1) and toy
     shop labels. The reader uses `v`, `time`, `status` and `outcome` only."""
@@ -8424,8 +8440,33 @@ INGRESS_SPANS_CASE = {
     "findings": {
         **EGRESS_SPANS_CASE["findings"],
         "egress": None,
-        "counts": counts(),
-        "findings": [],
+        "counts": counts(ingress_without_exchange=3, ingress_refused=1),
+        "findings": [
+            ingress_finding(
+                "ingress_without_exchange",
+                1,
+                2,
+                "a request with the status 200: each exchange at its time has another request",
+            ),
+            ingress_finding(
+                "ingress_without_exchange",
+                2,
+                5,
+                "a request with the status 200: each exchange at its time has another request",
+            ),
+            ingress_finding(
+                "ingress_without_exchange",
+                2,
+                12,
+                "a request with the status 502: each exchange at its time has another request",
+            ),
+            ingress_finding(
+                "ingress_refused",
+                None,
+                3,
+                "the ingress refused a request: status 401 (signature)",
+            ),
+        ],
         "ingress": {
             "file": "ingress.jsonl",
             "rows": 11,
@@ -8434,6 +8475,107 @@ INGRESS_SPANS_CASE = {
             "turns": [2, 3],
             "no_turn": 1,
             "ignored": {"outside_window": 2, "invalid_json": 1, "invalid": 2, "blank": 1},
+        },
+    },
+}
+
+# The example of #646: 3 messages through the tap and 4 `ok` requests. The request at 25 is at the
+# time of no exchange.
+INGRESS_WITHOUT_EXCHANGE_CASE = {
+    "tap": [window(10, 20), window(30, 40), window(50, 60)],
+    "manifest": EGRESS_SPAN_MANIFEST,
+    "sessions": {},
+    "ingress": [ingress_span(t) for t in (11, 25, 31, 51)],
+    "trace": [],
+    "findings": {
+        **EGRESS_SPANS_CASE["findings"],
+        "turns": 3,
+        "egress": None,
+        "counts": counts(ingress_without_exchange=1),
+        "findings": [
+            ingress_finding(
+                "ingress_without_exchange",
+                None,
+                2,
+                "a request with the status 200: no exchange of the test is at its time",
+            ),
+        ],
+        "ingress": {
+            "file": "ingress.jsonl",
+            "rows": 4,
+            "spans": 4,
+            "outcomes": {"ok": 4},
+            "turns": [1, 1, 1],
+            "no_turn": 1,
+            "ignored": {},
+        },
+    },
+}
+
+# A refused request in turn 1 takes no exchange: the `ok` request of the same turn has it. The
+# app answers 401 to the request of turn 2. Its outcome is `ok`, so the ingress did not refuse it.
+INGRESS_REFUSED_CASE = {
+    "tap": [window(10, 20), window(30, 40)],
+    "manifest": EGRESS_SPAN_MANIFEST,
+    "sessions": {},
+    "ingress": [ingress_span(11, 401, "signature"), ingress_span(12), ingress_span(31, 401)],
+    "trace": [],
+    "findings": {
+        **EGRESS_SPANS_CASE["findings"],
+        "egress": None,
+        "counts": counts(ingress_refused=1),
+        "findings": [
+            ingress_finding(
+                "ingress_refused",
+                1,
+                1,
+                "the ingress refused a request: status 401 (signature)",
+            ),
+        ],
+        "ingress": {
+            "file": "ingress.jsonl",
+            "rows": 3,
+            "spans": 3,
+            "outcomes": {"ok": 2, "signature": 1},
+            "turns": [2, 1],
+            "no_turn": 0,
+            "ignored": {},
+        },
+    },
+}
+
+# A second message: the window of turn 2 (20 to 40) starts in the window of turn 1 (10 to 30). The
+# file is not in the order of the times. The request at 11 takes turn 1, and the request at 21
+# takes turn 2, also if 21 is in the 2 windows. The request at 35 has no exchange.
+INGRESS_SECOND_MESSAGE_CASE = {
+    "tap": [window(10, 30), window(20, 40)],
+    "manifest": EGRESS_SPAN_MANIFEST,
+    "sessions": {},
+    "ingress": [ingress_span(35), ingress_span(21), ingress_span(11)],
+    "trace": [],
+    "findings": {
+        **EGRESS_SPANS_CASE["findings"],
+        "egress": None,
+        "counts": counts(ingress_without_exchange=1),
+        "findings": [
+            ingress_finding(
+                "ingress_without_exchange",
+                2,
+                1,
+                "a request with the status 200: each exchange at its time has another request",
+            ),
+        ],
+        "second_messages": [
+            {"turn": 2, "during": 1, "after": 10.0, "reply_first": False, "calls_cut": 0}
+        ],
+        "ingress": {
+            "file": "ingress.jsonl",
+            "rows": 3,
+            "spans": 3,
+            "outcomes": {"ok": 3},
+            "turns": [2, 1],
+            "no_turn": 0,
+            "ignored": {},
         },
     },
 }
@@ -9765,6 +9907,222 @@ RETRIEVAL_NO_ROW_CASE = retrieval_case(
     [],
 )
 
+# The compared app records of a recorded replay (SPEC.md section 7.23, #832). The toy shop app
+# writes the span `receipt` when it places an order. base/trace.jsonl holds the items of the
+# base test. Each case has 3 turns with the same replies, and I wrote each finding by hand.
+RECEIPT_ROW = {"source": "otel", "name": "receipt", "fields": ["step", "status", "total"]}
+RECEIPT_BASE = "20270101-080000-rr00"
+RECEIPT_WINDOWS = [window(10, 20), window(30, 40), window(50, 60)]
+RECEIPT_RELAY = lines([relay_turn(10), relay_turn(30), relay_turn(50)])
+
+
+def receipt(step: str, total: str, status: str = "done") -> dict:
+    return {"step": step, "status": status, "total": total}
+
+
+def receipt_items(rows: list[tuple[int | None, float, dict]]) -> list[dict]:
+    """The trace items of the receipt spans: the turn, the start and the attributes of each."""
+    return [
+        oitem(turn, "otel", TRACE_ID, t, "span", n, name="receipt", input=attrs, service="toy-shop")
+        for n, (turn, t, attrs) in enumerate(rows, 1)
+    ]
+
+
+def record_case(
+    test: str,
+    old: list[dict],
+    new: list[dict],
+    found: list[dict],
+    rows: Any = (RECEIPT_ROW,),
+    **records: Any,
+) -> dict:
+    """A recorded replay with compared records. `old` and `new` are the expected trace items of
+    the base test and of the test. `records` gives the record files of the test."""
+    tally = Counter(f["check"] for f in found)
+    sources: dict[str, Any] = {"otel": None, "backend": None}
+    if "otel" in records:
+        sources["otel"] = {
+            "file": "otel.jsonl",
+            "rows": len(new),
+            "items": len(new),
+            "ignored": {},
+        }
+    if "backend" in records:
+        sources["backend"] = {
+            "file": "backend.jsonl",
+            "rows": len(new),
+            "items": len(new),
+            "ignored": {},
+        }
+    return {
+        "tap": RECEIPT_WINDOWS,
+        "manifest": {
+            "test": test,
+            "model_sessions": [],
+            "replay": {"base": RECEIPT_BASE, "files": {}},
+            "compared_records": list(rows) if isinstance(rows, tuple) else rows,
+        },
+        "sessions": {},
+        "files": {
+            "relay.jsonl": RECEIPT_RELAY,
+            "base/relay.jsonl": RECEIPT_RELAY,
+            "base/tap.jsonl": lines(RECEIPT_WINDOWS),
+            "base/trace.jsonl": lines(old),
+        },
+        **records,
+        "trace": new,
+        "findings": {
+            "v": "0.2",
+            "test": test,
+            "turns": 3,
+            "items": len(new),
+            "sessions": [],
+            **sources,
+            "model_api": None,
+            "mcp": None,
+            "database": None,
+            "counts": counts(**tally),
+            "findings": found,
+        },
+    }
+
+
+def receipt_case(
+    test: str,
+    old: list[tuple[int | None, float, dict]],
+    new: list[tuple[int | None, float, dict]],
+    found: list[dict],
+    rows: Any = (RECEIPT_ROW,),
+) -> dict:
+    spans = [app_span(t, "receipt", attrs) for _, t, attrs in new]
+    return record_case(test, receipt_items(old), receipt_items(new), found, rows, otel=spans)
+
+
+def record_changed(turn: int | None, detail: str) -> dict:
+    return {"check": "replay_record_changed", "turn": turn, "detail": detail}
+
+
+def record_no_data(detail: str) -> dict:
+    return {"check": "replay_record_no_data", "turn": None, "detail": detail}
+
+
+CART = (2, 32.0, receipt("add_item", "24.50"))
+PLACED = (3, 52.0, receipt("place_order", "24.50"))
+MAILED = (3, 54.0, receipt("send_mail", "24.50"))
+RECORD_EQUAL_CASE = receipt_case("20270101-090000-rr01", [CART, PLACED], [CART, PLACED], [])
+RECORD_CHANGED_CASE = receipt_case(
+    "20270101-090000-rr02",
+    [CART, PLACED],
+    [CART, (3, 52.0, receipt("place_order", "25.50"))],
+    [
+        record_changed(
+            3,
+            f'receipt (otel): item 1: total: "24.50" in the base test {RECEIPT_BASE}, '
+            '"25.50" in this test',
+        )
+    ],
+)
+# The first receipt of turn 3 is gone. The second one is the same, so there is 1 finding only.
+RECORD_MISSING_CASE = receipt_case(
+    "20270101-090000-rr03",
+    [CART, PLACED, MAILED],
+    [CART, MAILED],
+    [
+        record_changed(
+            3, f"receipt (otel): item 1 of the base test {RECEIPT_BASE} is missing in this test"
+        )
+    ],
+)
+# The app places the order 2 times. The second receipt has the same values as the first one.
+RECORD_EXTRA_CASE = receipt_case(
+    "20270101-090000-rr04",
+    [CART, PLACED],
+    [CART, PLACED, (3, 53.0, receipt("place_order", "24.50"))],
+    [
+        record_changed(
+            3, f"receipt (otel): item 2 of this test is not in the base test {RECEIPT_BASE}"
+        )
+    ],
+)
+# The row `refund` has no item in the 2 tests. No item of the row `receipt` has `currency`.
+RECORD_NO_DATA_CASE = receipt_case(
+    "20270101-090000-rr05",
+    [CART, PLACED],
+    [CART, PLACED],
+    [
+        record_no_data(
+            "receipt (otel): no item has a value at currency in this test and in the base test "
+            f"{RECEIPT_BASE}"
+        ),
+        record_no_data(f"refund (otel): no item in this test and in the base test {RECEIPT_BASE}"),
+    ],
+    (
+        {**RECEIPT_ROW, "fields": ["step", "currency"]},
+        {"source": "otel", "name": "refund", "fields": ["total"]},
+    ),
+)
+RECORD_NOT_VALID_CASE = receipt_case(
+    "20270101-090000-rr06",
+    [PLACED],
+    [PLACED],
+    [record_changed(None, "the key compared_records of manifest.json is not valid")],
+    None,
+)
+# The requests of 2 backend paths. Turn 1: 24.50 and 24.5 are the same number, and the field
+# `note` is not declared. Turn 2: the number 3 and the text "3" are not equal, and the order of
+# the 2 requests changed. Turn 3: the base test has a request after the turn, and this test has
+# it in the turn.
+ORDER_ROWS = (
+    {"source": "backend", "name": "shop POST /orders", "fields": ["input.body.total", "exit_code"]},
+    {"source": "backend", "name": "shop POST /stock", "fields": ["input.body.items.0.count"]},
+)
+ORDER_OLD = '{"total": 24.50, "note": "a"}'
+ORDER_NEW = '{"note": "b", "total": 24.5}'
+STOCK_OLD = '{"items": [{"count": 3}]}'
+STOCK_NEW = '{"items": [{"count": "3"}]}'
+RECORD_BACKEND_CASE = record_case(
+    "20270101-090000-rr07",
+    [
+        shop_item(1, 12, 1, "/orders", ORDER_OLD),
+        shop_item(2, 32, 2, "/stock", STOCK_OLD),
+        shop_item(2, 34, 3, "/orders", ORDER_OLD),
+        shop_item(None, 62, 4, "/orders", ORDER_OLD),
+    ],
+    [
+        shop_item(1, 12, 1, "/orders", ORDER_NEW),
+        shop_item(2, 32, 2, "/orders", ORDER_NEW),
+        shop_item(2, 34, 3, "/stock", STOCK_NEW),
+        shop_item(3, 52, 4, "/orders", ORDER_NEW),
+    ],
+    [
+        record_changed(
+            2,
+            f"shop POST /stock (backend): item 1: input.body.items.0.count: 3 in the base test "
+            f'{RECEIPT_BASE}, "3" in this test',
+        ),
+        record_changed(
+            2, f"the order of the records is not the order of the base test {RECEIPT_BASE}"
+        ),
+        record_changed(
+            3,
+            f"shop POST /orders (backend): item 1 of this test is not in the base test "
+            f"{RECEIPT_BASE}",
+        ),
+        record_changed(
+            None,
+            f"shop POST /orders (backend): item 1 of the base test {RECEIPT_BASE} is missing in "
+            "this test (in no turn)",
+        ),
+    ],
+    ORDER_ROWS,
+    backend=[
+        shop_call(12, "/orders", ORDER_NEW),
+        shop_call(32, "/orders", ORDER_NEW),
+        shop_call(34, "/stock", STOCK_NEW),
+        shop_call(52, "/orders", ORDER_NEW),
+    ],
+)
+
 TRACE_CASES = {
     "claude_code_toy_shop": CLAUDE_CASE,
     "codex_toy_shop": CODEX_CASE,
@@ -9840,6 +10198,13 @@ TRACE_CASES = {
     "mcp_task_unfinished": MCP_TASK_CASE,
     "mcp_refused": MCP_REFUSED_CASE,
     "replay_recorded": REPLAY_CASE,
+    "replay_record_equal": RECORD_EQUAL_CASE,
+    "replay_record_changed": RECORD_CHANGED_CASE,
+    "replay_record_missing": RECORD_MISSING_CASE,
+    "replay_record_extra": RECORD_EXTRA_CASE,
+    "replay_record_no_data": RECORD_NO_DATA_CASE,
+    "replay_record_not_valid": RECORD_NOT_VALID_CASE,
+    "replay_record_backend": RECORD_BACKEND_CASE,
     "database_toy_shop": DATABASE_CASE,
     "database_formats": DATABASE_FORMATS_CASE,
     "database_pipeline": DATABASE_PIPELINE_CASE,
@@ -9851,6 +10216,9 @@ TRACE_CASES = {
     "egress_spans_version_three": EGRESS_VERSION_CASE,
     "ingress_spans": INGRESS_SPANS_CASE,
     "ingress_spans_version_two": INGRESS_VERSION_CASE,
+    "ingress_without_exchange": INGRESS_WITHOUT_EXCHANGE_CASE,
+    "ingress_refused": INGRESS_REFUSED_CASE,
+    "ingress_second_message": INGRESS_SECOND_MESSAGE_CASE,
     "openinference_toy_shop": OPENINFERENCE_CASE,
 }
 

@@ -1,0 +1,9 @@
+{
+ "test": "20270101-090000-rr06",
+ "model_sessions": [],
+ "replay": {
+  "base": "20270101-080000-rr00",
+  "files": {}
+ },
+ "compared_records": null
+}

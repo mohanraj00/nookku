@@ -9,7 +9,7 @@ from nookku import (
     gate_access,
     gate_base,
     gate_evidence,
-    gate_targets,
+    gate_groups,
     gate_trust,
     gate_variants,
     script,
@@ -30,7 +30,11 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     tests_dir = Path(str(ledger.get("tests_dir")))
     untrusted = gate_trust.runner_of(ledger.get(gate_trust.FIELD)) is not None
-    for row in [*(ledger.get("tests") or []), *gate_variants.ledger_rows(ledger)]:
+    for row in [
+        *(ledger.get("tests") or []),
+        *gate_groups.ledger_rows(ledger),
+        *gate_variants.ledger_rows(ledger),
+    ]:
         if not isinstance(row, dict):
             continue
         test = row.get("test")
@@ -60,11 +64,8 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
         else:
             continue
         if isinstance(pin, dict) and isinstance(base, str) and state.is_test_id(base):
-            names = (
-                gate_base.RECORDED_FILES if pin.get("recorded") is True else gate_base.REPLAY_FILES
+            names = gate_base.pinned_files(
+                pin.get("recorded") is True, untrusted, pin.get("records") is True
             )
-            if untrusted:
-                extra = gate_targets.FILE if pin.get("recorded") is True else verdict.MANIFEST
-                names = (*names, extra)
             info["base"] = gate_base.evidence(tests_dir / base, pin.get("files"), names)
     return out

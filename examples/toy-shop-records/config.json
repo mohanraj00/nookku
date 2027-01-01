@@ -1,0 +1,9 @@
+{
+  "entry": ["python3", "agent.py", "v1"],
+  "entries": {
+    "v1": ["python3", "agent.py", "v1"],
+    "v2": ["python3", "agent.py", "v2"]
+  },
+  "models": [],
+  "spec": ["APP_SPEC.md"]
+}
