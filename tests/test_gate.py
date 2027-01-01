@@ -682,6 +682,22 @@ def _case_rows(
     return rows
 
 
+def _plan_copy(case: Path, data: bytes) -> bytes | None:
+    """The fixed plan of a case with the key `plan` (SPEC.md section 7.21)."""
+    given = json.loads((case / "case.json").read_text(encoding="utf-8"))
+    if "plan" not in given:
+        return None
+    gate_row = {"path": "gates/gate.json", "sha256": seal.sha256_of(data), "content": {}}
+    plan = {
+        "v": 1,
+        "subject": given["subject"],
+        "gates": [gate_row | {"groups": given["plan"]["groups"]}],
+        "retry": given["plan"]["retry"],
+        "previous": None,
+    }
+    return json.dumps(plan).encode()
+
+
 def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     """The gate file, the inputs, the ledger and the proof copies of a case, with a sealed test
     folder for each test that ran."""
@@ -716,6 +732,25 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     if (case / "previous.json").exists():
         # The caller gives the SHA-256 of the earlier gate file (SPEC.md section 7.15, #857).
         ledger["previous_cases"] = seal.sha256_of((case / "previous.json").read_bytes())
+    if "plan" in given:
+        declared = gate.parse(data)
+        ledger["plan"] = given["plan"] | {
+            "sha256": seal.sha256_of(_plan_copy(case, data) or b""),
+            "path": "gates/gate.json",
+            "attempts": given["plan"]["retry"]["attempts"],
+        }
+        for key in ("groups", "retry"):
+            del ledger["plan"][key]
+        ledger["groups"] = []
+        for name, runs in given["runs"].items():
+            own = [t for t in declared if t["name"] == name]
+            later = [
+                _case_rows({**given, "tests": {name: ran}}, own, tests_dir, f"r{n}-", {}, set())
+                for n, ran in enumerate(runs, 2)
+            ]
+            ledger["groups"].append(
+                {"test": name, "tests": [row for rows in later for row in rows]}
+            )
     if "variants" in given:
         ledger["variants"] = []
         for variant, ran in zip(gate.parse_variants(data), given["variants"], strict=True):
@@ -740,11 +775,15 @@ def test_each_case_gives_its_result(case: Path, tmp_path: Path) -> None:
     old = previous.read_bytes() if previous.exists() else None
     if old is not None:
         expect["cases"]["previous_sha256"] = seal.sha256_of(old)
+    plan = _plan_copy(case, data)
+    if plan is not None:
+        expect["plan"]["sha256"] = seal.sha256_of(plan)
     covered: list[str] = []
-    found = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, covered)
+    found = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, covered, plan)
     assert found == expect
     # The result is the same with no summary.
-    assert gate.compute("gate-case", data, inputs, ledger, evidence, copies, old) == expect
+    again = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, plan_copy=plan)
+    assert again == expect
     # The summary and the line of the verdict have 10 lines at most.
     assert covered[0] == gate_coverage.HEAD and len(covered) <= 9
     if (case / "expect_coverage.json").exists():

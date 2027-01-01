@@ -5,16 +5,20 @@ and starts no test."""
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from nookku import seal, state
-from nookku.gate_file import GateError, no_duplicates
+from nookku.gate_file import GateError, no_duplicates, parse_cases, parse_totals, subject_problem
+from nookku.gate_file import parse as parse_gate
 from nookku.record import loads
 
 VERSION = 1
 MAX_GATES = 200
 MAX_RUNS = 200
 MAX_ATTEMPTS = 100
+MAX_REASON = 1000
+SHA256 = re.compile(r"[0-9a-f]{64}")
 PASS, FAIL, INCONCLUSIVE = "pass", "fail", "inconclusive"
 NO_END = "no_end"
 ENDS = (PASS, FAIL, INCONCLUSIVE, "error")
@@ -53,11 +57,51 @@ def _keys(value: Any, need: set[str], where: str, more: frozenset[str] = frozens
 
 def parse(data: bytes) -> dict[str, Any]:
     """The plan file, with a list `groups` for each gate file. Raise PlanError."""
+    return _plan(data, frozenset(), frozenset())
+
+
+def parse_fixed(data: bytes) -> dict[str, Any]:
+    """The fixed plan, as `nookku gate plan` writes it. Raise PlanError."""
+    plan = _plan(data, frozenset({"subject", "previous"}), frozenset({"sha256", "content"}))
+    if not isinstance(plan["subject"], str) or subject_problem(plan["subject"]):
+        raise PlanError("the fixed plan has no valid subject")
+    for row in plan["gates"]:
+        content = row["content"]
+        digests = [row["sha256"], *(content.values() if isinstance(content, dict) else [None])]
+        if not all(is_sha256(d) for d in digests):
+            raise PlanError(f"the fixed plan has no valid digests for {row['path']}")
+    if plan["previous"] is not None:
+        _keys(plan["previous"], {"sha256", "reason"}, "previous")
+        previous_problem(plan["previous"]["sha256"], plan["previous"]["reason"])
+    return plan
+
+
+def is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and SHA256.fullmatch(value) is not None
+
+
+def one_line(value: Any, where: str) -> str:
+    """A reason of 1 to 1000 characters on one line. Raise PlanError."""
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_REASON:
+        raise PlanError(f"{where} must have 1 to {MAX_REASON} characters")
+    if not value.isprintable():
+        raise PlanError(f"{where} must be one line with no control character")
+    return value
+
+
+def previous_problem(sha: Any, reason: Any) -> None:
+    """Raise PlanError if the digest of the earlier plan or the reason is not valid."""
+    if not is_sha256(sha):
+        raise PlanError("the earlier plan must be a SHA-256 of 64 lowercase hex digits")
+    one_line(reason, "the reason of the new plan")
+
+
+def _plan(data: bytes, top_more: frozenset[str], gate_more: frozenset[str]) -> dict[str, Any]:
     try:
         top = loads(data.decode("utf-8"), object_pairs_hook=no_duplicates)
     except (UnicodeDecodeError, ValueError) as e:
         raise PlanError(f"the plan file is not UTF-8 JSON with no repeated key: {e}") from None
-    _keys(top, {"v", "gates", "retry"}, "the plan file")
+    _keys(top, {"v", "gates", "retry"} | top_more, "the plan file")
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise PlanError(f"the plan file version must be {VERSION}")
     gates = top["gates"]
@@ -65,11 +109,11 @@ def parse(data: bytes) -> dict[str, Any]:
         raise PlanError(f"gates must be a list of 1 to {MAX_GATES} gate files")
     rows = []
     for n, row in enumerate(gates, 1):
-        _keys(row, {"path"}, f"gate file {n}", frozenset({"groups"}))
+        _keys(row, {"path"} | gate_more, f"gate file {n}", frozenset({"groups"}))
         path = row["path"]
         if not isinstance(path, str) or not path or path.startswith("/") or "\0" in path:
             raise PlanError(f"the path of gate file {n} must be relative and not empty")
-        rows.append({"path": path, "groups": _groups(row.get("groups", []), n)})
+        rows.append({**row, "groups": _groups(row.get("groups", []), n)})
     if len({row["path"] for row in rows}) != len(rows):
         raise PlanError("2 gate files have the same path")
     retry = top["retry"]
@@ -78,7 +122,29 @@ def parse(data: bytes) -> dict[str, Any]:
     after = retry["after"]
     if not isinstance(after, list) or any(o not in OUTCOMES for o in after):
         raise PlanError(f"after must be a list of these outcomes: {', '.join(OUTCOMES)}")
-    return {"v": VERSION, "gates": rows, "retry": retry}
+    return {**top, "gates": rows}
+
+
+def conflict(data: bytes, groups: list[dict[str, Any]]) -> None:
+    """Raise PlanError if a group does not fit its gate file: another rule of the gate file reads
+    only 1 run of the test."""
+    names = {test["name"] for test in parse_gate(data)}
+    cases = parse_cases(data)
+    must = {
+        c["test"]
+        for case in (cases or {"list": []})["list"]
+        if case["must_pass"]
+        for c in case["checks"]
+    }
+    for name in (group["test"] for group in groups):
+        if name not in names:
+            raise PlanError(f"the group {name} is not a test of the gate file")
+        if any(name in total["tests"] for total in parse_totals(data)):
+            raise PlanError(f"the group {name} is in a total limit, which reads 1 run of a test")
+        if name in must:
+            raise PlanError(
+                f"the group {name} is in a required case with must_pass, which reads 1 run"
+            )
 
 
 def _groups(value: Any, n: int) -> list[dict[str, Any]]:

@@ -145,6 +145,13 @@
      }
     }
    }
+  },
+  "plan": {
+   "type": "object",
+   "required": [
+    "sha256",
+    "gates"
+   ]
   }
  }
 }
