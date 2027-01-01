@@ -29,11 +29,11 @@ from nookku import (
     gate_groups,
     gate_pod,
     gate_proofs,
-    gate_targets,
     gate_totals,
     gate_trust,
     gate_variants,
     gate_write,
+    replay_records,
     script,
     seal,
     simulated_user,
@@ -43,6 +43,7 @@ from nookku import (
 from nookku.bridge_script import Limit
 from nookku.config import move_old_state
 from nookku.gate_base import RELAY, TAP
+from nookku.gate_base import base_pin as base_pin
 from nookku.gate_base import check as _check
 from nookku.gate_file import ANSWERS_COPY as ANSWERS_COPY
 from nookku.gate_file import FILE_KEYS as FILE_KEYS
@@ -61,7 +62,8 @@ from nookku.gate_proofs import MISSING as MISSING
 from nookku.gate_proofs import STALE as STALE
 from nookku.gate_proofs import proof_row as proof_row
 from nookku.gate_proofs import read_proof as read_proof
-from nookku.gate_read import AUDIT, EVIDENCE
+from nookku.gate_read import AUDIT as AUDIT
+from nookku.gate_read import EVIDENCE as EVIDENCE
 from nookku.gate_read import read_evidence as read_evidence
 from nookku.gate_summary import summary as summary
 from nookku.gate_write import GATE_FILE as GATE_FILE
@@ -86,27 +88,6 @@ INCONCLUSIVE_EXIT = 3
 # The format version of result.json. It is not the gate file version: a change of the gate file
 # does not change the contract of the result (docs/reference/gate-result.md, #713).
 RESULT_VERSION = 1
-
-
-def base_pin(
-    tests_dir: Path, base: str, recorded: bool = False, untrusted: bool = False
-) -> dict[str, Any]:
-    """The ledger record of the base test of a replay check: its id and the SHA-256 of its
-    relay and tap records in the copy of its seal. A base with no seal copy pins no file.
-    With `recorded`, the test runs with the recorded backends of the base: the record has
-    `recorded` true, and it also pins the manifest and each proxy record of the base."""
-    copy = (seal.copy_files(base) or {}) if (tests_dir / base).is_dir() else {}
-    names: tuple[str, ...] = gate_base.RECORDED_FILES if recorded else gate_base.REPLAY_FILES
-    if untrusted:
-        names += (gate_targets.FILE,) if recorded else (verdict.MANIFEST,)
-    pin: dict[str, Any] = {
-        "base": base,
-        "files": {n: copy[n] for n in names if isinstance(copy.get(n), str)},
-    }
-    if recorded:
-        # Only a recorded test has the key, so the ledger of another test does not change.
-        pin["recorded"] = True
-    return pin
 
 
 def folder_of(root: Path) -> Path:
@@ -155,6 +136,8 @@ def pin(root: Path, entry_name: str | None, untrusted: bool = False) -> dict[str
         "spec": conf.spec,
         "config_sha256": hashes,
     }
+    if conf.compared_records:
+        pinned[replay_records.KEY] = conf.compared_records
     if untrusted:
         pinned["verdict_limits"] = sorted(conf.verdict["limits"])
     return pinned
@@ -222,7 +205,9 @@ def ledger_row(
         return row
     row["test"] = folder.name
     copy = seal.copy_files(folder.name) or {}
-    names = [*EVIDENCE, *script.COPIES.values(), *([TAP] if base is not None else []), *extra]
+    names = [*EVIDENCE, *script.COPIES.values(), *extra]
+    if base is not None:
+        names += [TAP, *([gate_variants.TRACE] if base.get("records") is True else [])]
     if pinned is not None and "verdict_limits" in pinned:
         names.extend(gate_evidence.FILES)
     row["files"] = {n: copy[n] for n in names if isinstance(copy.get(n), str)}
@@ -364,7 +349,13 @@ def _run(
         replay_pin = (
             None
             if want is None
-            else base_pin(tests_dir, want["base"], want["recorded"], untrusted=runner is not None)
+            else base_pin(
+                tests_dir,
+                want["base"],
+                want["recorded"],
+                untrusted=runner is not None,
+                records=replay_records.KEY in (pinned or {}),
+            )
         )
         planned.append((test, snapshot, error, pinned, replay_pin))
     gate_cases.check_copies(parse_cases(data), held)
@@ -402,7 +393,8 @@ def _run(
         play = tests_dir / want["base"] if want is not None and want["recorded"] else None
         if runner is not None and play is not None:
             assert replay_pin is not None
-            base_info = gate_base.evidence(play, replay_pin["files"], gate_base.RECORDED_FILES)
+            names = gate_base.pinned_files(True, True, replay_pin.get("records") is True)
+            base_info = gate_base.evidence(play, replay_pin["files"], names)
             problem = gate_base.problem(want, replay_pin, base_info, trust_of(runner))
             if problem is not None:
                 return skip(problem, f"did not run. {problem}")
@@ -667,7 +659,9 @@ def _test_checks(
     changed = bridge.gate_changed(manifest)
     checks.append(_check("codex_hooks", changed is None, f"The Codex hooks changed: {changed}"))
     if want is not None:
-        checks += gate_base.checks(want, row, proof, data, record, manifest, trust)
+        checks += gate_base.checks(
+            want, row, proof, data, record, manifest, trust, declared["limits"]
+        )
     return checks
 
 
@@ -787,6 +781,9 @@ def compute(
         }
         if trust is not None:
             limits = limits | gate_cases.limits(cases, test["name"])
+            if test["replay"] is not None and row and (row.get("replay") or {}).get("records"):
+                # The entry can supply each item of the compare (SPEC.md section 7.23).
+                limits = limits | set(replay_records.CHECKS)
             limited = gate_trust.entry_limits(test, declared_totals, limits)
             proved = gate_evidence.proved_entry_checks(limited, test, row, proof, checks)
             out[gate_trust.SUPPLIED] = sorted(limited - proved)

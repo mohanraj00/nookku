@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "order",
+   "script": "scripts/order.jsonl",
+   "replay": {
+    "base": "t-base",
+    "changed": 0
+   }
+  }
+ ]
+}

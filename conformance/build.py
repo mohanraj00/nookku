@@ -1185,6 +1185,8 @@ def counts(**n: int) -> dict:
         "mcp_task_unfinished",
         "replay_changed",
         "replay_miss",
+        "replay_record_changed",
+        "replay_record_no_data",
         "unseen_call",
         "driver_without_span",
         "other_without_span",
@@ -9905,6 +9907,222 @@ RETRIEVAL_NO_ROW_CASE = retrieval_case(
     [],
 )
 
+# The compared app records of a recorded replay (SPEC.md section 7.23, #832). The toy shop app
+# writes the span `receipt` when it places an order. base/trace.jsonl holds the items of the
+# base test. Each case has 3 turns with the same replies, and I wrote each finding by hand.
+RECEIPT_ROW = {"source": "otel", "name": "receipt", "fields": ["step", "status", "total"]}
+RECEIPT_BASE = "20270101-080000-rr00"
+RECEIPT_WINDOWS = [window(10, 20), window(30, 40), window(50, 60)]
+RECEIPT_RELAY = lines([relay_turn(10), relay_turn(30), relay_turn(50)])
+
+
+def receipt(step: str, total: str, status: str = "done") -> dict:
+    return {"step": step, "status": status, "total": total}
+
+
+def receipt_items(rows: list[tuple[int | None, float, dict]]) -> list[dict]:
+    """The trace items of the receipt spans: the turn, the start and the attributes of each."""
+    return [
+        oitem(turn, "otel", TRACE_ID, t, "span", n, name="receipt", input=attrs, service="toy-shop")
+        for n, (turn, t, attrs) in enumerate(rows, 1)
+    ]
+
+
+def record_case(
+    test: str,
+    old: list[dict],
+    new: list[dict],
+    found: list[dict],
+    rows: Any = (RECEIPT_ROW,),
+    **records: Any,
+) -> dict:
+    """A recorded replay with compared records. `old` and `new` are the expected trace items of
+    the base test and of the test. `records` gives the record files of the test."""
+    tally = Counter(f["check"] for f in found)
+    sources: dict[str, Any] = {"otel": None, "backend": None}
+    if "otel" in records:
+        sources["otel"] = {
+            "file": "otel.jsonl",
+            "rows": len(new),
+            "items": len(new),
+            "ignored": {},
+        }
+    if "backend" in records:
+        sources["backend"] = {
+            "file": "backend.jsonl",
+            "rows": len(new),
+            "items": len(new),
+            "ignored": {},
+        }
+    return {
+        "tap": RECEIPT_WINDOWS,
+        "manifest": {
+            "test": test,
+            "model_sessions": [],
+            "replay": {"base": RECEIPT_BASE, "files": {}},
+            "compared_records": list(rows) if isinstance(rows, tuple) else rows,
+        },
+        "sessions": {},
+        "files": {
+            "relay.jsonl": RECEIPT_RELAY,
+            "base/relay.jsonl": RECEIPT_RELAY,
+            "base/tap.jsonl": lines(RECEIPT_WINDOWS),
+            "base/trace.jsonl": lines(old),
+        },
+        **records,
+        "trace": new,
+        "findings": {
+            "v": "0.2",
+            "test": test,
+            "turns": 3,
+            "items": len(new),
+            "sessions": [],
+            **sources,
+            "model_api": None,
+            "mcp": None,
+            "database": None,
+            "counts": counts(**tally),
+            "findings": found,
+        },
+    }
+
+
+def receipt_case(
+    test: str,
+    old: list[tuple[int | None, float, dict]],
+    new: list[tuple[int | None, float, dict]],
+    found: list[dict],
+    rows: Any = (RECEIPT_ROW,),
+) -> dict:
+    spans = [app_span(t, "receipt", attrs) for _, t, attrs in new]
+    return record_case(test, receipt_items(old), receipt_items(new), found, rows, otel=spans)
+
+
+def record_changed(turn: int | None, detail: str) -> dict:
+    return {"check": "replay_record_changed", "turn": turn, "detail": detail}
+
+
+def record_no_data(detail: str) -> dict:
+    return {"check": "replay_record_no_data", "turn": None, "detail": detail}
+
+
+CART = (2, 32.0, receipt("add_item", "24.50"))
+PLACED = (3, 52.0, receipt("place_order", "24.50"))
+MAILED = (3, 54.0, receipt("send_mail", "24.50"))
+RECORD_EQUAL_CASE = receipt_case("20270101-090000-rr01", [CART, PLACED], [CART, PLACED], [])
+RECORD_CHANGED_CASE = receipt_case(
+    "20270101-090000-rr02",
+    [CART, PLACED],
+    [CART, (3, 52.0, receipt("place_order", "25.50"))],
+    [
+        record_changed(
+            3,
+            f'receipt (otel): item 1: total: "24.50" in the base test {RECEIPT_BASE}, '
+            '"25.50" in this test',
+        )
+    ],
+)
+# The first receipt of turn 3 is gone. The second one is the same, so there is 1 finding only.
+RECORD_MISSING_CASE = receipt_case(
+    "20270101-090000-rr03",
+    [CART, PLACED, MAILED],
+    [CART, MAILED],
+    [
+        record_changed(
+            3, f"receipt (otel): item 1 of the base test {RECEIPT_BASE} is missing in this test"
+        )
+    ],
+)
+# The app places the order 2 times. The second receipt has the same values as the first one.
+RECORD_EXTRA_CASE = receipt_case(
+    "20270101-090000-rr04",
+    [CART, PLACED],
+    [CART, PLACED, (3, 53.0, receipt("place_order", "24.50"))],
+    [
+        record_changed(
+            3, f"receipt (otel): item 2 of this test is not in the base test {RECEIPT_BASE}"
+        )
+    ],
+)
+# The row `refund` has no item in the 2 tests. No item of the row `receipt` has `currency`.
+RECORD_NO_DATA_CASE = receipt_case(
+    "20270101-090000-rr05",
+    [CART, PLACED],
+    [CART, PLACED],
+    [
+        record_no_data(
+            "receipt (otel): no item has a value at currency in this test and in the base test "
+            f"{RECEIPT_BASE}"
+        ),
+        record_no_data(f"refund (otel): no item in this test and in the base test {RECEIPT_BASE}"),
+    ],
+    (
+        {**RECEIPT_ROW, "fields": ["step", "currency"]},
+        {"source": "otel", "name": "refund", "fields": ["total"]},
+    ),
+)
+RECORD_NOT_VALID_CASE = receipt_case(
+    "20270101-090000-rr06",
+    [PLACED],
+    [PLACED],
+    [record_changed(None, "the key compared_records of manifest.json is not valid")],
+    None,
+)
+# The requests of 2 backend paths. Turn 1: 24.50 and 24.5 are the same number, and the field
+# `note` is not declared. Turn 2: the number 3 and the text "3" are not equal, and the order of
+# the 2 requests changed. Turn 3: the base test has a request after the turn, and this test has
+# it in the turn.
+ORDER_ROWS = (
+    {"source": "backend", "name": "shop POST /orders", "fields": ["input.body.total", "exit_code"]},
+    {"source": "backend", "name": "shop POST /stock", "fields": ["input.body.items.0.count"]},
+)
+ORDER_OLD = '{"total": 24.50, "note": "a"}'
+ORDER_NEW = '{"note": "b", "total": 24.5}'
+STOCK_OLD = '{"items": [{"count": 3}]}'
+STOCK_NEW = '{"items": [{"count": "3"}]}'
+RECORD_BACKEND_CASE = record_case(
+    "20270101-090000-rr07",
+    [
+        shop_item(1, 12, 1, "/orders", ORDER_OLD),
+        shop_item(2, 32, 2, "/stock", STOCK_OLD),
+        shop_item(2, 34, 3, "/orders", ORDER_OLD),
+        shop_item(None, 62, 4, "/orders", ORDER_OLD),
+    ],
+    [
+        shop_item(1, 12, 1, "/orders", ORDER_NEW),
+        shop_item(2, 32, 2, "/orders", ORDER_NEW),
+        shop_item(2, 34, 3, "/stock", STOCK_NEW),
+        shop_item(3, 52, 4, "/orders", ORDER_NEW),
+    ],
+    [
+        record_changed(
+            2,
+            f"shop POST /stock (backend): item 1: input.body.items.0.count: 3 in the base test "
+            f'{RECEIPT_BASE}, "3" in this test',
+        ),
+        record_changed(
+            2, f"the order of the records is not the order of the base test {RECEIPT_BASE}"
+        ),
+        record_changed(
+            3,
+            f"shop POST /orders (backend): item 1 of this test is not in the base test "
+            f"{RECEIPT_BASE}",
+        ),
+        record_changed(
+            None,
+            f"shop POST /orders (backend): item 1 of the base test {RECEIPT_BASE} is missing in "
+            "this test (in no turn)",
+        ),
+    ],
+    ORDER_ROWS,
+    backend=[
+        shop_call(12, "/orders", ORDER_NEW),
+        shop_call(32, "/orders", ORDER_NEW),
+        shop_call(34, "/stock", STOCK_NEW),
+        shop_call(52, "/orders", ORDER_NEW),
+    ],
+)
+
 TRACE_CASES = {
     "claude_code_toy_shop": CLAUDE_CASE,
     "codex_toy_shop": CODEX_CASE,
@@ -9980,6 +10198,13 @@ TRACE_CASES = {
     "mcp_task_unfinished": MCP_TASK_CASE,
     "mcp_refused": MCP_REFUSED_CASE,
     "replay_recorded": REPLAY_CASE,
+    "replay_record_equal": RECORD_EQUAL_CASE,
+    "replay_record_changed": RECORD_CHANGED_CASE,
+    "replay_record_missing": RECORD_MISSING_CASE,
+    "replay_record_extra": RECORD_EXTRA_CASE,
+    "replay_record_no_data": RECORD_NO_DATA_CASE,
+    "replay_record_not_valid": RECORD_NOT_VALID_CASE,
+    "replay_record_backend": RECORD_BACKEND_CASE,
     "database_toy_shop": DATABASE_CASE,
     "database_formats": DATABASE_FORMATS_CASE,
     "database_pipeline": DATABASE_PIPELINE_CASE,

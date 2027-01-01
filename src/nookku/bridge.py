@@ -37,6 +37,7 @@ from nookku import (
     player,
     policy,
     replay,
+    replay_records,
     retrieval,
     script,
     seal,
@@ -204,6 +205,8 @@ class TestConfig:
     answer_key_data: bytes = b""
     # The rows of the Approvals sections of the app spec (SPEC.md section 7.18).
     approvals: list[dict[str, str]] = field(default_factory=list)
+    # The rows of the Compared records sections of the app spec (SPEC.md section 7.23).
+    compared_records: list[dict[str, Any]] = field(default_factory=list)
     # The row of the Retrieval section of the app spec, or None (SPEC.md section 7.17).
     retrieval: dict[str, str] | None = None
     # The match rules of a replay with the recorded backends (SPEC.md section 7.10).
@@ -231,6 +234,7 @@ def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = T
             answer_key.read(root, files) if read_key else (answer_key.declaration(files), b"")
         )
         approved = approvals.read(files)
+        compared = replay_records.read(files)
         search = retrieval.read(files)
         entry = (data.get("entry") or []) if entry_name is None else named_entry(data, entry_name)
     except (ConfigError, policy.PolicyError) as e:
@@ -260,6 +264,7 @@ def load_config(root: Path, entry_name: str | None = None, *, read_key: bool = T
         answer_key=key,
         answer_key_data=key_data,
         approvals=approved,
+        compared_records=compared,
         retrieval=search,
         replay_ignore=data.get("replay_ignore", {}),
         persona_runner=data.get("persona_runner", "claude-code"),
@@ -547,7 +552,7 @@ def _prepare_start(
         # One read of each base file, checked against the seal copy. The bridge copies only
         # these bytes, so a file that changes after the seal check cannot go in.
         try:
-            held = replay.held_base(play)
+            held = replay.held_base(play, bool(config.compared_records))
         except replay.ReplayError as e:
             raise BridgeError(str(e)) from None
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
