@@ -22,7 +22,7 @@ from nookku.adapters import AdapterError, pick
 from nookku.config import ENV_NAME
 from nookku.gate_base import RELAY, TAP
 from nookku.gate_file import GateError, read_top
-from nookku.record import json_text, loads, read_rows
+from nookku.record import RecordError, json_text, loads, read_rows
 from nookku.structured_input import text_of
 from nookku.verdict import FAIL, PASS
 
@@ -398,7 +398,7 @@ class _Test:
         self.data = held
         try:
             self._read()
-        except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        except (RecordError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
             self.usable = False
 
     def _read(self) -> None:

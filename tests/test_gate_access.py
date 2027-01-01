@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from nookku import discovery, gate, gate_access
+from nookku import discovery, gate, gate_access, seal
 from nookku.cli import main
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "toy-shop-access"
@@ -156,6 +156,28 @@ def test_a_wrong_token_of_ben_is_inconclusive(
     assert code == 3
     found = group(out)
     assert (found["reason"], found["test"]) == ("request_not_recorded", "ben-reads-his-note")
+
+
+def test_a_record_that_cannot_be_read_is_inconclusive(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sealed relay record with a cut last line gives a result, and the verify gives it again."""
+    ledger_row = gate.ledger_row
+
+    def cut(name: str, folder: Path | None, *args: Any) -> dict[str, Any]:
+        assert folder is not None
+        relay = folder / "relay.jsonl"
+        relay.write_bytes(relay.read_bytes()[:-9])
+        seal.write(folder)
+        return ledger_row(name, folder, *args)
+
+    monkeypatch.setattr(gate, "ledger_row", cut)
+    root = shop(None, short)
+    code, out = run(root, capsys)
+    assert code == 1, out
+    found = group(out)
+    assert (found["result"], found["reason"]) == ("inconclusive", "records_not_usable")
+    assert main(["gate", "verify", "--root", str(root)]) == 1
 
 
 def test_a_test_gets_only_the_variables_of_its_identity(
