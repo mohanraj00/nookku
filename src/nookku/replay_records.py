@@ -34,6 +34,10 @@ LIMITS = dict.fromkeys(CHECKS, 0)
 SHOWN = 200
 # The fields of a trace item that the compare reads.
 ITEM_KEYS = {"turn", "harness", "session", "kind", "role", "server", "name", *ROOTS}
+# Their types (SPEC.md section 8.2). `input` can have each type.
+TEXTS = ("harness", "session", "kind")
+TEXTS_OR_NULL = ("role", "server", "name", "output", "error")
+NUMBERS_OR_NULL = ("turn", "exit_code")
 
 
 class _Absent:
@@ -117,6 +121,17 @@ def of_manifest(manifest: dict[str, Any]) -> list[dict[str, Any]] | None:
     return None if any(_row_problem(r) is not None for r in rows) else rows
 
 
+def _is_item(value: Any) -> bool:
+    """True if a value has each field that the compare reads, each with a valid type."""
+    return (
+        isinstance(value, dict)
+        and set(value) >= ITEM_KEYS
+        and all(isinstance(value[k], str) for k in TEXTS)
+        and all(value[k] is None or isinstance(value[k], str) for k in TEXTS_OR_NULL)
+        and all(value[k] is None or type(value[k]) is int for k in NUMBERS_OR_NULL)
+    )
+
+
 def items_of(data: bytes | None) -> list[dict[str, Any]]:
     """The items of the bytes of a trace.jsonl. Raise ValueError if the file is not there or is
     not a trace record."""
@@ -129,7 +144,7 @@ def items_of(data: bytes | None) -> list[dict[str, Any]]:
             if not line.strip():
                 continue
             it = loads(line)
-            if not isinstance(it, dict) or not set(it) >= ITEM_KEYS:
+            if not _is_item(it):
                 raise ValueError(f"{TRACE} line {n} is not a trace item")
             out.append(it)
     except RecursionError:

@@ -172,8 +172,9 @@ def test_a_row_that_is_not_valid_stops_the_start(rows: tuple[str, ...], problem:
 
 
 def span(turn: int | None, attributes: dict[str, Any]) -> str:
-    keys = ("session", "role", "server", "output", "error", "exit_code")
+    keys = ("role", "server", "output", "error", "exit_code")
     it = {"turn": turn, "harness": "otel", "kind": "span", "name": "receipt", "input": attributes}
+    it["session"] = "4bf9"
     return json.dumps({**dict.fromkeys(keys), **it}) + "\n"
 
 
@@ -229,6 +230,34 @@ def test_a_trace_that_cannot_be_read_gives_a_finding(data: bytes | None) -> None
         out = replay_records.of_bytes(rows, "t-base", *sides)
         assert [(f["check"], f["turn"]) for f in out] == [("replay_record_changed", None)]
         assert "cannot be compared" in out[0]["detail"]
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("turn", []),
+        ("turn", "1"),
+        ("turn", True),
+        ("turn", 1.5),
+        ("harness", []),
+        ("session", None),
+        ("kind", {}),
+        ("role", 1),
+        ("server", {}),
+        ("name", []),
+        ("output", {}),
+        ("error", 1),
+        ("exit_code", "0"),
+    ],
+)
+def test_an_item_with_a_field_of_another_type_gives_a_finding(key: str, value: Any) -> None:
+    rows = [{"source": "otel", "name": "receipt", "fields": ["step"]}]
+    good = span(1, {"step": "a"})
+    bad = good + json.dumps({**json.loads(good), key: value}) + "\n"
+    for sides, name in (((bad, good), "the base test t-base"), ((good, bad), "this test")):
+        out = replay_records.of_bytes(rows, "t-base", *(side.encode() for side in sides))
+        text = f"the records of {name} cannot be compared: trace.jsonl line 2 is not a trace item"
+        assert out == [{"check": "replay_record_changed", "turn": None, "detail": text}]
 
 
 def test_a_manifest_with_no_key_has_no_rows_and_null_is_not_valid() -> None:
