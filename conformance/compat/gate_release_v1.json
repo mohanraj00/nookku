@@ -41,6 +41,11 @@
    "items": "object"
   }
  },
+ "optional_fields": {
+  "plan": {
+   "type": "object"
+  }
+ },
  "gate_keys": [
   "path",
   "sha256",

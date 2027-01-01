@@ -83,3 +83,6 @@ Each folder is one case of the gate run (SPEC.md section 7.15). `gate.json` is t
 | `coverage_approval` | A required case for 1 of 2 actions with no approval in one turn, and an entry whose end is not known. The summary counts only the other action, and it names `entry_failed`, which has no valid count. |
 | `refused_cases_id` | 2 cases whose ids differ only in case. Nookku refuses the gate file. |
 | `refused_cases_removed` | A list with `removed` and with no `previous`. Nookku refuses the gate file. |
+| `group_permitted` | A plan with 3 runs of a test and 1 permitted failure (SPEC.md section 7.21). Run 1 fails. The group and the gate pass, and the failed check is not in `reasons`. It is attempt 2, and the result names attempt 1. |
+| `group_fail` | 2 runs of a test and no permitted failure. Run 2 fails, so the gate fails with a problem. |
+| `group_inconclusive` | 1 passed run and 1 run with a provider limit. The gate is `inconclusive`, and the group has no upper limit. |

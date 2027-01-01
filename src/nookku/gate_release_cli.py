@@ -21,12 +21,15 @@ def add_parser(kinds: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     cmd = kinds.add_parser(
         "release",
         help="write one sealed release record for named gate results, or verify a record",
-        usage="%(prog)s FILE --gate ID [--gate ID ...] | %(prog)s verify [RECORD]",
+        usage="%(prog)s FILE --gate ID [--gate ID ...] [--plan SHA256] | %(prog)s verify [RECORD]",
     )
     cmd.add_argument("target", metavar="FILE", help="the release file, or the word verify")
     cmd.add_argument("record", nargs="?", help="with verify: a record ID or folder")
     cmd.add_argument(
         "--gate", action="append", default=[], metavar="ID", help="a gate ID (one or more times)"
+    )
+    cmd.add_argument(
+        "--plan", metavar="SHA256", help="the digest of the fixed plan that selects the results"
     )
     cmd.add_argument("--root", type=Path, default=Path.cwd())
     cmd.add_argument("--json", action="store_true", help="print the record as JSON")
@@ -41,8 +44,9 @@ def command(args: argparse.Namespace) -> int:
 
     root = args.root.resolve()
     if args.target == VERIFY:
-        if args.gate:
-            say("nookku: verify takes no --gate", {"error": "verify takes no --gate"})
+        if args.gate or args.plan is not None:
+            option = "--gate" if args.gate else "--plan"
+            say(f"nookku: verify takes no {option}", {"error": f"verify takes no {option}"})
             return 2
         found = gate_release.find(root, args.record)
         if found is None:
@@ -59,7 +63,7 @@ def command(args: argparse.Namespace) -> int:
         path = Path(args.target)
         path = path if path.is_absolute() else Path.cwd() / path
         try:
-            folder = gate_release.run(root, path, list(args.gate))
+            folder = gate_release.run(root, path, list(args.gate), args.plan)
         except gate.GateError as e:
             say(f"nookku: {e}", {"error": str(e)})
             return 2

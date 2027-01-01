@@ -37,6 +37,34 @@ def pinned_files(recorded: bool, untrusted: bool, records: bool) -> tuple[str, .
     return (*names, replay_records.TRACE) if records else names
 
 
+def base_pin(
+    tests_dir: Path,
+    base: str,
+    recorded: bool = False,
+    untrusted: bool = False,
+    records: bool = False,
+) -> dict[str, Any]:
+    """The ledger record of the base test of a replay check: its id and the SHA-256 of its
+    relay and tap records in the copy of its seal. A base with no seal copy pins no file.
+    With `recorded`, the test runs with the recorded backends of the base: the record has
+    `recorded` true, and it also pins the manifest and each proxy record of the base. With
+    `records`, the app spec has compared records: the record has `records` true, and it also pins
+    the trace of the base."""
+    copy = (seal.copy_files(base) or {}) if (tests_dir / base).is_dir() else {}
+    names = pinned_files(recorded, untrusted, records)
+    pin: dict[str, Any] = {
+        "base": base,
+        "files": {n: copy[n] for n in names if isinstance(copy.get(n), str)},
+    }
+    if recorded:
+        # Only a recorded test has the key, so the ledger of another test does not change.
+        pin["recorded"] = True
+    if records:
+        # Only a test with compared records has the key, for the same reason.
+        pin["records"] = True
+    return pin
+
+
 def evidence(folder: Path, files: Any, allowed: tuple[str, ...]) -> dict[str, Any]:
     """The evidence of the base test of a replay check: if its folder exists, the problem of
     its seal or None, the files of the copy of its seal, and the bytes of each pinned file with
