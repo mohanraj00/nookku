@@ -143,8 +143,10 @@ def project(tmp_path: Path, port: int, backends: list[dict[str, Any]], *args: st
 
 
 def test_a_call_and_a_span_of_the_page_are_in_the_record(
-    tmp_path: Path, port: int, service: str
+    tmp_path: Path, port: int, service: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The entry gets the variables of the shell. This test has no model API.
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     part = {"name": "stock", "env": "STOCK_URL", "url": service}
     root = project(tmp_path, port, [part])
     cur = bridge.start(root)
