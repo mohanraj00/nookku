@@ -85,6 +85,8 @@ def run(proxy_url: str) -> bytes:
             sock.sendall(data)
             if wait is not None:
                 got += recv_until(sock, wait)
+        # The end of the connection shows that the server has the last message.
+        assert sock.recv(1) == b""
     return got
 
 
