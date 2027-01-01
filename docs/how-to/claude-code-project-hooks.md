@@ -6,7 +6,7 @@ The [project hooks](../reference/glossary.md#project-hooks) install the [relay](
 
 **Warning:** Do not also enable the plugin in this project. With both forms, each message goes to the agent two times ([choose-a-relay.md](choose-a-relay.md#switch-from-one-form-to-the-other)).
 
-The proofs ran on Claude Code 2.1.319 with nookku 0.6.0 ([data](../../proofs/hooks-claude-code/results.json)). [getting-started.md](../getting-started.md) shows each step of the project hooks with the toy shop, and the real output of each step.
+The proofs ran on Claude Code 2.1.358 on 2027-01-01, on the code after nookku 1.4.0 ([data](../../proofs/hooks-claude-code/results.json)). [getting-started.md](../getting-started.md) shows each step of the project hooks with the toy shop, and the real output of each step.
 
 The project hooks need Claude Code 2.1.295 or later. Before this version, a failed hook does not block a message, and `nookku start` refuses the test ([SPEC.md section 5](../../SPEC.md#5-relays)).
 
