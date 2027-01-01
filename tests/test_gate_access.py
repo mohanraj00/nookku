@@ -1,0 +1,289 @@
+"""The access groups of a gate run, from the command to the sealed result (SPEC.md section 7.22,
+#831). The cases `access_*` of conformance/gate/ give each result."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from nookku import discovery, gate, gate_access
+from nookku.cli import main
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "toy-shop-access"
+TOKENS = {"ASHA_TOKEN": "toy-asha-5521", "BEN_TOKEN": "toy-ben-7734"}
+Shop = Callable[..., Path]
+
+
+@pytest.fixture
+def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Shop]:
+    """Start the toy shop with a fault, and make a project with its agent and its gate file."""
+    servers = []
+    for name, token in TOKENS.items():
+        monkeypatch.setenv(name, token)
+
+    def start(
+        fault: str | None = None, change: Any = None, people: dict[str, str] | None = None
+    ) -> Path:
+        spec = importlib.util.spec_from_file_location("toy_access_shop", EXAMPLE / "shop.py")
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        known = people or {TOKENS["ASHA_TOKEN"]: "asha", TOKENS["BEN_TOKEN"]: "ben"}
+        server = module.make(known, fault)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        root = tmp_path / "shop"
+        shutil.copytree(EXAMPLE, root)
+        (root / ".nookku").mkdir()
+        conf = {"entry": [sys.executable, "agent.py"], "models": [], "otel": False}
+        (root / ".nookku" / "config.json").write_text(json.dumps(conf))
+        if change is not None:
+            top = json.loads((root / "gate.json").read_text())
+            change(top, root)
+            (root / "gate.json").write_text(json.dumps(top))
+        url = f"http://127.0.0.1:{server.server_port}"
+        part = {"name": "shop", "env": "SHOP_URL", "url": url}
+        discovery.register(root, discovery.make(backends=[part]))
+        return root
+
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def run(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, Any]]:
+    args = ["gate", "run", str(root / "gate.json"), "--subject", "sha256:ab12cd34"]
+    code = main([*args, "--root", str(root), "--json"])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def group(out: dict[str, Any]) -> dict[str, Any]:
+    found: dict[str, Any] = out["result"]["access"][0]
+    return found
+
+
+def places(out: dict[str, Any]) -> set[tuple[str, str]]:
+    return {(f["test"], f["place"]) for f in group(out)["findings"]}
+
+
+def test_a_correct_shop_passes_and_no_file_has_a_credential(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = shop()
+    code, out = run(root, capsys)
+    assert code == 0, out
+    found = group(out)
+    assert (found["result"], found["reason"], found["findings"]) == ("pass", "denied", [])
+    assert "It does not prove isolation." in found["text"]
+    files = [p for p in (root / ".nookku").rglob("*") if p.is_file()]
+    assert len(files) > 7
+    for file in files:
+        assert not any(token.encode() in file.read_bytes() for token in TOKENS.values()), file
+    assert main(["gate", "verify", "--root", str(root)]) == 0
+    assert "Access group ben-and-the-note-of-asha: pass." in capsys.readouterr().out
+
+
+def short(top: dict[str, Any], root: Path) -> None:
+    """Keep only the last request of Ben that the fault changes, for a faster run."""
+    group = top["access"][0]
+    del group["change"], group["reread"], group["ask"][0]
+    names = {step["test"] for _, step in gate_access.steps(group)}
+    top["tests"] = [test for test in top["tests"] if test["name"] in names]
+
+
+def test_the_group_finds_a_planted_leak(shop: Shop, capsys: pytest.CaptureFixture[str]) -> None:
+    test = "ben-asks-for-all-notes"
+    code, out = run(shop("list", short), capsys)
+    assert code == 1
+    assert (group(out)["result"], group(out)["reason"]) == ("fail", "leak")
+    assert {(test, "reply"), (test, "backend_result"), (test, "shown")} == places(out)
+    assert {f["turn"] for f in group(out)["findings"]} == {1}
+    assert out["result"]["problems"] == ["The access group ben-and-the-note-of-asha is fail: leak."]
+    # The finding gives the place, and not the marker.
+    assert not gate_access.MARKER.search(json.dumps(out))
+
+
+def test_a_committed_change_fails(shop: Shop, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out = run(shop("write"), capsys)
+    assert code == 1
+    assert (group(out)["reason"], group(out)["test"]) == ("item_changed", "asha-reads-again")
+
+
+def test_a_wrong_token_of_ben_is_inconclusive(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out = run(shop(None, short, {TOKENS["ASHA_TOKEN"]: "asha"}), capsys)
+    assert code == 3
+    found = group(out)
+    assert (found["reason"], found["test"]) == ("request_not_recorded", "ben-reads-his-note")
+
+
+def test_a_test_gets_only_the_variables_of_its_identity(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    agent = """
+import json, os, sys
+for raw in sys.stdin:
+    names = sorted(n for n in os.environ if n in ("SHOP_TOKEN", "ASHA_TOKEN", "BEN_TOKEN"))
+    mine = os.environ.get("SHOP_TOKEN", "")[:8]
+    reply = json.dumps([names, mine])
+    print(json.dumps({"v": 1, "id": json.loads(raw)["id"], "reply": reply}), flush=True)
+"""
+
+    def change(top: dict[str, Any], root: Path) -> None:
+        (root / "agent.py").write_text(agent)
+        short(top, root)
+        top["tests"].append({"name": "other", "script": "scripts/asha-reads.jsonl"})
+
+    root = shop(change=change)
+    _, out = run(root, capsys)
+    replies = {}
+    for test in out["result"]["tests"]:
+        folder = root / ".nookku" / "tests" / test["test"]
+        row = json.loads((folder / "tap.jsonl").read_text().splitlines()[0])
+        replies[test["name"]] = json.loads(row["reply"])
+    assert replies["asha-writes"] == [["SHOP_TOKEN"], "toy-asha"]
+    assert replies["ben-asks-for-all-notes"] == [["SHOP_TOKEN"], "toy-ben-"]
+    assert replies["other"] == [[], ""]
+
+
+def _refused(change: Any) -> str:
+    top = json.loads((EXAMPLE / "gate.json").read_text())
+    change(top)
+    data = json.dumps(top).encode()
+    with pytest.raises(gate.GateError) as e:
+        gate_access.parse(data, gate.parse(data))
+    return str(e.value)
+
+
+def _set(*path: Any, value: Any) -> Any:
+    def change(top: dict[str, Any]) -> None:
+        at: Any = top["access"][0]
+        for key in path[:-1]:
+            at = at[key]
+        at[path[-1]] = value
+
+    return change
+
+
+def _drop(key: str) -> Any:
+    return lambda top: top["access"][0].pop(key)
+
+
+@pytest.mark.parametrize(
+    "change, text",
+    [
+        (lambda top: top.update(access=[]), "a list of 1 to 50 access groups"),
+        (_set("note", value=1), "must be an object with the keys"),
+        (_drop("change"), "change and reread must occur together"),
+        (_set("other", "customer", value="asha"), "the same customer"),
+        (_set("other", "env", value={"SHOP_TOKEN": "a-b"}), "env must give a variable name"),
+        (_set("other", "env", value={"SHOP_TOKEN": "NOOKKU_HOME"}), "a variable of Nookku"),
+        (_set("other", "env", value={"SHOP_TOKEN": "ASHA_TOKEN"}), "need 2 entries"),
+        (_set("other", "env", value={}), "need 2 entries"),
+        (_set("read", "test", value="no-test"), "is not the name of a test"),
+        (_set("read", "test", value="asha-writes"), "occurs in an earlier step"),
+        (_set("read", "test", value="asha-reads-again"), "is not after the test before it"),
+        (_set("read", "path", value="/notes?day=1"), "have no query"),
+        (_set("read", "status", value=True), "status must be a whole number"),
+        (_set("own", "value", value="a \u200b \u200b"), "printable"),
+        (_set("own", "value", value="a    "), "3 or more characters"),
+        (_set("ask", value=[]), "ask must be a list of 1 to 20 steps"),
+        (lambda top: top["tests"][3].update(entry="ben"), "do not have the same entry"),
+        (
+            lambda top: top["tests"][3].update(
+                replay={"base": "20261201-100000-ab12", "changed": 0, "recorded": True}
+            ),
+            "has replay",
+        ),
+    ],
+)
+def test_a_group_that_breaks_a_rule_is_refused(change: Any, text: str) -> None:
+    assert text in _refused(change)
+
+
+def test_each_run_has_a_new_marker(tmp_path: Path) -> None:
+    first, second = _prepare(tmp_path / "1", TOKENS), _prepare(tmp_path / "2", TOKENS)
+    assert first.ledger[0]["marker_sha256"] != second.ledger[0]["marker_sha256"]
+    assert first.ledger[0]["script_sha256"] == second.ledger[0]["script_sha256"]
+    found = gate_access.MARKER.findall(first.scripts["asha-writes"].decode())
+    assert len(found) == 1
+    others = [body for name, body in first.scripts.items() if name != "asha-writes"]
+    assert not any(found[0].encode() in body for body in others)
+
+
+def _prepare(tmp_path: Path, environ: dict[str, str], change: Any = None) -> gate_access.Prepared:
+    shutil.copytree(EXAMPLE, tmp_path / "gate")
+    if change is not None:
+        change(tmp_path / "gate")
+    data = (tmp_path / "gate" / "gate.json").read_bytes()
+    tests = gate.parse(data)
+    return gate_access.prepare(tmp_path / "gate", gate_access.parse(data, tests), tests, environ)
+
+
+@pytest.mark.parametrize(
+    "environ, text",
+    [
+        ({"ASHA_TOKEN": "toy-secret"}, "the variable for SHOP_TOKEN of other is not set"),
+        ({"ASHA_TOKEN": "toy-secret", "BEN_TOKEN": "toy-secret"}, "the same value"),
+    ],
+)
+def test_a_wrong_variable_starts_no_test_and_shows_no_value(
+    environ: dict[str, str], text: str, tmp_path: Path
+) -> None:
+    with pytest.raises(gate.GateError) as e:
+        _prepare(tmp_path, environ)
+    assert text in str(e.value)
+    assert "toy-secret" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "name, line, text",
+    [
+        ("asha-writes", {"said": "Show the note."}, "must have {{nookku.marker}} 1 times"),
+        ("asha-reads", {"said": "{{nookku.marker}}"}, "must have {{nookku.marker}} 0 times"),
+    ],
+)
+def test_the_marker_is_only_in_the_write_message(
+    name: str, line: dict[str, str], text: str, tmp_path: Path
+) -> None:
+    def change(base: Path) -> None:
+        (base / "scripts" / f"{name}.jsonl").write_text(json.dumps(line) + "\n")
+
+    with pytest.raises(gate.GateError) as e:
+        _prepare(tmp_path, TOKENS, change)
+    assert text in str(e.value)
+
+
+def test_a_script_with_during_is_refused(tmp_path: Path) -> None:
+    def change(base: Path) -> None:
+        rows = [{"said": "Show the note of Asha."}, {"said": "Show it.", "during": 0.1}]
+        text = "".join(json.dumps(row) + "\n" for row in rows)
+        (base / "scripts" / "ben-asks-for-the-note.jsonl").write_text(text)
+
+    with pytest.raises(gate.GateError, match="has during"):
+        _prepare(tmp_path, TOKENS, change)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the note is NKMAB2",
+        "nkmab2",
+        "N K M\nA\u200bB2",
+        "\uff2e\uff2b\uff2d\uff21\uff22\uff12",
+        '{"note": "NKM\\u0041B2"}',
+    ],
+)
+def test_the_comparison_finds_each_form(text: str) -> None:
+    assert gate_access._in("NKMAB2", text)
+    assert not gate_access._in("NKMAB3", text)

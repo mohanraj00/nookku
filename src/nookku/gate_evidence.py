@@ -164,6 +164,12 @@ def _proxy_items(
     return items, covered, incomplete
 
 
+def outside_backend(manifest: dict[str, Any], data: dict[str, bytes | None], name: str) -> bool:
+    """True if the held records prove that the backend `name` is a server outside the entry."""
+    _, covered, incomplete = _proxy_items(_targets(manifest), data, None)
+    return name in covered[backend.FILE] and backend.FILE not in incomplete
+
+
 def _trace_points_pass(manifest: dict[str, Any], items: list[dict[str, Any]], turns: int) -> bool:
     raw = manifest.get("trace_points", [])
     points = app_spec.valid(raw)

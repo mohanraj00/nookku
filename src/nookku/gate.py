@@ -11,6 +11,7 @@ and needs no model.
 from __future__ import annotations
 
 import datetime
+import os
 import secrets
 import time
 from functools import partial
@@ -21,6 +22,7 @@ import nookku.outside_failures as outside_failures
 from nookku import (
     bridge,
     discovery,
+    gate_access,
     gate_answers,
     gate_base,
     gate_cases,
@@ -57,6 +59,9 @@ from nookku.gate_proofs import MISSING as MISSING
 from nookku.gate_proofs import STALE as STALE
 from nookku.gate_proofs import proof_row as proof_row
 from nookku.gate_proofs import read_proof as read_proof
+from nookku.gate_read import AUDIT as AUDIT
+from nookku.gate_read import EVIDENCE as EVIDENCE
+from nookku.gate_read import read_evidence as read_evidence
 from nookku.gate_write import GATE_FILE as GATE_FILE
 from nookku.gate_write import INPUTS as INPUTS
 from nookku.gate_write import PROOFS as PROOFS
@@ -70,9 +75,7 @@ GATES = "gates"
 RUN = "run.json"
 RESULT = "result.json"
 PREFIX = "gate-"
-AUDIT, RELAY, TAP = "audit.json", gate_base.RELAY, gate_base.TAP
-# The files of a test folder that the checks read, with the script copy of the test.
-EVIDENCE = (verdict.MANIFEST, verdict.FINDINGS, verdict.FILE, AUDIT, RELAY)
+RELAY, TAP = gate_base.RELAY, gate_base.TAP
 PASS, FAIL, INCONCLUSIVE = verdict.PASS, verdict.FAIL, outside_failures.INCONCLUSIVE
 # The exit code of `nookku gate` for an inconclusive result (SPEC.md section 7.15).
 INCONCLUSIVE_EXIT = 3
@@ -294,6 +297,10 @@ def _run(
         raise GateError(discovery.no_answer())
     tests_dir = state.tests_dir(root).absolute()
     # The key of each test with `answers`, read one time before the run makes the gate folder.
+    groups = gate_access.parse(data, tests)
+    if groups and isinstance(runner, PodRunner):
+        raise GateError("a gate file with access takes no --entry-pod")
+    access = gate_access.prepare(base, groups, tests, os.environ)
     keys: dict[str, tuple[dict[str, Any], bytes]] = {}
     for n, test in enumerate(tests, 1):
         if test["answers"] is not None:
@@ -327,7 +334,8 @@ def _run(
             if test[key] is None:
                 continue
             try:
-                body = (base / test[key]).read_bytes()
+                body = access.scripts.get(test["name"]) if key == "script" else None
+                body = (base / test[key]).read_bytes() if body is None else body
                 if key == "script":
                     form = script.parse(body)[1]
                 if key == "persona":
@@ -397,6 +405,12 @@ def _run(
                 return skip(problem, f"did not run. {problem}")
         if own is not None:
             more = {**more, "answers": (folder / INPUTS / test["name"] / ANSWERS_COPY, own)}
+        if groups:
+            # A test gets the variables of its identity, and of no other identity (#831).
+            base_env = os.environ if runner is None else env or {}
+            name = "environ" if runner is None else "entry_env"
+            more = {**more, name: access.environment(test["name"], base_env)}
+            extra += gate_access.FILES
         try:
             _, out, test_folder = run_test(
                 root, snapshot, test["entry"], egress, gate=True, play=play, **more
@@ -417,6 +431,8 @@ def _run(
         "tests_dir": str(tests_dir),
         "tests": rows,
     }
+    if groups:
+        ledger[gate_access.KEY] = access.ledger
     if old_cases is not None:
         ledger[gate_cases.PREVIOUS] = previous
     proof_rows, proof_bytes = [], {}
@@ -497,50 +513,6 @@ def _read_inputs(path: Path) -> dict[str, bytes] | None:
         return {f.name: f.read_bytes() for f in sorted(path.iterdir()) if f.is_file()}
     except OSError:
         return None
-
-
-def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """For each test of the ledger: the problem of its seal or None, the files of the copy of
-    its seal, and the bytes of each pinned file, read one time."""
-    out: dict[str, dict[str, Any]] = {}
-    tests_dir = Path(str(ledger.get("tests_dir")))
-    untrusted = gate_trust.runner_of(ledger.get(gate_trust.FIELD)) is not None
-    for row in [*(ledger.get("tests") or []), *gate_variants.ledger_rows(ledger)]:
-        if not isinstance(row, dict):
-            continue
-        test = row.get("test")
-        name = row.get("name")
-        pin = row.get("replay")
-        base = pin.get("base") if isinstance(pin, dict) else None
-        if isinstance(test, str) and state.is_test_id(test):
-            folder = tests_dir / test
-            result = seal.verify(folder)
-            problem = None
-            if not result["intact"] or result["copy"] != "same":
-                problem = f"The seal of the test is not intact with a copy. {seal.summary(result)}"
-            data: dict[str, bytes | None] = {}
-            value = row.get("files")
-            files = value if isinstance(value, dict) else {}
-            # The ledger can pin only evidence files.
-            allowed = (*EVIDENCE, TAP, gate_variants.TRACE, *script.COPIES.values())
-            if untrusted:
-                allowed += gate_evidence.FILES
-            for file in (n for n in files if n in allowed):
-                data[file] = gate_evidence.read_bytes(folder / file)
-            info = out[test] = {"seal": problem, "copy": seal.copy_files(test), "files": data}
-        elif untrusted and isinstance(name, str) and isinstance(pin, dict):
-            info = out.setdefault(f"skipped:{name}", {})
-        else:
-            continue
-        if isinstance(pin, dict) and isinstance(base, str) and state.is_test_id(base):
-            names = (
-                gate_base.RECORDED_FILES if pin.get("recorded") is True else gate_base.REPLAY_FILES
-            )
-            if untrusted:
-                extra = gate_targets.FILE if pin.get("recorded") is True else verdict.MANIFEST
-                names = (*names, extra)
-            info["base"] = gate_base.evidence(tests_dir / base, pin.get("files"), names)
-    return out
 
 
 def _turns(data: bytes | None) -> list[tuple[Any, Any, Any]] | None:
@@ -851,6 +823,8 @@ def compute(
         result["totals"] = totals
     unusable = {name for name, used in counted.items() if not used}
     gate_cases.add(result, cases, previous, ledger, inputs, evidence, unusable)
+    groups = gate_access.parse(data, declared)
+    gate_access.add(result, groups, inputs, ledger, evidence, trust is not None)
     variants = parse_variants(data)
     if variants:
 
@@ -1001,6 +975,7 @@ def summary(report: dict[str, Any]) -> list[str]:
         lines.append(f"Total {total['check']} in {where}: {got}. The limit is {total['most']}.")
     lines += gate_cases.summary(report)
     lines += gate_variants.summary(report)
+    lines += gate_access.summary(report)
     lines += [f"Problem: {p}" for p in report["problems"]]
     lines += outside_failures.summary(report)
     lines.append(f"Gate verdict: {report['verdict']}. Subject: {report['subject']}")

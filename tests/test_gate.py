@@ -14,6 +14,7 @@ import pytest
 from nookku import (
     commands,
     gate,
+    gate_access,
     gate_evidence,
     gate_file,
     gate_proofs,
@@ -589,6 +590,9 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
     (folder / "audit.json").write_text(json.dumps(given["audit"]))
     _records(folder, given["messages"], given["replies"], given.get("tap"))
     (folder / "script.jsonl").write_bytes(body)
+    if given.get("backend"):
+        text = "".join(json.dumps(row) + "\n" for row in given["backend"])
+        (folder / "backend.jsonl").write_text(text)
     if "trace" in given:
         # The items of the trace, for a gate file with variants (SPEC.md section 7.15).
         text = "".join(json.dumps({**TRACE_ITEM, **item}) + "\n" for item in given["trace"])
@@ -623,7 +627,9 @@ def _records(folder: Path, messages: list, oks: list, tap: list | None) -> None:
         return
     exchanges = record.Writer(folder / "tap.jsonl")
     for m, reply in zip(messages, tap, strict=True):
-        exchanges.append({"type": "exchange", "input": m, "status": 200, "reply": reply})
+        # A case of an access group gives the times of each turn with its reply.
+        more = reply if isinstance(reply, dict) else {"reply": reply}
+        exchanges.append({"type": "exchange", "input": m, "status": 200, **more})
 
 
 def _case_base(folder: Path, given: dict) -> None:
@@ -673,6 +679,7 @@ def _case_rows(
             inputs[name][gate.ANSWERS_COPY] = key[1]
         own = None if key is None else key[0]
         extra = ("trace.jsonl",) if name in linked else ()
+        extra += gate_access.FILES if "access" in given else ()
         rows.append(gate.ledger_row(name, folder, None, pinned, pin, own, extra))
     return rows
 
@@ -711,6 +718,11 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     if (case / "previous.json").exists():
         # The caller gives the SHA-256 of the earlier gate file (SPEC.md section 7.15, #857).
         ledger["previous_cases"] = seal.sha256_of((case / "previous.json").read_bytes())
+    if "access" in given:
+        ledger["access"] = [
+            {"name": g["name"], "marker_sha256": seal.sha256_of(g["marker"].encode())}
+            for g in given["access"]
+        ]
     if "variants" in given:
         ledger["variants"] = []
         for variant, ran in zip(gate.parse_variants(data), given["variants"], strict=True):
@@ -742,7 +754,8 @@ def test_each_case_gives_its_result(case: Path, tmp_path: Path) -> None:
 def test_each_refused_case_gives_its_error(case: Path) -> None:
     expect = json.loads((case / "expect_error.json").read_text(encoding="utf-8"))
     with pytest.raises(gate.GateError) as e:
-        gate.parse((case / "gate.json").read_bytes())
+        data = (case / "gate.json").read_bytes()
+        gate_access.parse(data, gate.parse(data))
     assert str(e.value) == expect["error"]
 
 
@@ -800,6 +813,8 @@ def test_the_cases_cover_a_pass_a_fail_and_a_missing_test() -> None:
     assert {c.name for c in REFUSED} == refused | {f"refused_variant_{v}" for v in variants} | {
         "refused_cases_id",
         "refused_cases_removed",
+        "refused_access_recorded",
+        "refused_access_one_variable",
     }
     answers = {"answers_two_keys", "answers_question_not_asked", "answers_app_spec_key"}
     assert {c.name for c in CASES} >= answers | {"answers_key_changed"}
@@ -814,6 +829,38 @@ def test_the_cases_give_each_result_of_a_variant() -> None:
         result = json.loads((case / "expect_result.json").read_text(encoding="utf-8"))
         given |= {(v["reason"], v["result"]) for v in result.get("variants", [])}
     assert given == {(reason, row[0]) for reason, row in gate_variants.REASONS.items()}
+
+
+def test_an_untrusted_group_needs_a_backend_outside_the_entry(tmp_path: Path) -> None:
+    data, inputs, ledger, copies = _case_run(
+        ROOT / "conformance" / "gate" / "access_pass", tmp_path
+    )
+    evidence = gate.read_evidence(ledger)
+    result = gate.compute("gate-case", data, inputs, ledger, evidence, copies)
+    groups = gate_access.parse(data, gate.parse(data))
+    # No record shows where the backend runs, so its rows are not evidence.
+    gate_access.add(result, groups, inputs, ledger, evidence, untrusted=True)
+    assert result["access"][0]["reason"] == "request_not_recorded"
+    assert result["verdict"] == "inconclusive"
+
+
+def test_a_ledger_with_another_marker_is_refused(tmp_path: Path) -> None:
+    data, inputs, ledger, copies = _case_run(
+        ROOT / "conformance" / "gate" / "access_pass", tmp_path
+    )
+    ledger["access"][0]["marker_sha256"] = "0" * 64
+    with pytest.raises(gate.GateError, match="does not have the marker"):
+        gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger), copies)
+
+
+def test_the_cases_give_each_reason_of_an_access_group() -> None:
+    """One case for each row of the table of SPEC.md section 7.22."""
+    given = set()
+    for case in CASES:
+        result = json.loads((case / "expect_result.json").read_text(encoding="utf-8"))
+        given |= {(g["reason"], g["result"]) for g in result.get("access", [])}
+    reasons = {(reason, row[0]) for reason, row in gate_access.REASONS.items()}
+    assert given == reasons | {("denied", "pass")}
 
 
 def test_a_turn_with_a_unicode_line_separator_is_one_turn() -> None:

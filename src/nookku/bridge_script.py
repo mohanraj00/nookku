@@ -64,6 +64,7 @@ def _running(
     entry_env: dict[str, str] | None,
     answers: tuple[Path, dict[str, Any]] | None,
     limit: Limit | None,
+    environ: dict[str, str] | None,
 ) -> Iterator[dict[str, Any]]:
     if account is None:
         cur = bridge.start(
@@ -75,6 +76,7 @@ def _running(
             answers=answers,
             owned=True,
             limit=limit,
+            environ=environ,
         )
         timer = None if limit is None else limit.watch(cur)
         try:
@@ -134,10 +136,12 @@ def run_script(
     entry_env: dict[str, str] | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
     limit: Limit | None = None,
+    environ: dict[str, str] | None = None,
 ) -> tuple[bool, list[str], Path]:
     """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the
     recorded backends of that base test folder. With `answers`, the test is a gate test with its
-    own answer key: the copy of the key file and the manifest key (SPEC.md section 7.15). Return
+    own answer key: the copy of the key file and the manifest key (SPEC.md section 7.15). With
+    `environ`, the bridge and its entry get only these variables (section 7.22). Return
     (passed, the report lines, the test folder). With gate, a verdict that is not `pass` also
     fails the run (SPEC.md section 7.14).
 
@@ -156,7 +160,7 @@ def run_script(
     ):
         raise bridge.BridgeError("the selected entry does not declare structured input")
     with _running(
-        root, script_path, entry_name, egress, play, account, entry_env, answers, limit
+        root, script_path, entry_name, egress, play, account, entry_env, answers, limit, environ
     ) as cur:
         folder = Path(cur["dir"])
         sent, failed = 0, None

@@ -32,6 +32,8 @@ The flags of `run` and `verify`:
 - `--tests-dir PATH`: the [tests folder](../cli.md#the-tests-folder). The default is `$NOOKKU_TESTS_DIR`, else `.nookku/tests`.
 - `--json`: print one JSON object on one line: `{"gate": ..., "result": ...}`, or `{"gate": ..., "error": ...}`. `gate` is the path of the gate folder, `result` is the object of `result.json`, and `error` is the reason. An object with `error` has no `gate` if the command stops before it has a gate folder: no gate folder is found, the tests folder is not valid, or `run` refuses its input.
 
+A gate file with the key `access` also checks that one customer does not get the data of another ([how-to](../../how-to/check-the-access-of-a-customer.md)). The run reads the credentials from the variables that the file names. This key is not in a release yet.
+
 | Command | Exit code | Meaning |
 |---|---|---|
 | `run` | 0 | The verified aggregate verdict is `pass`. |

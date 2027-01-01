@@ -1,0 +1,3 @@
+{
+ "error": "access group 1: owner and other need 2 entries, or an env with different variables"
+}

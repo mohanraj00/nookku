@@ -138,6 +138,12 @@
    "items": {
     "type": "object"
    }
+  },
+  "access": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
   }
  }
 }

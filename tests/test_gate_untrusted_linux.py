@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,6 +22,7 @@ from nookku.cli import main
 from nookku.record import read_rows
 from nookku.runner_account import PYTHON, AccountError, AccountRunner, NotStopped
 
+ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the entry account needs Linux")
 MODE = {"mode": "untrusted", "runner": "account"}
 
@@ -1441,3 +1444,33 @@ def test_a_name_that_changes_during_the_test_does_not_move_the_proxy(
         target = record["targets"]["stock"]
         assert target["before"] == target["after"] and target["before"][0]["address"] == "127.0.0.1"
         assert (len(stock.seen), len(other.seen)) == (1, 0)
+
+
+def test_an_access_group_runs_with_the_entry_account(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The shop runs as the gate account, so its answers are evidence (SPEC.md section 7.22)."""
+    example = ROOT / "examples" / "toy-shop-access"
+    spec = importlib.util.spec_from_file_location("toy_access_shop", example / "shop.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setenv("ASHA_TOKEN", "toy-asha-5521")
+    monkeypatch.setenv("BEN_TOKEN", "toy-ben-7734")
+    server = module.make({"toy-asha-5521": "asha", "toy-ben-7734": "ben"})
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        # entry_env names a source variable, and only the identity of it gets its value.
+        shop.configure(models=[], entry_env=["ASHA_TOKEN"])
+        shop.app.write_text((example / "agent.py").read_text())
+        shutil.copytree(example / "scripts", shop.gates / "scripts")
+        shop.file.write_text((example / "gate.json").read_text())
+        url = f"http://127.0.0.1:{server.server_port}"
+        part = {"name": "shop", "env": "SHOP_URL", "url": url}
+        discovery.register(shop.root, discovery.make(backends=[part]))
+        _, result = shop.result(capsys)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert result["entry_trust"] == MODE
+    assert [(g["result"], g["reason"]) for g in result["access"]] == [("pass", "denied")]

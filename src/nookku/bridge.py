@@ -374,6 +374,7 @@ def start(
     answers: tuple[Path, dict[str, Any]] | None = None,
     owned: bool = False,
     limit: Limit | None = None,
+    environ: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Start a test in a background bridge process. Return the contents of current.json.
 
@@ -393,6 +394,7 @@ def start(
     With owned, the bridge ends the test when this process ends (SPEC.md section 7.10, "The
     owner of a test").
     With limit, the preparation and the start are a part of that time limit.
+    With environ, the bridge and its entry get only these variables (SPEC.md section 7.22).
     """
     folder, pending = _prepare_start(
         root, entry_name, script_path, egress, persona_path, play, answers
@@ -421,6 +423,7 @@ def start(
         proc = subprocess.Popen(
             argv,
             cwd=root,
+            env=environ,
             # The system closes the pipe of an owned test when this process ends.
             stdin=subprocess.PIPE if owned else subprocess.DEVNULL,
             stdout=log,
@@ -1428,11 +1431,22 @@ def run_script(
     entry_env: dict[str, str] | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
     limit: Limit | None = None,
+    environ: dict[str, str] | None = None,
 ) -> tuple[bool, list[str], Path]:
     from nookku.bridge_script import run_script as run
 
     return run(
-        root, script_path, entry_name, egress, gate, play, account, entry_env, answers, limit
+        root,
+        script_path,
+        entry_name,
+        egress,
+        gate,
+        play,
+        account,
+        entry_env,
+        answers,
+        limit,
+        environ,
     )
 
 

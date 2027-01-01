@@ -1,0 +1,7 @@
+{
+  "entry": [
+    "python3",
+    "agent.py"
+  ],
+  "models": []
+}
