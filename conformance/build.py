@@ -10985,6 +10985,10 @@ GUARD_CASES: dict[str, dict] = {
         "event": bash("nookku persona verify --json"),
         "answer": None,
     },
+    "shell_compares_2_persona_reports": {
+        "event": bash("nookku persona compare persona-1 persona-2 --json"),
+        "answer": None,
+    },
     "other_tool_writes_a_persona_report": {
         "event": pevent(
             "mcp__files__write",

@@ -75,7 +75,7 @@ Run a saved script again after a fix, and see which replies changed ([SPEC.md se
 
 ### `nookku persona`
 
-`nookku persona run` runs a group of persona files with repeats, and counts the proved goals in one sealed report ([SPEC.md section 7.24](../../SPEC.md#724-persona-group)). Page: [`nookku persona`](commands/persona.md).
+`nookku persona run` runs a group of persona files with repeats, and counts the proved goals in one sealed report. `nookku persona compare` gives the difference of 2 reports ([SPEC.md section 7.24](../../SPEC.md#724-persona-group)). Page: [`nookku persona`](commands/persona.md).
 
 ### `nookku adjudicate`
 

@@ -25,6 +25,7 @@ key `persona_runner`. Then it saves the test as a script and runs the script, as
   toy backend got 1 call in the first test and no call in the second.
 - U7, for `command` only: a persona group of 3 runs with each of the 2 agents. The report has 3
   proved of 3 for the good agent, and 0 of 3 with 3 false claims for the second agent.
+- U8, for `command` only: the comparison of these 2 reports. The difference is -100 points.
 
 usage: uv run python scripts/proof_simulated_user.py [--runner claude-code|command]
 """
@@ -94,14 +95,14 @@ class Shop(BaseHTTPRequestHandler):
         pass
 
 
-def proved_goals(work: Path, env: dict[str, str]) -> list[dict]:
+def proved_goals(work: Path, env: dict[str, str]) -> tuple[list[dict], dict]:
     """Run the persona with the good agent, then with the agent that has the planted defect."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     egress = json.loads(EGRESS)
     url = f"http://127.0.0.1:{server.server_address[1]}"
     egress["backends"] = [{"name": "shop", "env": "SHOP_URL", "url": url}]
-    out = []
+    out, folders = [], []
     for name, flags in (("good", []), ("false_claim", ["--lie"])):
         shop = work / name
         (shop / ".nookku").mkdir(parents=True)
@@ -109,7 +110,7 @@ def proved_goals(work: Path, env: dict[str, str]) -> list[dict]:
             "entry": [sys.executable, str(REFUND_AGENT), *flags],
             "models": [],
             "evaluate": False,
-            "persona_runner": [sys.executable, str(USER), str(work / f"{name}.jsonl")],
+            "persona_runner": [sys.executable, str(USER), str(work / "proof-user.jsonl")],
         }
         (shop / ".nookku" / "config.json").write_text(json.dumps(config))
         (shop / "persona.json").write_text(json.dumps({**PERSONA, "proofs": [PROOF]}))
@@ -151,7 +152,9 @@ def proved_goals(work: Path, env: dict[str, str]) -> list[dict]:
                 timeout=600,
                 check=False,
             )
-        report = json.loads(counted.stdout)["result"]["personas"][0]
+        printed = json.loads(counted.stdout)
+        folders.append(printed["persona_run"])
+        report = printed["result"]["personas"][0]
         out.append(
             {
                 "agent": name,
@@ -168,7 +171,17 @@ def proved_goals(work: Path, env: dict[str, str]) -> list[dict]:
         )
     server.shutdown()
     server.server_close()
-    return out
+    compared = subprocess.run(
+        ["nookku", "persona", "compare", *folders, "--json"],
+        cwd=work / "good",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    goal = json.loads(compared.stdout)["comparison"]["personas"][0]["goal"]
+    return out, {"exit": compared.returncode, "goal": goal}
 
 
 def turns(folder: Path) -> list[dict]:
@@ -270,7 +283,7 @@ def main() -> int:
                 for c in seen
             )
         )
-        goals = proved_goals(work, env)
+        goals, comparison = proved_goals(work, env)
         checks["U6"] = [
             (g["exit"], g["goal_claimed"], g["goal_proved"], g["backend_calls"]) for g in goals
         ] == [(0, True, True, 1), (0, True, False, 0)]
@@ -285,6 +298,7 @@ def main() -> int:
             )
             for g in groups
         ] == [(0, 3, 3, 0, 3), (0, 0, 3, 3, 0)]
+        checks["U8"] = (comparison["exit"], comparison["goal"]["difference"]) == (0, -1.0)
     # Keep no message that can quote an instruction file of this machine.
     kept = [] if any(private(t) for t in texts) else [[r["said"], r["shown"]] for r in rows]
     out = {
@@ -297,7 +311,11 @@ def main() -> int:
         "first_run": {"exit": first.returncode, "audit_exit": audit["exit"]},
         "script_run": {"exit": second.returncode, "audit_exit": audit2["exit"]},
         "command_calls": seen,
-        **({"proof": PROOF, "proved_goals": goals} if runner == "command" else {}),
+        **(
+            {"proof": PROOF, "proved_goals": goals, "comparison": comparison}
+            if runner == "command"
+            else {}
+        ),
         "checks": checks,
         "pass": all(checks.values()),
     }

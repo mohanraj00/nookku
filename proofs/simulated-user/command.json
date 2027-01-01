@@ -145,6 +145,28 @@
    }
   }
  ],
+ "comparison": {
+  "exit": 0,
+  "goal": {
+   "a": {
+    "counted_proved": 3,
+    "counted": 3,
+    "rate": 1.0,
+    "inconclusive": 0
+   },
+   "b": {
+    "counted_proved": 0,
+    "counted": 3,
+    "rate": 0.0,
+    "inconclusive": 0
+   },
+   "difference": -1.0,
+   "range": [
+    -1.0,
+    -0.2059
+   ]
+  }
+ },
  "checks": {
   "U1": true,
   "U2": true,
@@ -152,7 +174,8 @@
   "U4": true,
   "U5": true,
   "U6": true,
-  "U7": true
+  "U7": true,
+  "U8": true
  },
  "pass": true
 }
