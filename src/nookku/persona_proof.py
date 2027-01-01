@@ -225,13 +225,13 @@ def evaluate(
     }
 
 
-def _rows(path: Path) -> list[dict[str, Any]] | None:
-    """Each row of a record of a proxy with its line, or None if a line is not complete. A test
-    with no call has no file."""
+def _rows(path: Path, optional: bool) -> list[dict[str, Any]] | None:
+    """Each row of a record, or None if the file or a line is not complete. Only an `optional`
+    record can be missing."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return []
+        return [] if optional else None
     except (OSError, UnicodeDecodeError):
         return None
     lines = text.split("\n")
@@ -249,26 +249,30 @@ def _rows(path: Path) -> list[dict[str, Any]] | None:
     return rows
 
 
-def _tap(folder: Path) -> str | None:
-    """What the tap record says about the turns of the relay record."""
+def _tap(folder: Path, ended: str) -> str | None:
+    """What the tap record says about the turns of the relay record. Each turn with a reply went
+    through the tap, so only the last turn of a run with no reply can have no row."""
     sent = len(turns(folder / "relay.jsonl", missing_ok=True))
     rows = read_tap(folder / "tap.jsonl", missing_ok=True)
     if any(isinstance(row, Unparsed) for row in rows):
         return UNPARSED
-    return MISSED if sum(isinstance(row, Exchange) for row in rows) < sent else None
+    missed = sent - sum(isinstance(row, Exchange) for row in rows)
+    if missed > (ended == NO_REPLY):
+        raise ValueError("tap.jsonl has no row for a turn with a reply")
+    return MISSED if missed > 0 else None
 
 
 def of_folder(folder: Path, proofs: list[dict[str, Any]], ended: str) -> dict[str, Any]:
     """The keys of simulated_user.json from the records of a test that ended."""
     manifest = loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    rows = _rows(folder / backend.FILE)
-    items = _rows(folder / "trace.jsonl")
+    rows = _rows(folder / backend.FILE, optional=True)
+    items = _rows(folder / "trace.jsonl", optional=False)
     complete = not manifest.get("killed") and rows is not None and items is not None
     tap, outside = None, []
     try:
         report = loads((folder / "findings.json").read_text(encoding="utf-8"))
         outside = report.get(outside_failures.KEY, [])
-        tap = _tap(folder)
+        tap = _tap(folder, ended)
     except (OSError, ValueError, RecordError):
         complete = False
     at = {

@@ -1036,7 +1036,7 @@ A call is a complete match if its `backend`, `method`, `path`, `status` and each
 
 | `stop` | `stop_reason` | Cause |
 |---|---|---|
-| `technical` | `record_not_complete` | The bridge did not end the test, or `backend.jsonl`, `trace.jsonl`, `findings.json` or the tap record is missing or not valid. A test with no backend call has no `backend.jsonl`, and this is no cause. |
+| `technical` | `record_not_complete` | The bridge did not end the test, or `backend.jsonl`, `trace.jsonl`, `findings.json` or the tap record is missing or not valid. The tap record is also not complete if a turn with a reply has no row. A test with no backend call has no `backend.jsonl`, and a run in which the tap got no message has no tap record. These 2 are no cause. |
 | `technical` | `runner_error` | The run ended with `error`. |
 | `technical` | `transport_fault` | The run ended with `no_reply`, and the last turn has no row in the tap record. |
 | `technical` | `outside_failure` | A row of `outside_failures` (section 8.13) has more `calls` than `retried`. |
