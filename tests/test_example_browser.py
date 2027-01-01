@@ -265,3 +265,16 @@ def test_a_send_after_the_server_closed_the_page_gives_a_clear_error() -> None:
     closed.close()
     with pytest.raises(ConnectionError, match="the page closed the connection"):
         module.Socket(closed, closed).send({"type": "message"})
+
+
+def test_the_entry_does_not_look_up_the_name_of_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    # On some computers the lookup takes many seconds, and the page cannot connect in that time.
+    spec = importlib.util.spec_from_file_location("toy_shop_browser_server", EXAMPLE / "entry.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    looked: list[str] = []
+    monkeypatch.setattr(socket, "getfqdn", lambda name="": looked.append(name) or name)
+    server = module.Server(0)
+    server.server_close()
+    assert looked == []

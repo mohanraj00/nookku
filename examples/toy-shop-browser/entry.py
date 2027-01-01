@@ -26,6 +26,7 @@ import queue
 import shlex
 import shutil
 import signal
+import socketserver
 import struct
 import subprocess
 import sys
@@ -117,6 +118,11 @@ class Server(ThreadingHTTPServer):
         self.answers: queue.Queue[dict[str, Any]] = queue.Queue()
         self.page: queue.Queue[Socket] = queue.Queue()
         self.services = {name: os.environ.get(env) for name, env in SERVICES.items()}
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind looks up the name of the host. On some computers this takes many
+        # seconds, and the page cannot connect in that time.
+        socketserver.TCPServer.server_bind(self)
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -6,7 +6,7 @@
   "os": "Linux",
   "browser": "Google Chrome for Testing 159.0.8154.112"
  },
- "seconds": 4.2,
+ "seconds": 3.9,
  "tests": {
   "forward": {
    "replies": [
