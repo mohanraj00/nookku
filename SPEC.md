@@ -1988,6 +1988,27 @@ The problems of a total limit. `<scope>` is `all tests`, or `the group <name>`:
 
 A total above its limit is a problem and not an object of `reasons`, because version 1 of the result has only 2 forms of a reason (below). The object of `totals` has the same text. A total that is not provable for a test that failed or that is inconclusive has the text in its object only.
 
+**What a result covers.** The verdict tells that the recorded runs of the declared tests met the declared limits. It does not tell which findings had no limit or which messages no key checked (#855). Thus the text output of `nookku gate run` and `nookku gate verify` has a summary before the line of the verdict. The summary and the line of the verdict, which gives the subject, have 10 lines at most:
+
+| Line | Content |
+|---|---|
+| `What this result covers:` | The start of the summary. |
+| `Tests that ran` | The count of the live tests and the count of the recorded tests that ran. |
+| `Checks with a limit` | The count of the checks of section 8.6 and of the model issue classes with a limit in 1 or more tests, and their names. If a check has no limit in some of the counted tests, the line gives the count of the tests with the limit. A check that only a required case with `must_pass` limits has the text `required cases only`. |
+| `Findings with no limit` | The count of the findings of the checks of section 8.6 that have no limit in their test, and the names of the checks. If such a check has no valid count in a test, the line names the check and the test, because the count is not known. |
+| `Graded turns` | The count of the messages whose reply or search an answer key checked, and the count of all the messages of the scripts. A turn is graded if `answers` or `retrieval` of `findings.json` has a row for it. A graded turn can have a wrong answer. |
+| `Limits on a check with no source` | The count of the limits on a check that `no_source` of `findings.json` names (section 8.6), each with its test. Such a limit passes, and it shows nothing. |
+| `Tests not in these counts` | Only if a test gives no count: it did not run, its records changed, or its records are not those of the declared script and entry. This is the rule of a total limit. |
+
+- A limit of a test comes from the app spec, the `limits` of the gate file or a total limit whose tests include the test. The default limits of a recorded test also apply.
+- A link of a required case with `must_pass` limits only the message of its question. A finding of that message is not in `Findings with no limit`. A finding of the same check in another message is in it, if the check has no other limit.
+- A line names 8 items at most, and then it gives the count of the others.
+- The tests of the fault variants are not in the summary.
+- `nookku gate verify` computes the summary from the bytes that it verified. It reads no file again. If the result cannot be used, there is no summary.
+- The summary changes no verdict and no exit code. It is not in `result.json` and not in the JSON output. A summary with no gap does not show that the agent is correct in general.
+
+The cases `coverage_*` in [`conformance/gate/`](conformance/gate/) give the lines in `expect_coverage.json`: a wrong answer with no limit, messages that no key checks, a limit on a backend check with no backend record, a recorded test with no gap, and a total limit and a required case that limit only a part of the tests.
+
 **Verify.** `nookku gate verify [GATE] [--root DIR] [--tests-dir PATH] [--json] [--entry-trust untrusted] [--no-entry-supplied]` checks a gate result. `GATE` is a gate id or the path of a gate folder. Without it, the command checks the newest gate folder. A process uses the result only if each of these is true, else the result cannot be used:
 
 1. The seal of the gate folder is intact, and its copy is `same` (section 7.4).
@@ -2460,7 +2481,7 @@ The tests `test_2_subjects_that_agree_pass`, `test_one_mismatch_is_a_finding_wit
 
 ### 7.20 Release record
 
-A release often needs more than one gate file for one subject, for example one gate for answer quality and one gate for refusals (#765). Each gate run (section 7.15) has its own folder and verdict. A release record binds the gate results of one release. It shows that each required gate ran on the same subject, that no gate result was left out, and that no gate result changed after the record. One command writes one sealed record from the gate results that the caller names. A program, for example a release job, reads it with no model.
+A release often needs more than one gate file for one subject, for example one gate for answer quality and one gate for refusals (#765). Each gate run (section 7.15) has its own folder and verdict. A release record binds the gate results of one release. It shows that the record uses one gate result for each required gate file, that these results have the same subject, and that no named gate result changed after the record. It does not show a gate result that nobody named with `--gate`. For example, a gate file has the results `fail`, `pass` and `fail` on one subject, and the caller names only the result `pass`. The record then has the verdict `pass`, and it does not list the 2 other results (#855). One command writes one sealed record from the gate results that the caller names. A program, for example a release job, reads it with no model.
 
 **The release file.** The release file is UTF-8 JSON: an object with only the keys `release`, `subject` and `gates`. Another key is refused. A key that occurs 2 times in one object is refused.
 
