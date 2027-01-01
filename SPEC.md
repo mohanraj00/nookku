@@ -1988,6 +1988,27 @@ The problems of a total limit. `<scope>` is `all tests`, or `the group <name>`:
 
 A total above its limit is a problem and not an object of `reasons`, because version 1 of the result has only 2 forms of a reason (below). The object of `totals` has the same text. A total that is not provable for a test that failed or that is inconclusive has the text in its object only.
 
+**What a result covers.** The verdict tells that the recorded runs of the declared tests met the declared limits. It does not tell which findings had no limit or which messages no key checked (#855). Thus the text output of `nookku gate run` and `nookku gate verify` has a summary before the line of the verdict. The summary and the line of the verdict, which gives the subject, have 10 lines at most:
+
+| Line | Content |
+|---|---|
+| `What this result covers:` | The start of the summary. |
+| `Tests that ran` | The count of the live tests and the count of the recorded tests that ran. |
+| `Checks with a limit` | The count of the checks of section 8.6 and of the model issue classes with a limit in 1 or more tests, and their names. If a check has no limit in some of the counted tests, the line gives the count of the tests with the limit. A check that only a required case with `must_pass` limits has the text `required cases only`. |
+| `Findings with no limit` | The count of the findings of the checks of section 8.6 that have no limit in their test, and the names of the checks. If such a check has no valid count in a test, the line names the check and the test, because the count is not known. |
+| `Graded turns` | The count of the messages whose reply or search an answer key checked, and the count of all the messages of the scripts. A turn is graded if `answers` or `retrieval` of `findings.json` has a row for it. A graded turn can have a wrong answer. |
+| `Limits on a check with no source` | The count of the limits on a check that `no_source` of `findings.json` names (section 8.6), each with its test. Such a limit passes, and it shows nothing. |
+| `Tests not in these counts` | Only if a test gives no count: it did not run, its records changed, or its records are not those of the declared script and entry. |
+
+- A limit of a test comes from the app spec, the `limits` of the gate file or a total limit whose tests include the test. The default limits of a recorded test also apply.
+- A link of a required case with `must_pass` limits only the message of its question. A finding of that message is not in `Findings with no limit`. A finding of the same check in another message is in it, if the check has no other limit.
+- The checks are in the order of the table of section 8.6, and then the model issue classes. A line names 8 items at most, and then it gives the count of the others.
+- The tests of the fault variants are not in the summary.
+- `nookku gate verify` computes the summary from the bytes that it verified. It reads no file again. If the result cannot be used, there is no summary.
+- The summary changes no verdict and no exit code. It is not in `result.json` and not in the JSON output. A summary with no gap does not show that the agent is correct in general.
+
+The cases `coverage_*` in [`conformance/gate/`](conformance/gate/) give the lines in `expect_coverage.json`: a wrong answer with no limit and messages that no key checks, a limit on a backend check with no backend record, a recorded test with no gap, a total limit and a required case that limit only a part of the findings, and an action that no required case limits.
+
 **Verify.** `nookku gate verify [GATE] [--root DIR] [--tests-dir PATH] [--json] [--entry-trust untrusted] [--no-entry-supplied]` checks a gate result. `GATE` is a gate id or the path of a gate folder. Without it, the command checks the newest gate folder. A process uses the result only if each of these is true, else the result cannot be used:
 
 1. The seal of the gate folder is intact, and its copy is `same` (section 7.4).
@@ -2460,7 +2481,7 @@ The tests `test_2_subjects_that_agree_pass`, `test_one_mismatch_is_a_finding_wit
 
 ### 7.20 Release record
 
-A release often needs more than one gate file for one subject, for example one gate for answer quality and one gate for refusals (#765). Each gate run (section 7.15) has its own folder and verdict. A release record binds the gate results of one release. It shows that each required gate ran on the same subject, that no gate result was left out, and that no gate result changed after the record. One command writes one sealed record from the gate results that the caller names. A program, for example a release job, reads it with no model.
+A release often needs more than one gate file for one subject, for example one gate for answer quality and one gate for refusals (#765). Each gate run (section 7.15) has its own folder and verdict. A release record binds the gate results of one release. It shows that the record uses one gate result for each required gate file, that these results have the same subject, and that no named gate result changed after the record. It does not show a gate result that nobody named with `--gate`. For example, a gate file has the results `fail`, `pass` and `fail` on one subject, and the caller names only the result `pass`. The record then has the verdict `pass`, and it does not list the 2 other results (#855). One command writes one sealed record from the gate results that the caller names. A program, for example a release job, reads it with no model.
 
 **The release file.** The release file is UTF-8 JSON: an object with only the keys `release`, `subject` and `gates`. Another key is refused. A key that occurs 2 times in one object is refused.
 
@@ -2548,7 +2569,7 @@ A test has 3 sources. Each one is independent of the others in a different way:
 | `ingress.jsonl` | an ingress proxy in front of the app, from each request to the app (section 8.12) | the app's code and the tap. It records the time, the status and the outcome of each request. It has no body and no path, so it cannot replace `tap.jsonl`. |
 | The app's state | the app | nothing. The evaluating session reads it and judges it. |
 
-An optional OpenInference export adds `openinference.jsonl` (section 8.10). The trace reads `tap.jsonl`, `sessions/`, `otel.jsonl`, `backend.jsonl`, `model_api.jsonl`, `mcp.jsonl` and `database.jsonl`. It also reads `egress.jsonl` if the test folder has it, for the checks of section 8.8 only, and `openinference.jsonl` if the test folder has it (section 8.10). It reads `ingress.jsonl` if the test folder has it, for the counts of section 8.12 only. It does not read the app's state. It reads `tap.jsonl` with the reader of section 2. If `tap.jsonl` is not valid, the trace stops with that error: `nookku trace` exits with code 2, and the end of a test writes no trace.
+An optional OpenInference export adds `openinference.jsonl` (section 8.10). The trace reads `tap.jsonl`, `sessions/`, `otel.jsonl`, `backend.jsonl`, `model_api.jsonl`, `mcp.jsonl` and `database.jsonl`. It also reads `egress.jsonl` if the test folder has it, for the checks of section 8.8 only, and `openinference.jsonl` if the test folder has it (section 8.10). It reads `ingress.jsonl` if the test folder has it, for the counts and the findings of section 8.12 only. It does not read the app's state. It reads `tap.jsonl` with the reader of section 2. If `tap.jsonl` is not valid, the trace stops with that error: `nookku trace` exits with code 2, and the end of a test writes no trace.
 
 ### 8.2 Trace record
 
@@ -2688,6 +2709,8 @@ These tools come from the harness, not from the app: `ToolSearch` in Claude Code
 | `other_without_span` | An other part with `record: driver` of the egress answer (section 7.11) that no span of its client covers. A span of the app covers the part if its `messaging.system` is the `kind` of the part, with no difference of case, or, for the kind `http`, if it is an HTTP client call (the attribute `url.full` or `http.url`). A span with a server attribute (`http.route`, `http.target` or `url.path`) is a call to the app, so it covers no part. The instrumentation of the client sent no span, or the app did not call the part. A test with no egress answer gives no finding. The finding has no turn. `detail` is `<name>: no span of its client`. The case [`conformance/trace/other_trace/`](conformance/trace/other_trace/) gives one. |
 | `egress_not_in_discovery` | A host of the egress spans that the egress answer does not have (section 8.8). |
 | `egress_denied` | An egress span with the result `denied` (section 8.8). |
+| `ingress_without_exchange` | A request that the ingress sent to the app, with no exchange of the tap record (section 8.12). |
+| `ingress_refused` | A request that the ingress refused (section 8.12). |
 | `model_error` | A line of a Codex session file of type `event_msg` with a payload of type `task_complete` and an `error` that is not `null`. Codex writes it when a turn of the harness ends with a model error. The reader does not make an item from it, and it still counts the line as a line that it does not keep (section 8.4). The turn is the turn of the line's `timestamp` (section 8.3). If the error is an object with a `message` string, `detail` is `<class>: <message>`, for example `server_overloaded: Selected model is at capacity. Please try a different model.`. The class comes from `codex_error_info`. If it is a string, the class is the string. If it is an object with 1 key, the class is the key. If the value of the key is an object with an integer `http_status_code`, ` (status <code>)` follows the key, for example `http_connection_failed (status 503)`. Else the error has no class, and `detail` is only `<message>`. If the error is a string, `detail` is the string. For another error, `detail` is the JSON of the error. The finding has `harness`, `session` and `source` (the file and the line). |
 | `turn_without_model` | A turn with no `message`, `tool_call` or `command` item that is not an `mcp` item. This check runs only if a session reader kept at least 1 item. |
 | `item_between_turns` | An item with `turn: null` and a `ts` at or after the start of turn 1. An item before turn 1, for example a model call when the app starts, is not a finding. A driver query and its span are 1 call, so only the span gives a finding. An item of an OpenInference export (section 8.10) is not a finding, because an export can cover the full time of the test. |
@@ -2965,7 +2988,7 @@ For an endpoint, the URL uses HTTPS or HTTP on this computer. The command reads 
 
 ### 8.12 Ingress spans
 
-An ingress proxy in front of an app can write 1 span for each request to the app. The trace reads a file of such spans as a source of counts. The reader is [`src/nookku/ingress_spans.py`](src/nookku/ingress_spans.py). It adds no check.
+An ingress proxy in front of an app can write 1 span for each request to the app. The trace reads a file of such spans. It gives counts and 2 findings. The reader is [`src/nookku/ingress_spans.py`](src/nookku/ingress_spans.py).
 
 **The format.** A file has 1 JSON object on each line. The reader uses 4 fields:
 
@@ -2978,7 +3001,7 @@ An ingress proxy in front of an app can write 1 span for each request to the app
 
 One source of this format is the App ingress span of Koodam, contract v1 (`docs/app-ingress-spans.md` in Koodam). Its other fields, for example `kind`, `method`, `caller` and `durationMs`, are permitted, and the reader ignores them.
 
-**A span cannot replace a row of `tap.jsonl`.** A span has no body and no path. Thus it does not hold the message of the tester or the reply of the agent, and the audit (section 3) cannot use it. The tap stays the only source of the words. A span gives only counts and the turn of its time.
+**A span cannot replace a row of `tap.jsonl`.** A span has no body and no path. Thus it does not hold the message of the tester or the reply of the agent, and the audit (section 3) cannot use it. The tap stays the only source of the words. A span gives only its time, its status and its outcome.
 
 **The input.** The tester exports the spans after the test and gives the file to the trace:
 
@@ -2998,6 +3021,13 @@ nookku trace [TEST] --ingress spans.jsonl
 
 **The match by time.** A kept span is in turn `n` if its `time` is in the window of turn `n` (section 8.3), both ends included. Else it is in no turn. The match uses no other field.
 
+**The findings.** The checks read each kept span. They run only if the test folder has `ingress.jsonl`.
+
+- `ingress_refused`: 1 finding for each kept span with an `outcome` that is not `ok`. The turn is the turn of its `time`. `detail` is `the ingress refused a request: status <status> (<outcome>)`. A span with the status 401 and the outcome `ok` is not refused: the app gave the 401.
+- `ingress_without_exchange`: 1 finding for each kept span with the `outcome` `ok` that gets no exchange. The tap sends 1 request for each exchange, so each exchange takes 1 such span at most. The check reads the spans in the order of their `time`, and then of their lines. Each span takes the exchange with no span whose window holds its `time`. If there are more, it takes the one whose window ends first. This rule also gives a second message (section 8.3) its own request. The turn is the turn of the `time` of the span. `detail` starts with `a request with the status <status>: `. Then it is `each exchange at its time has another request`, or `no exchange of the test is at its time` for a span in no turn.
+
+Each finding has `harness` `ingress`, `session` `""` and `source` (`ingress.jsonl` and the line of the span). In one turn, the findings of a class are in the order of the file. The 2 classes have no default limit, because the match uses 2 clocks. They fail a verdict only if the app spec has a limit for them (section 7.14). `nookku trace --ingress FILE --verdict` then gives the verdict. A test folder with no `ingress.jsonl` has the count 0 and no key `ingress`, so a limit passes with no data. A gate run takes no ingress spans, and a later `nookku trace` breaks its result (section 7.15), so a limit in a gate file does not check them.
+
 **The counts.** A test folder with `ingress.jsonl` has the key `ingress` in `findings.json`. A test folder with no such file does not have the key.
 
 | Key | Value |
@@ -3010,9 +3040,9 @@ nookku trace [TEST] --ingress spans.jsonl
 | `no_turn` | The count of the kept spans in no turn. |
 | `ignored` | An object: the count of each reason of the rule. |
 
-The trace writes no item to `trace.jsonl` from a span. A span adds no finding, and it does not change `counts`, `verdict.json` or `performance.json`. The cases [`conformance/trace/ingress_spans/`](conformance/trace/ingress_spans/) and [`ingress_spans_version_two/`](conformance/trace/ingress_spans_version_two/) show the rule.
+The trace writes no item to `trace.jsonl` from a span. A span does not change `performance.json`. The cases [`conformance/trace/ingress_spans/`](conformance/trace/ingress_spans/), [`ingress_without_exchange/`](conformance/trace/ingress_without_exchange/), [`ingress_refused/`](conformance/trace/ingress_refused/), [`ingress_second_message/`](conformance/trace/ingress_second_message/) and [`ingress_spans_version_two/`](conformance/trace/ingress_spans_version_two/) show the rules.
 
-**The limits.** The ingress proxy and the tap use the clocks of 2 computers. If the clocks differ, a span can be in the wrong turn or in no turn. A span does not name the test, so a request of another caller in the window of a turn is in the count of that turn. Thus a count that is larger than 1 for a turn is not a finding.
+**The limits.** The ingress proxy and the tap use the clocks of 2 computers. If the clocks differ, a span can be in the wrong turn or in no turn, and a request of the test can then give an `ingress_without_exchange` finding. A span does not name the test, its caller or its path. Thus the finding says that a turn has too many requests, but not which one is from another caller: the first request takes the exchange. A health check or a setup request through the same ingress also gives the finding. If a request of another caller comes in place of a lost request of the test, the check gives no finding.
 
 ### 8.13 Outside failures
 
@@ -3142,6 +3172,8 @@ If the evaluation prompt names mods (section 9.2), the notes of the report name 
 The Coverage table has the columns Part, Kind, Seen by and Recommendation. It has one row for each part in `unseen` of the egress of the manifest (section 7.11), and one row for each `unseen_call` finding that no part names (section 8.6). The recommendation is one standard lightweight way to see the calls of the part, for example a log line for each call or the OpenTelemetry instrumentation of its client library. It also has one row for each database in `driver`, with Seen by `driver trace`. This row says that the driver trace comes from the app process, has no rows and can hide parameter values. If a `driver_without_span` finding names the database, the row says that the trace has no query of the database. It also has one row for each other part in `client_trace`, with Seen by `client trace`. This row says that a span records the call (topic, queue, operation and status), but not each byte of the message, and that a proxy records each byte. If an `other_without_span` finding names the part, the row recommends a check of the instrumentation of its client. The row of an other part with `record: none` says that the test does not record its calls. If no part and no finding, including `egress_not_in_discovery`, gives a row, the report has the text "A proxy saw each egress part." in place of this table. A test with no `egress` in its manifest has the text "The test has no egress answer.".
 
 Each `egress_not_in_discovery` host (section 8.8) adds a Coverage row with Kind `egress` and Seen by `Koodam egress span`. The row names the finding and its source line. The finding has no turn and matches a host, not a call. The recommendation checks the discovery answer and adds a proxy or client instrumentation for the host. A span records a network attempt, not a request body, a reply or a model API call. Thus this finding also prevents the text "A proxy saw each egress part.". If the manifest has no egress answer, the report says so, but keeps rows from findings.
+
+Each `ingress_without_exchange` and each `ingress_refused` adds a note with its detail, source line and turn if known. The finding alone is not an app issue, and the records cannot show who sent the request.
 
 Each `egress_denied` adds a note with the host (or `no host`), reason if present, source line and turn if known. A denied attempt alone is not an app issue and does not prove a completed action. If the business rules, app spec, trace or reply prove a defect, the report also has an issue row of the correct class with that evidence. Else the note names what the records cannot show. The report does not recommend a weaker policy by default. The hand-written case [`conformance/evaluation-egress.json`](conformance/evaluation-egress.json) gives a host with no discovery part and a denied call that proves no app defect.
 

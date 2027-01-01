@@ -1,0 +1,16 @@
+{
+ "faults": [
+  {
+   "check": "ingress_without_exchange",
+   "turn": 1
+  },
+  {
+   "check": "ingress_without_exchange",
+   "turn": 2
+  },
+  {
+   "check": "ingress_refused",
+   "turn": null
+  }
+ ]
+}

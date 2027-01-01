@@ -302,6 +302,7 @@ def test_the_prompt_places_the_egress_findings_in_the_report(tmp_path: Path) -> 
     assert 'In "Coverage", write one row for each `egress_not_in_discovery` host' in text
     assert 'For each `egress_denied`, write a note in "Notes"' in text
     assert "A denied call alone is not an app issue" in text
+    assert "For each `ingress_without_exchange` and each `ingress_refused`, write a note" in text
     assert "no turn" in text
 
 

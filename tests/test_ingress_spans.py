@@ -39,7 +39,7 @@ def span(**fields: Any) -> dict[str, Any]:
 
 def counts(*rows: Any, start: Any = None, end: Any = None, turns: int = 0) -> dict[str, Any]:
     data = "".join(json.dumps(r) + "\n" for r in rows).encode()
-    return ingress_spans.parse(data, PATH, start, end, lambda ts: None, turns)
+    return ingress_spans.parse(data, PATH, start, end, lambda ts: None, turns)[1]
 
 
 def test_the_trace_copies_the_spans_counts_them_and_seals_them(
@@ -59,7 +59,7 @@ def test_the_trace_copies_the_spans_counts_them_and_seals_them(
     assert json.loads(capsys.readouterr().out)["ingress"] == expect["ingress"]
 
 
-def test_the_spans_add_no_finding_and_no_trace_item(tmp_path: Path) -> None:
+def test_the_spans_add_only_their_findings_and_no_trace_item(tmp_path: Path) -> None:
     f = folder(tmp_path)
     before = json.loads((f / "findings.json").read_text())
     items = (f / "trace.jsonl").read_bytes()
@@ -67,6 +67,11 @@ def test_the_spans_add_no_finding_and_no_trace_item(tmp_path: Path) -> None:
     assert main(["trace", TEST, "--root", str(tmp_path), "--ingress", str(spans)]) == 0
     after = json.loads((f / "findings.json").read_text())
     assert after.pop("ingress")["spans"] > 0
+    assert {f["harness"] for f in after.pop("findings")} == {"ingress"}
+    assert before.pop("findings") == []
+    found = {k: n for k, n in after.pop("counts").items() if n}
+    assert found == {"ingress_without_exchange": 3, "ingress_refused": 1}
+    assert not any(before.pop("counts").values())
     assert after == before
     assert (f / "trace.jsonl").read_bytes() == items
 
@@ -185,7 +190,7 @@ def test_a_span_is_in_the_turn_of_its_time() -> None:
 
     rows = [span(), span(time="2026-10-06T08:00:31Z"), span(time="2026-10-06T08:00:32Z")]
     data = "".join(json.dumps(r) + "\n" for r in rows).encode()
-    info = ingress_spans.parse(data, PATH, T0, T0 + 100, turn, 2)
+    _, info = ingress_spans.parse(data, PATH, T0, T0 + 100, turn, 2)
     assert info["turns"] == [0, 2]
     assert info["no_turn"] == 1
 
@@ -197,6 +202,42 @@ def test_a_file_that_is_not_utf_8_is_refused() -> None:
 
 def test_a_line_that_is_not_an_object_is_counted() -> None:
     data = b'[1]\nnot JSON\n\n   \n{"v": 1}\n'
-    info = ingress_spans.parse(data, PATH, None, None, lambda ts: None, 0)
+    _, info = ingress_spans.parse(data, PATH, None, None, lambda ts: None, 0)
     assert info["rows"] == 3
     assert info["ignored"] == {"invalid_json": 2, "blank": 2, "invalid": 1}
+
+
+@pytest.mark.parametrize(
+    "limits, code",
+    [({}, 0), ({"ingress_refused": 0}, 1), ({"ingress_refused": 1}, 0)],
+)
+def test_a_class_fails_the_verdict_only_with_a_limit(
+    tmp_path: Path, limits: dict[str, int], code: int
+) -> None:
+    f = folder(tmp_path)
+    manifest = json.loads((f / "manifest.json").read_text())
+    manifest["verdict"] = {"limits": limits, "unread": []}
+    (f / "manifest.json").write_text(json.dumps(manifest))
+    trace.build(f)
+    seal.write(f)
+    spans = spans_file(tmp_path, "ingress_refused")
+    command = ["trace", TEST, "--root", str(tmp_path), "--ingress", str(spans), "--verdict"]
+    assert main(command) == code
+
+
+def test_each_request_takes_one_exchange_and_the_most_requests_get_one() -> None:
+    def kept(*times: float) -> list[dict[str, Any]]:
+        return [
+            {"line": n, "ts": ts, "turn": 1, "status": 200, "outcome": "ok"}
+            for n, ts in enumerate(times, 1)
+        ]
+
+    def lines(times: list[float], windows: list[tuple[float, float]]) -> list[int]:
+        found = ingress_spans.findings(kept(*times), windows)
+        return [f["source"]["line"] for f in found]
+
+    # The window that ends first goes first, so the later request keeps the long window.
+    assert lines([5, 20], [(0, 30), (0, 10)]) == []
+    assert lines([1, 1], [(0, 10)]) == [2]
+    assert lines([10, 0], [(0, 10), (10, 20)]) == []
+    assert lines([1], []) == [1]

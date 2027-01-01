@@ -1,0 +1,8 @@
+{
+ "faults": [
+  {
+   "check": "ingress_refused",
+   "turn": 1
+  }
+ ]
+}
