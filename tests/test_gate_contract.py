@@ -236,7 +236,7 @@ def _exit_code(
 
     monkeypatch.setattr(gate, "run", run)
     monkeypatch.setattr(gate, "find", lambda *_: None if outcome == "no gate folder" else folder)
-    monkeypatch.setattr(gate, "verify", lambda _: report)
+    monkeypatch.setattr(gate, "verify", lambda *_: report)
     argv = ["run", "gate.json", "--subject", "sha256:ab12"] if command == "run" else ["verify"]
     return main(["gate", *argv, "--root", str(tmp_path), *more])
 
@@ -365,7 +365,7 @@ def test_verify_with_no_gate_id_reads_the_newest_gate_folder(
     for age, name in enumerate(("gate-b", "gate-a")):
         (top / name).mkdir(parents=True)
         os.utime(top / name, ns=(10**18 + age, 10**18 + age))
-    monkeypatch.setattr(gate, "verify", lambda _: (RESULTS["pass"], None))
+    monkeypatch.setattr(gate, "verify", lambda *_: (RESULTS["pass"], None))
     argv = [str(tmp_path) if word == "<dir>" else word for word in command.split()[1:]]
     assert main(argv) == 0
     assert json.loads(capsys.readouterr().out)["gate"] == str(top / "gate-a")

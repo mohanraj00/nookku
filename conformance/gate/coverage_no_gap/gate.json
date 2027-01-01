@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "tests": [
+  {
+   "name": "stock",
+   "script": "scripts/stock.jsonl",
+   "limits": {
+    "answer_key_mismatch": 0
+   },
+   "replay": {
+    "base": "t-base",
+    "changed": 0,
+    "recorded": true
+   }
+  }
+ ]
+}

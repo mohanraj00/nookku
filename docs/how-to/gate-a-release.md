@@ -1,6 +1,6 @@
 # Gate a release with a set of tests
 
-Release: nookku 1.4.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.3.0: the test key `answers` of a gate file. New in 1.4.0: the key `variants` of a gate file.
+Release: nookku 1.4.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.3.0: the test key `answers` of a gate file. New in 1.4.0: the key `variants` of a gate file. Not in a release yet: the summary of what a result covers comes in the next minor release.
 
 A gate run runs a declared set of [scripted tests](../reference/glossary.md#scripted-test) and writes one sealed result. The result has the verdict of each test, one aggregate verdict and the subject digest that you give, for example the digest of the image that you test. [SPEC.md section 7.15](../../SPEC.md#715-gate-run) gives the format and each check.
 
@@ -41,7 +41,7 @@ Then give the test a limit of `answer_key_mismatch`. With the limit 0, one reply
 {"name": "stock", "script": "scripts/stock.jsonl", "limits": {"answer_key_mismatch": 0}}
 ```
 
-- The check compares each answer with no model, so the result is the same on each run.
+- The check compares each answer with no model, so the same record gives the same result again. A new run of a live agent can give another reply, and then another result ([what a green gate means](#what-a-green-gate-means)).
 - A key that the check cannot use fails the test with each limit.
 - To stop the [harness model](../reference/glossary.md#harness-model) from a read of the key, run `nookku policy set answer_keys keys/stock.json`.
 - Nookku 0.6.2 and older accepted the key `answer_key` in a test, and the test always failed. In 0.7.0, `nookku gate run` refuses such a gate file, runs no test and exits with 2. The error names the `Answer key` section. Remove the key from the test and declare the key in the app spec.
@@ -145,7 +145,7 @@ A persona set is a gate file with one test for each persona ([ADR 0002](../contr
 
 1. Run each persona one time with a simulated user: `nookku run --persona personas/return_customer.json`.
 2. Save the test as a script: `nookku script save <test id>`. The command writes `.nookku/scripts/<test id>.jsonl`. Copy the file to `gates/scripts/return_customer.jsonl`.
-3. Add the test of the persona to the gate file. The gate run sends the messages of the script, so the result is the same on each run. The gate run never starts a simulated user.
+3. Add the test of the persona to the gate file. The gate run sends the messages of the script, so each run sends the same messages. The agent can still give another reply. The gate run never starts a simulated user.
 
 `result.json` gives the verdict and the checks of each test, and `persona` gives the persona, the goal and the SHA-256 of the copy. The output line of each test names its persona. If a persona file is not valid, its test does not run, and the check `missing_test` fails. To compare each persona with an earlier run, give each test a replay check.
 
@@ -178,6 +178,37 @@ A test is inconclusive if a call failed for a cause outside the app, and no good
 
 The result folder is `.nookku/gates/<gate id>/`. In CI, set `NOOKKU_HOME` to a folder that the job can write, because the copy of the seal goes there. The later steps of the job can also write this folder, and in the default mode the tested code can too. The copy does not show a change by them. Thus upload the gate folder, the tests folder and `$NOOKKU_HOME/seals/` as an artifact right after the gate run. Then verify the result in a later job that only verifies ([the trust model](../reference/gate-result.md#the-trust-model)).
 
+## What a green gate means
+
+The recorded runs of the declared tests met the declared limits. It does not say that the agent is correct in general.
+
+These are 3 separate cases:
+
+- **The same record.** `nookku gate verify` reads the sealed records again and uses no model. The same record gives the same result.
+- **A new live run.** `nookku gate run` sends the messages again. A live agent can give another reply, so the result can be different.
+- **A recorded test.** The app runs again and gets [the recorded responses of its base test](#run-a-test-with-the-recorded-responses-of-its-base-test). It calls no backend and no model provider, but the code of the app runs again.
+
+`nookku gate run` and `nookku gate verify` print a summary before the verdict ([SPEC.md section 7.15](../../SPEC.md#715-gate-run), "What a result covers"). For example, a test asks 3 questions, and the answer key has 1 of them. The agent gives the same reply to the 2 other questions, and the only limit is `answer_key_mismatch`:
+
+```text
+What this result covers:
+Tests that ran: 1 live, 0 recorded.
+Checks with a limit: 1 (answer_key_mismatch).
+Findings with no limit: 1 (repeated_reply).
+Graded turns: 1 of 3.
+Limits on a check with no source: 0.
+Gate verdict: pass. Subject: sha256:ab12cd34
+```
+
+| Line | What to do |
+|---|---|
+| `Findings with no limit` is not 0 | Read the [findings](../reference/glossary.md#findings) of the test. To make such a finding fail the gate, add a limit of its check. |
+| `Graded turns` is less than all the turns | No answer key checked the other replies. Add their questions to the key, or accept that the gate does not check them. |
+| `Limits on a check with no source` is not 0 | The limit passes because the test has no record that the check can read. Add the source, for example a backend proxy, or remove the limit. |
+| `Tests not in these counts` | The test did not run, or its records cannot be used. Its output line gives the reason. |
+
+The summary changes no verdict and no exit code, and the JSON output does not have it. It does not tell which behavior has no test. [A list of required cases](list-the-required-cases.md) does.
+
 ## Read the result in a CI job or a rollout controller
 
 `result.json` is plain JSON, so a reader needs no Nookku process. [Gate a rollout on a gate result](gate-a-rollout.md) names each file and each field that a controller reads, with an example. Do these steps:
@@ -206,7 +237,9 @@ It exits with 0 if the result can be used and its verdict is `pass`, with 1 for 
 
 ## Bind the gate results of a release
 
-A release often needs more than one gate file for the same subject, for example `gates/stock.json` for the answers and `gates/refusals.json` for the refusals. Each gate run gives its own result. A release record binds them, so that a later step can show 3 facts: each required gate ran on the same subject, no gate result was left out, and no gate result changed after the record ([SPEC.md section 7.20](../../SPEC.md#720-release-record)).
+A release often needs more than one gate file for the same subject, for example `gates/stock.json` for the answers and `gates/refusals.json` for the refusals. Each gate run gives its own result. A release record binds them, so that a later step can show 3 facts: the record uses one gate result for each required gate file, these results have the same subject, and no named gate result changed after the record ([SPEC.md section 7.20](../../SPEC.md#720-release-record)).
+
+The record does not list a gate result that you did not name. For example, `gates/stock.json` failed, passed and failed on one subject, and you name only the result that passed. The record then has the verdict `pass`, and it does not show the 2 failed results ([test](../../tests/test_gate_coverage.py)).
 
 1. Run each gate file on the subject, and keep each gate ID that the command prints.
 2. Write the release file `gates/release.json`. Give each required gate file by its path and its SHA-256:

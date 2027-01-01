@@ -24,6 +24,7 @@ from nookku import (
     gate_answers,
     gate_base,
     gate_cases,
+    gate_coverage,
     gate_evidence,
     gate_pod,
     gate_proofs,
@@ -60,6 +61,7 @@ from nookku.gate_proofs import read_proof as read_proof
 from nookku.gate_read import AUDIT as AUDIT
 from nookku.gate_read import EVIDENCE as EVIDENCE
 from nookku.gate_read import read_evidence as read_evidence
+from nookku.gate_summary import summary as summary
 from nookku.gate_write import GATE_FILE as GATE_FILE
 from nookku.gate_write import INPUTS as INPUTS
 from nookku.gate_write import PROOFS as PROOFS
@@ -722,10 +724,12 @@ def compute(
     evidence: dict[str, dict[str, Any]],
     proofs: dict[int, bytes] | None = None,
     previous: bytes | None = None,
+    covered: list[str] | None = None,
 ) -> dict[str, Any]:
     """The result of a gate run from the bytes of the gate file, the bytes of the inputs of each
     test, the ledger, the evidence of each test and the copy of each proof file, by its number
-    from 1. `previous` is the earlier gate file of the required cases. It reads no file."""
+    from 1. `previous` is the earlier gate file of the required cases. `covered` gets the lines of
+    `gate_coverage`. It reads no file."""
     declared = parse(data)
     trust = _ledger_trust(ledger)
     if read_top(data).get(gate_trust.FIELD) is not None and trust is None:
@@ -831,6 +835,10 @@ def compute(
         result["totals"] = totals
     unusable = {name for name, used in counted.items() if not used}
     gate_cases.add(result, cases, previous, ledger, inputs, evidence, unusable)
+    if covered is not None:
+        covered += gate_coverage.lines(
+            declared, declared_totals, result, inputs, evidence, unusable
+        )
     variants = parse_variants(data)
     if variants:
 
@@ -849,14 +857,15 @@ def compute(
 
 
 def verify(
-    folder: Path, entry_trust: str | None = None
+    folder: Path, entry_trust: str | None = None, covered: list[str] | None = None
 ) -> tuple[dict[str, Any] | None, str | None]:
     """The result of a gate folder that a process can use, or None and the reason.
 
     The seal of the folder must be intact with a same copy. The process reads each file of the
     folder one time, and its SHA-256 must be the SHA-256 in the copy of the seal. Each pinned
     file of each test must have its pinned SHA-256. The result that the process computes again
-    from these bytes must be result.json."""
+    from these bytes must be result.json. `covered` gets the lines of `gate_coverage` from the
+    same bytes. Do not use them if there is no result."""
     data, why = sealed_files(folder, "gate", (GATE_FILE, RUN, RESULT))
     if data is None:
         return None, why
@@ -881,7 +890,14 @@ def verify(
     try:
         _ledger_trust(ledger)
         report = compute(
-            folder.name, data[GATE_FILE], inputs, ledger, read_evidence(ledger), proofs, old_cases
+            folder.name,
+            data[GATE_FILE],
+            inputs,
+            ledger,
+            read_evidence(ledger),
+            proofs,
+            old_cases,
+            covered,
         )
     except LedgerError as e:
         return None, str(e)
@@ -950,38 +966,3 @@ def find_in(top: Path, name: str | None) -> Path | None:
         return found if state.is_test_id(name) and found.is_dir() else None
     folders = [p for p in top.iterdir() if p.is_dir()] if top.is_dir() else []
     return max(folders, key=lambda p: (p.stat().st_mtime_ns, p.name)) if folders else None
-
-
-def _short(text: str, most: int = 60) -> str:
-    """The text on one line, with at most `most` characters."""
-    line = " ".join(text.split())
-    return line if len(line) <= most else line[: most - 3] + "..."
-
-
-def summary(report: dict[str, Any]) -> list[str]:
-    """The lines of a result: one line for each test and one line with the verdict."""
-    lines = []
-    for test in report["tests"]:
-        failed = [c for c in test["checks"] if c["verdict"] == FAIL]
-        text = "; ".join(f"{c['check']}: {c['text']}" for c in failed)
-        about = test["test"] or "no test"
-        if "persona" in test:
-            found = test["persona"]
-            about += f", persona: {_short(found['persona']) if found else 'not valid'}"
-        if test.get("replay", {}).get("recorded") is True:
-            about += f", recorded backends of {test['replay']['base']}"
-        lines.append(f"{test['name']} ({about}): {test['verdict']}. {text}")
-    lines.extend(gate_trust.supplied_lines(report))
-    for proof in report.get("proofs", []):
-        text = "; ".join(f"{f['reason']}: {f['text']}" for f in proof["failures"])
-        lines.append(f"Proof file {proof['path']}: {proof['verdict']}. {text}")
-    for total in report.get("totals", []):
-        got = "not provable" if total["count"] is None else f"{total['count']}, {total['verdict']}"
-        where = gate_totals.scope(total)
-        lines.append(f"Total {total['check']} in {where}: {got}. The limit is {total['most']}.")
-    lines += gate_cases.summary(report)
-    lines += gate_variants.summary(report)
-    lines += [f"Problem: {p}" for p in report["problems"]]
-    lines += outside_failures.summary(report)
-    lines.append(f"Gate verdict: {report['verdict']}. Subject: {report['subject']}")
-    return [line.rstrip() for line in lines]
