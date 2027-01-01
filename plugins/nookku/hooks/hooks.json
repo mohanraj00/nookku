@@ -6,7 +6,8 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/nookku-hook.sh\" UserPromptSubmit",
-            "timeout": 300
+            "timeout": 300,
+            "onFailure": "block"
           }
         ]
       }
@@ -18,7 +19,8 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/nookku-hook.sh\" PreToolUse",
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       }

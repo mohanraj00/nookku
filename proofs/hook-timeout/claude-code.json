@@ -1,40 +1,768 @@
 {
- "date": "2026-12-03",
+ "date": "2027-01-01",
  "versions": {
-  "claude-code": "2.1.319 (Claude Code)",
-  "python": "3.13.12",
-  "os": "Darwin"
+  "claude-code": [
+   "2.1.294 (Claude Code)",
+   "2.1.295 (Claude Code)",
+   "2.1.319 (Claude Code)",
+   "2.1.358 (Claude Code)"
+  ],
+  "python": "3.13.18",
+  "os": "Linux"
  },
  "method": "scripts/proof_hook_timeout.py",
- "runs": {
-  "in_time": {
-   "hook": {
-    "type": "command",
-    "command": "sleep 1; exit 2",
-    "timeout": 30
-   },
-   "exit": 0,
-   "seconds": 1.9,
-   "says_blocked": true,
-   "model_calls": 2,
-   "turn_calls_with_the_prompt": 0,
-   "title_calls_with_the_prompt": 2
+ "hooks": {
+  "exit_2": {
+   "command": "exit 2",
+   "timeout": 30
   },
-  "timed_out": {
-   "hook": {
-    "type": "command",
-    "command": "sleep 20; exit 2",
-    "timeout": 1
-   },
-   "exit": 1,
-   "seconds": 1.9,
-   "says_blocked": false,
-   "model_calls": 8,
-   "turn_calls_with_the_prompt": 6,
-   "title_calls_with_the_prompt": 2
+  "timeout": {
+   "command": "sleep 15; exit 2",
+   "timeout": 1
+  },
+  "exit_1": {
+   "command": "exit 1",
+   "timeout": 30
+  },
+  "missing": {
+   "command": "/no/such/toy-shop-hook",
+   "timeout": 30
+  },
+  "killed": {
+   "command": "kill -9 $$",
+   "timeout": 30
   }
  },
- "in_time_blocks_the_prompt": true,
- "timed_out_sends_the_prompt": true,
+ "first_version_with_the_key": "2.1.295",
+ "runs": {
+  "2.1.294 (Claude Code)": [
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   }
+  ],
+  "2.1.295 (Claude Code)": [
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   }
+  ],
+  "2.1.319 (Claude Code)": [
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   }
+  ],
+  "2.1.358 (Claude Code)": [
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 1,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "UserPromptSubmit",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 0,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_2",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "timeout",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "exit_1",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "missing",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": false,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": true,
+    "as_expected": true
+   },
+   {
+    "event": "PreToolUse",
+    "case": "killed",
+    "on_failure_block": true,
+    "exit": 0,
+    "turn_requests": 2,
+    "went_on": false,
+    "as_expected": true
+   }
+  ]
+ },
  "pass": true
 }

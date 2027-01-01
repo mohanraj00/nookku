@@ -10,6 +10,8 @@ The plugin also has a display layer: `/nookku`, the status line and the Nookku p
 
 The plugin loads in Claude Code 2.1.319 with nookku 0.6.1 on 2026-11-25 (the keys `nookku` and `date`): its command hook blocks a relayed prompt, `/nookku status` shows the text of the core, and the model calls the `status` tool ([data](../../proofs/plugin/load.json), [method](../../scripts/proof_plugin_load.py)). Each Claude Code check of the proof passes. [#219](https://github.com/mohanraj00/nookku/issues/219) runs the proofs P1 to P8 on the plugin.
 
+The plugin needs Claude Code 2.1.295 or later. Before this version, a failed hook does not block a message, and `nookku start` refuses the test ([SPEC.md section 5](../../SPEC.md#5-relays)).
+
 Before you start, connect a test to your app: [connect-your-agent.md](connect-your-agent.md). For the toy shop agent of this repo, the configuration is one line:
 
 ```json

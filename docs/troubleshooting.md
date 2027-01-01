@@ -93,11 +93,17 @@ First, look in the [test folder](reference/glossary.md#test-folder) `.nookku/tes
 
 **Fix.** End it with the prompt `nookku end` or with `nookku end` in a shell.
 
+### `hook error: [...]: failed; blocking because onFailure is "block"`
+
+(Claude Code) **Cause.** A nookku hook failed, and Claude Code blocked the prompt or the tool call. Nothing went to the model. After a timeout, the text says `timed out`. With the [project hooks](reference/glossary.md#project-hooks), this also occurs with no test, for example after you delete the Python that `nookku init` wrote into the hook ([SPEC.md section 5](../SPEC.md#5-relays)).
+
+**Fix.** Run `nookku init claude-code` again in a shell. If you do not use Nookku in the project now, remove the hooks with `nookku init --remove claude-code`. If the `nookku` command does not start, install it again.
+
 ### `nookku: the Claude Code hooks of nookku are not ready, so nookku refuses the test and does not change relay mode.`
 
-(claude_gate.py) **Cause.** A project hook of `nookku init claude-code` is missing, is there 2 times or is modified, a required hook of the installed plugin is missing or runs another command, a hook file of the installed plugin differs from `hook-hashes.json` of the install, or a settings file has `disableAllHooks: true`. The lines after the error name each problem. Without the prompt hook, a message goes to the model ([SPEC.md section 7.8](../SPEC.md#78-codex-hook-gate)).
+(claude_gate.py) **Cause.** A project hook of `nookku init claude-code` is missing, is there 2 times or is modified, a required hook of the installed plugin is missing or runs another command, a hook file of the installed plugin differs from `hook-hashes.json` of the install, a required hook has no `"onFailure": "block"`, Claude Code is older than 2.1.295, or a settings file has `disableAllHooks: true`. The lines after the error name each problem. Without the prompt hook, a message goes to the model ([SPEC.md section 7.8](../SPEC.md#78-codex-hook-gate)).
 
-**Fix.** Run `nookku init claude-code` again, update the plugin to the version of `nookku --version`, or remove `disableAllHooks` from the file that the error names. Then start the test again. `.nookku/refusals.jsonl` keeps a row for each refused start.
+**Fix.** Run `nookku init claude-code` again, update the plugin to the version of `nookku --version`, update Claude Code, or remove `disableAllHooks` from the file that the error names. Then start the test again. `.nookku/refusals.jsonl` keeps a row for each refused start.
 
 Each refused start also writes a sealed refusal record in the tests folder. For example, remove the `UserPromptSubmit` hook from `.claude/settings.local.json` of a toy shop project, and start a test:
 
@@ -105,7 +111,7 @@ Each refused start also writes a sealed refusal record in the tests folder. For 
 $ nookku start
 nookku: the Claude Code hooks of nookku are not ready, so nookku refuses the test and does not change relay mode. Without the prompt hook, a message goes to the model.
 - the project hook UserPromptSubmit is missing.
-Run nookku init claude-code again, or install the plugin of this version of nookku, or remove disableAllHooks. Then start the test again.
+Run nookku init claude-code again, or install the plugin of this version of nookku, or update Claude Code, or remove disableAllHooks. Then start the test again.
 The sealed refusal record is /home/tester/toy-shop/.nookku/tests/refused-20261127-120000-0a1b2c3d. To check its seal, run nookku verify refused-20261127-120000-0a1b2c3d.
 $ nookku verify refused-20261127-120000-0a1b2c3d
 Refusal record refused-20261127-120000-0a1b2c3d. Seal: intact. No record changed after the end of the test.

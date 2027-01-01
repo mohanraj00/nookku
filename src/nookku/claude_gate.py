@@ -7,6 +7,8 @@
 3. No settings file turns off all hooks while a nookku setup is on (#554).
 4. Each install of an enabled nookku plugin has the required hooks (#554), and its hook files
    agree with the hash file of the install (#628).
+5. Each required hook has "onFailure": "block", and the claude command knows that key (#679).
+   Without the key, Claude Code sends the prompt to the model after a failed hook.
 
 The Codex hook gate does the same checks for Codex. Claude Code merges the settings files: the
 local file wins over the project file, and the project file wins over the user file. Claude Code
@@ -20,7 +22,9 @@ import json
 import os
 import re
 import shlex
+import shutil
 import stat
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -50,7 +54,11 @@ HOOKS_FOLDER = "hooks"
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 # The keys of a required hook. Another key can change how Claude Code runs the hook: with
 # "async": true, Claude Code does not wait for the hook, so the hook cannot block the prompt.
-HOOK_KEYS = frozenset({"type", "command", "timeout"})
+HOOK_KEYS = frozenset({"type", "command", "timeout", *kit.ON_FAILURE})
+# The first Claude Code that knows the key onFailure. An older one ignores the key, so a failed
+# hook does not block the prompt (proofs/hook-timeout/claude-code.json).
+FIRST_VERSION = (2, 1, 295)
+VERSION_SECONDS = 15
 # The file of the refusals of a start (SPEC.md section 7.8). It is a log for a person, with no
 # seal. A refused start also writes a sealed refusal record (refusal.py).
 REFUSALS = "refusals.jsonl"
@@ -72,8 +80,6 @@ def _user_dir() -> Path:
 def _main_checkout(root: Path) -> Path | None:
     """The main checkout of a linked git worktree, or None. Claude Code reads the local settings
     file of a linked worktree from the main checkout."""
-    import subprocess  # only start and init need it, and a hook event imports little
-
     try:
         out = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -162,6 +168,10 @@ def _installs(plugin: str, root: Path) -> list[Path] | None:
     return out
 
 
+def _blocks_on_failure(hook: dict[str, Any]) -> bool:
+    return all(hook.get(k) == v for k, v in kit.ON_FAILURE.items())
+
+
 def _timeout_ok(hook: dict[str, Any], event: str) -> bool:
     """True if the timeout of a plugin hook is a whole number of seconds, and is the timeout of
     this version or more. After a timeout of the hook, Claude Code sends the prompt to the model
@@ -182,6 +192,8 @@ def _plugin_hook_ok(group: Any, event: str) -> bool:
     hooks = group.get("hooks")
     for hook in hooks if isinstance(hooks, list) else []:
         if not isinstance(hook, dict) or hook.get("type") != "command" or set(hook) - HOOK_KEYS:
+            continue
+        if not _blocks_on_failure(hook):
             continue
         match = PLUGIN_COMMAND.fullmatch(str(hook.get("command", "")))
         if match and match.group(1) == event and _timeout_ok(hook, event):
@@ -266,7 +278,8 @@ def _hook_problems(folder: Path) -> list[str]:
             out.append(
                 f"the plugin hook {event} is missing in {folder / PLUGIN_HOOKS}, or its matcher "
                 "or its command differs from the hook of nookku, or its timeout is not "
-                f"{kit.HOOK_EVENTS[event][1]} seconds or more."
+                f"{kit.HOOK_EVENTS[event][1]} seconds or more, or it does not have "
+                '"onFailure": "block".'
             )
     return out
 
@@ -366,6 +379,11 @@ def _changed(root: Path, event: str, matcher: Any, hook: dict[str, Any]) -> str 
             f"{', '.join(sorted(set(hook) - HOOK_KEYS))}. A key such as async can stop the "
             "block of the prompt"
         )
+    if not _blocks_on_failure(hook):
+        return (
+            'it does not have "onFailure": "block", so Claude Code goes on after a failure of '
+            "the hook. An older nookku wrote no such key: run nookku init claude-code again"
+        )
     command = str(hook.get("command", ""))
     # The full command, with the Python of this nookku: another executable can exit 0 and not
     # block the prompt.
@@ -410,13 +428,45 @@ def hook_problems(root: Path) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def version_problems(root: Path) -> list[str]:
+    """A reason to refuse a test if a nookku setup is on and the `claude` command (NOOKKU_CLAUDE,
+    else claude) is too old for the key onFailure, or gives no version. Empty if the command is
+    not on PATH: then the check cannot know the version. A running session can be older than the
+    command, and the check cannot see that."""
+    if not plugin_on(root) and not project_hooks_on(root):
+        return []
+    command = os.environ.get("NOOKKU_CLAUDE") or "claude"
+    if shutil.which(command) is None:
+        return []
+    need = ".".join(map(str, FIRST_VERSION))
+    try:
+        text = subprocess.run(
+            [command, "--version"], capture_output=True, text=True, timeout=VERSION_SECONDS
+        ).stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        text = ""
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)\b", text)
+    if match is None:
+        return [
+            f"{command} --version gives no version, so nookku cannot check that Claude Code is "
+            f"{need} or later."
+        ]
+    if tuple(map(int, match.groups())) < FIRST_VERSION:
+        return [
+            f"Claude Code {match.group(0)} is too old. Before {need}, a failed hook does not "
+            "block the prompt, so the message goes to the model. Update Claude Code, and "
+            "restart the session."
+        ]
+    return []
+
+
 def problems(root: Path) -> list[str]:
     """Each reason to refuse a test for the nookku hooks of Claude Code. Empty if the check
     passes."""
     found = project_hooks_file(root)
     if found is not None and plugin_on(root):
         return [PROBLEM.format(file=found)]
-    return hook_problems(root) + plugin_problems(root)
+    return hook_problems(root) + plugin_problems(root) + version_problems(root)
 
 
 def refusal(found: list[str]) -> str:
@@ -429,7 +479,7 @@ def refusal(found: list[str]) -> str:
         "change relay mode. Without the prompt hook, a message goes to the model.\n"
         f"{lines}\n"
         "Run nookku init claude-code again, or install the plugin of this version of nookku, or "
-        "remove disableAllHooks. Then start the test again."
+        "update Claude Code, or remove disableAllHooks. Then start the test again."
     )
 
 

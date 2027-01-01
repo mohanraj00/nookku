@@ -188,6 +188,9 @@ def _hook(data: dict[str, Any], event: str) -> dict[str, Any]:
         lambda d: _hook(d, "PreToolUse").update(type="prompt"),
         # Claude Code does not wait for an async hook, so the hook cannot block the prompt.
         lambda d: _hook(d, "UserPromptSubmit").update({"async": True}),
+        # After a failure of such a hook, Claude Code sends the prompt to the model (#679).
+        lambda d: _hook(d, "UserPromptSubmit").pop("onFailure"),
+        lambda d: _hook(d, "PreToolUse").update(onFailure="continue"),
         # The shell runs the Python with no arguments, then -I as a second command.
         lambda d: _hook(d, "UserPromptSubmit").update(
             command=_hook(d, "UserPromptSubmit")["command"].replace(" -I ", "\n-I ", 1)
@@ -356,6 +359,14 @@ def _async_hook(d: dict[str, Any]) -> None:
     d["hooks"]["UserPromptSubmit"][0]["hooks"][0]["async"] = True
 
 
+def _no_on_failure(d: dict[str, Any]) -> None:
+    del d["hooks"]["UserPromptSubmit"][0]["hooks"][0]["onFailure"]
+
+
+def _continue_on_failure(d: dict[str, Any]) -> None:
+    d["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"] = "continue"
+
+
 def _timeout(value: Any) -> Any:
     """A change that gives the UserPromptSubmit hook of the plugin a timeout, or no timeout."""
 
@@ -388,6 +399,8 @@ def _event_on_new_line(d: dict[str, Any]) -> None:
         (_no_quotes, "PreToolUse"),
         (_event_on_new_line, "PreToolUse"),
         (_async_hook, "UserPromptSubmit"),
+        (_no_on_failure, "UserPromptSubmit"),
+        (_continue_on_failure, "PreToolUse"),
         # After a timeout, Claude Code sends the prompt to the model (#642).
         (_timeout(1), "UserPromptSubmit"),
         (_timeout(299), "UserPromptSubmit"),
@@ -414,8 +427,78 @@ def test_a_plugin_install_with_a_required_hook_missing_is_refused(
     assert claude_gate.problems(tmp_path) == [
         f"the plugin hook {event} is missing in {folder / 'hooks' / 'hooks.json'}, or its "
         "matcher or its command differs from the hook of nookku, or its timeout is not "
-        f"{kit.HOOK_EVENTS[event][1]} seconds or more."
+        f"{kit.HOOK_EVENTS[event][1]} seconds or more, or it does not have "
+        '"onFailure": "block".'
     ]
+
+
+def _claude(folder: Path, monkeypatch: pytest.MonkeyPatch, script: str) -> None:
+    fake = folder / "toy-claude"
+    fake.write_text(f"#!/bin/sh\n{script}\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("NOOKKU_CLAUDE", str(fake))
+
+
+@pytest.mark.parametrize(
+    ("script", "text"),
+    [
+        ("echo '2.1.294 (Claude Code)'", "Claude Code 2.1.294 is too old"),
+        ("echo '1.9.999 (Claude Code)'", "Claude Code 1.9.999 is too old"),
+        ("echo 'an error'", "gives no version"),
+        ("exit 1", "gives no version"),
+        ("echo '2.1.295 (Claude Code)'", None),
+        ("echo '2.2.0 (Claude Code)'", None),
+        ("echo '10.0.1'", None),
+    ],
+)
+@pytest.mark.parametrize("form", ["claude-code", "plugin"])
+def test_a_claude_code_that_does_not_know_on_failure_is_refused(
+    tmp_path: Path,
+    claude_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    form: str,
+    script: str,
+    text: str | None,
+) -> None:
+    kit.init(tmp_path, form, ENTRY)
+    if form == "plugin":
+        _enable(claude_home / "settings.json", True)
+        _install(claude_home, tmp_path)
+    _claude(tmp_path, monkeypatch, script)
+    problems = claude_gate.problems(tmp_path)
+    if text is None:
+        assert problems == []
+        return
+    assert len(problems) == 1 and text in problems[0]
+    assert main(["mode", "on", "--root", str(tmp_path)]) == 1
+    assert not kit.is_on(tmp_path)
+
+
+def test_a_claude_code_that_does_not_answer_is_refused(
+    tmp_path: Path, claude_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit.init(tmp_path, "claude-code", ENTRY)
+    monkeypatch.setattr(claude_gate, "VERSION_SECONDS", 0.1)
+    _claude(tmp_path, monkeypatch, "exec sleep 5")
+    assert "gives no version" in claude_gate.problems(tmp_path)[0]
+
+
+def test_a_project_with_no_claude_code_setup_has_no_version_check(
+    tmp_path: Path, claude_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit.init(tmp_path, "codex", ENTRY)
+    _claude(tmp_path, monkeypatch, "echo 2.1.294")
+    assert claude_gate.problems(tmp_path) == []
+
+
+def test_only_the_claude_code_hooks_have_the_key(tmp_path: Path, claude_home: Path) -> None:
+    for harness, want in (("claude-code", "block"), ("codex", None)):
+        kit.init(tmp_path, harness, ENTRY)
+        path = kit.hook_file(tmp_path, harness)
+        assert path is not None
+        data = json.loads(path.read_text())
+        for event in kit.HOOK_EVENTS:
+            assert _hook(data, event).get("onFailure") == want
 
 
 def test_a_plugin_install_with_no_hook_script_or_hooks_file_is_refused(

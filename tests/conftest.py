@@ -43,6 +43,8 @@ def claude_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mo
     """The Claude Code check of a test reads empty user settings, not the user's plugins."""
     home = tmp_path_factory.mktemp("claude-home")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    # No Claude Code: a test of the version check gives a fake claude command.
+    monkeypatch.setenv("NOOKKU_CLAUDE", "nookku-test-no-claude")
     return home
 
 

@@ -8,6 +8,10 @@ The [project hooks](../reference/glossary.md#project-hooks) install the [relay](
 
 The proofs ran on Claude Code 2.1.319 with nookku 0.6.0 ([data](../../proofs/hooks-claude-code/results.json)). [getting-started.md](../getting-started.md) shows each step of the project hooks with the toy shop, and the real output of each step.
 
+The project hooks need Claude Code 2.1.295 or later. Before this version, a failed hook does not block a message, and `nookku start` refuses the test ([SPEC.md section 5](../../SPEC.md#5-relays)).
+
+**Warning:** A failed project hook blocks each prompt and each tool call in the project, also with no test. This occurs if you remove the Python of Nookku and keep the hooks. Before you uninstall Nookku, [remove the hooks](remove.md).
+
 Before you start, connect a test to your app: [connect-your-agent.md](connect-your-agent.md).
 
 ## Install

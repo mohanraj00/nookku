@@ -30,7 +30,7 @@ from nookku import __version__, kit
 from nookku.record import loads
 
 # The SHA-256 of plugins/nookku/hooks/nookku-hook.sh of this version (tests/test_codex_gate.py).
-PLUGIN_SCRIPT_SHA256 = "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+PLUGIN_SCRIPT_SHA256 = "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
 PLUGIN_SCRIPT = "nookku-hook.sh"
 # The plugin id of Codex is <plugin>@<marketplace>.
 PLUGIN_PREFIX = "nookku@"
