@@ -243,10 +243,15 @@ class Prepared(NamedTuple):
     # The variables that no test gets with their own name, and the variables of each test.
     sources: set[str]
     given: dict[str, dict[str, str]]
+    # The names that the variables of an identity have in its entry, of all groups.
+    names: set[str]
 
     def environment(self, test: str, base: Mapping[str, str]) -> dict[str, str]:
-        """The variables of a test: those of base with no source, and those of its identity."""
-        kept = {name: value for name, value in base.items() if name not in self.sources}
+        """The variables of a test: those of base with no source, and those of its identity. The
+        test of an identity also gets no value of base for the name of a variable of an identity:
+        that value can be the credential of the other identity."""
+        dropped = self.sources | self.names if test in self.given else self.sources
+        kept = {name: value for name, value in base.items() if name not in dropped}
         return kept | self.given.get(test, {})
 
 
@@ -258,7 +263,7 @@ def prepare(
 ) -> Prepared:
     """Make the marker of each group and select the variables of each identity, before the run
     makes the gate folder. No text of an error shows a value. Raise GateError."""
-    out = Prepared({}, [], set(), {})
+    out = Prepared({}, [], set(), {}, set())
     paths = {test["name"]: test["script"] for test in tests}
     for group in groups:
         where = f"the access group {group['name']}"
@@ -267,6 +272,7 @@ def prepare(
         for side in ("owner", "other"):
             env = group[side]["env"]
             out.sources.update(env.values())
+            out.names.update(env)
             for name, source in env.items():
                 if not environ.get(source):
                     raise GateError(f"{where}: the variable for {name} of {side} is not set")

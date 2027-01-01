@@ -156,6 +156,38 @@ for raw in sys.stdin:
     assert replies["other"] == [[], ""]
 
 
+def test_the_names_of_the_2_identities_can_differ(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The gate run has the token of Asha under the name that her entry uses.
+    monkeypatch.setenv("SHOP_TOKEN", TOKENS["ASHA_TOKEN"])
+    agent = """
+import json, os, sys
+for raw in sys.stdin:
+    found = {n: os.environ[n][:8] for n in ("SHOP_TOKEN", "CLERK_TOKEN") if n in os.environ}
+    reply = json.dumps(found)
+    print(json.dumps({"v": 1, "id": json.loads(raw)["id"], "reply": reply}), flush=True)
+"""
+
+    def change(top: dict[str, Any], root: Path) -> None:
+        (root / "agent.py").write_text(agent)
+        short(top, root)
+        top["access"][0]["other"]["env"] = {"CLERK_TOKEN": "BEN_TOKEN"}
+        top["tests"].append({"name": "other", "script": "scripts/asha-reads.jsonl"})
+
+    root = shop(change=change)
+    _, out = run(root, capsys)
+    replies = {}
+    for test in out["result"]["tests"]:
+        folder = root / ".nookku" / "tests" / test["test"]
+        row = json.loads((folder / "tap.jsonl").read_text().splitlines()[0])
+        replies[test["name"]] = json.loads(row["reply"])
+    assert replies["asha-writes"] == {"SHOP_TOKEN": "toy-asha"}
+    assert replies["ben-asks-for-all-notes"] == {"CLERK_TOKEN": "toy-ben-"}
+    # A test of no access group keeps the variable of the gate run.
+    assert replies["other"] == {"SHOP_TOKEN": "toy-asha"}
+
+
 def _refused(change: Any) -> str:
     top = json.loads((EXAMPLE / "gate.json").read_text())
     change(top)

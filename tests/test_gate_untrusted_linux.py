@@ -1474,3 +1474,36 @@ def test_an_access_group_runs_with_the_entry_account(
         server.server_close()
     assert result["entry_trust"] == MODE
     assert [(g["result"], g["reason"]) for g in result["access"]] == [("pass", "denied")]
+
+
+def test_an_identity_gets_no_value_of_entry_env_for_the_name_of_the_other_identity(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    example = ROOT / "examples" / "toy-shop-access"
+    monkeypatch.setenv("ASHA_TOKEN", "toy-asha-5521")
+    monkeypatch.setenv("BEN_TOKEN", "toy-ben-7734")
+    monkeypatch.setenv("SHOP_TOKEN", "toy-asha-5521")
+    shop.configure(models=[], entry_env=["SHOP_TOKEN"])
+    shop.app.write_text(
+        "import json, os, sys\n"
+        "for raw in sys.stdin:\n"
+        "    names = [n for n in ('SHOP_TOKEN', 'CLERK_TOKEN') if n in os.environ]\n"
+        "    row = {'v': 1, 'id': json.loads(raw)['id'], 'reply': ' '.join(names)}\n"
+        "    print(json.dumps(row), flush=True)\n"
+    )
+    shutil.copytree(example / "scripts", shop.gates / "scripts")
+    top = json.loads((example / "gate.json").read_text())
+    top["access"][0]["other"]["env"] = {"CLERK_TOKEN": "BEN_TOKEN"}
+    shop.file.write_text(json.dumps(top))
+    part = {"name": "shop", "env": "SHOP_URL", "url": "http://127.0.0.1:9"}
+    discovery.register(shop.root, discovery.make(backends=[part]))
+    # The agent sends no request to the shop, so the group is inconclusive.
+    code, out = shop.run(capsys)
+    assert code == 3, out
+    result = out["result"]
+    replies = {}
+    for test, folder in zip(result["tests"], shop.folders(result), strict=True):
+        row = json.loads((folder / "tap.jsonl").read_text().splitlines()[0])
+        replies[test["name"]] = row["reply"]
+    assert replies["asha-writes"] == "SHOP_TOKEN"
+    assert replies["ben-asks-for-all-notes"] == "CLERK_TOKEN"
