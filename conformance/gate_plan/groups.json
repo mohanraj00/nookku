@@ -1,0 +1,10 @@
+[
+ {"name": "5_passes", "group": {"test": "stock", "runs": 5, "most_failures": 0}, "verdicts": ["pass", "pass", "pass", "pass", "pass"], "recorded": false, "expect": {"passed": 5, "failed": 0, "inconclusive": 0, "verdict": "pass", "upper_limit": 0.4507}},
+ {"name": "4_passes_1_failure", "group": {"test": "stock", "runs": 5, "most_failures": 0}, "verdicts": ["pass", "pass", "fail", "pass", "pass"], "recorded": false, "expect": {"passed": 4, "failed": 1, "inconclusive": 0, "verdict": "fail", "upper_limit": 0.6574}},
+ {"name": "1_permitted_failure", "group": {"test": "stock", "runs": 5, "most_failures": 1}, "verdicts": ["pass", "pass", "fail", "pass", "pass"], "recorded": false, "expect": {"passed": 4, "failed": 1, "inconclusive": 0, "verdict": "pass", "upper_limit": 0.6574}},
+ {"name": "4_passes_1_inconclusive", "group": {"test": "stock", "runs": 5, "most_failures": 0}, "verdicts": ["pass", "pass", "pass", "inconclusive", "pass"], "recorded": false, "expect": {"passed": 4, "failed": 0, "inconclusive": 1, "verdict": "inconclusive", "upper_limit": null}},
+ {"name": "failure_before_inconclusive", "group": {"test": "stock", "runs": 5, "most_failures": 0}, "verdicts": ["fail", "pass", "pass", "inconclusive", "pass"], "recorded": false, "expect": {"passed": 3, "failed": 1, "inconclusive": 1, "verdict": "fail", "upper_limit": null}},
+ {"name": "permitted_failure_and_inconclusive", "group": {"test": "stock", "runs": 5, "most_failures": 1}, "verdicts": ["fail", "pass", "pass", "inconclusive", "pass"], "recorded": false, "expect": {"passed": 3, "failed": 1, "inconclusive": 1, "verdict": "inconclusive", "upper_limit": null}},
+ {"name": "recorded_answers", "group": {"test": "stock", "runs": 5, "most_failures": 0}, "verdicts": ["pass", "pass", "pass", "pass", "pass"], "recorded": true, "expect": {"passed": 5, "failed": 0, "inconclusive": 0, "verdict": "pass", "upper_limit": null}},
+ {"name": "each_run_fails", "group": {"test": "stock", "runs": 2, "most_failures": 0}, "verdicts": ["fail", "fail"], "recorded": false, "expect": {"passed": 0, "failed": 2, "inconclusive": 0, "verdict": "fail", "upper_limit": 1.0}}
+]

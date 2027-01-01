@@ -2526,6 +2526,116 @@ Thus a change of a named `result.json` after the record makes the record unusabl
 
 The cases in [`conformance/release/`](conformance/release/) give the release file, the facts of each named gate result and the expected `record.json`: 2 gate results that pass, 2 that pass of which one has `entry_trust`, the same with the `entry_trust` of the pod runner (section 7.15), one that fails, one that is inconclusive, one that fails and one that is inconclusive, a required gate file with no gate result, and a gate result for each reason of refusal. The tests of [`tests/test_gate_release.py`](tests/test_gate_release.py) run the commands on sealed gate folders. The cases `shell_runs_a_gate_release`, `shell_verifies_a_gate_release` and `other_tool_writes_a_release_record` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
 
+### 7.21 Gate plan
+
+One green run of a live test says little about how often the agent fails, and a gate result does not say how many times the gate ran (#856). A gate plan declares the runs before the first one. A local log records each attempt. This section is the design. No release has the commands of this section yet.
+
+A gate run with no plan does not change: its gate file, `run.json`, `result.json`, output and exit code stay as they are. The gate file has no new key.
+
+**The plan file.** The user writes it. It is UTF-8 JSON: an object with these keys. Another key is refused. A key that occurs 2 times in one object is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `v` | integer | The plan file version, `1`. |
+| `gates` | list | 1 to 200 gate files. Each one is an object with `path` (a path relative to the folder of the plan file) and the optional key `groups`. 2 gate files with the same `path` are refused. |
+| `retry` | object | The rule of a retry: `attempts` (the most attempts of each gate file, 1 to 100) and `after` (a list of outcomes). |
+
+Each object of `groups` has only these keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `test` | string | The name of a test of the gate file. A test is in 1 group at most. |
+| `runs` | integer | The count of the runs of the test in one attempt, 2 to 200. |
+| `most_failures` | integer | The most failed runs that the group accepts, from 0 to `runs` minus 1. |
+
+For example, 5 runs of the stock question with no permitted failure, and a second attempt only after a failure:
+
+```json
+{"v": 1, "gates": [{"path": "gates/stock.json",
+                    "groups": [{"test": "stock", "runs": 5, "most_failures": 0}]}],
+ "retry": {"attempts": 2, "after": ["fail"]}}
+```
+
+- A group is refused if its test is in a total limit, or if a required case with `must_pass` links its test (section 7.15). These rules read 1 run of a test, so they can miss a finding of another run.
+- A required case with no `must_pass` and a fault variant use only run 1 of the test. A variant does not repeat its tests.
+- A plan with a group takes no `--entry-account` and no `--entry-pod` in this version.
+
+**The fixed plan.** `nookku gate plan FILE --subject S [--previous SHA256 --reason TEXT] [--root DIR]` reads the plan file and each gate file, and writes `.nookku/plans/<plan digest>.json`. It runs no test. The fixed plan is an object with `v`, `subject`, `gates`, `retry` and `previous`. The plan digest is the SHA-256 of its bytes. Each object of `gates` also has `sha256` (the digest of the gate file) and `content`: an object with the path and the SHA-256 of each file that decides the result:
+
+- each script, persona file and key file that the gate file names;
+- each app spec file, and the key file of the app spec;
+- `.nookku/config.json` and the policy file;
+- `seal.json` of each base test of a replay check.
+
+`content` does not have a proof file, because a test can make it. It also does not have the files of the agent. The subject names the agent.
+
+**A changed plan is a new plan.** `previous` is `null`, or an object with `sha256` (the digest of the earlier plan) and `reason` (1 to 1000 characters on one line). If the log has a start for the same subject and the same gate file path with another plan, the command refuses a plan with no `previous`. The log keeps the rows of the earlier plan.
+
+**A run with a plan.** `nookku gate run FILE --subject S --plan SHA256 [--retry-reason TEXT]` does these steps:
+
+1. It reads the fixed plan and checks that its bytes have the digest. It computes the digest of the gate file and `content` again. If the subject, the gate file or a file of `content` is not the one of the plan, it runs no test and exits with 2. The error names each file that changed, is gone or is new. Thus a removed test and a changed key each need a new plan.
+2. It checks the rule of the retry. Attempt 1 is always permitted. A later attempt needs `--retry-reason`, a number that is not above `attempts`, and a last attempt whose outcome is in `after`. Else it runs no test and exits with 2.
+3. It adds the start row to the log, and then it runs the gate. In a group, it runs the test `runs` times, one after the other. Each run has a new entry process and its own test folder. Nookku does not reset the state of the app, for example a database. The user must give each run the same start.
+4. It adds the end row after the seal of the result, or after an error.
+
+**The log.** `.nookku/attempts.jsonl` has one JSON object on each line. The log is for all plans of the project. A process locks the file before it reads it for step 2, and keeps the lock until the start row is on disk. Thus 2 processes cannot start the same attempt.
+
+| Key | In | Meaning |
+|---|---|---|
+| `v` | both | `1` |
+| `seq` | both | The number of the row, from 1. |
+| `before` | both | The SHA-256 of the bytes of the line before it, with no line feed, or `null` for row 1. |
+| `type` | both | `start` or `end`. |
+| `ts` | both | The time in Unix seconds. |
+| `plan`, `path` | `start` | The plan digest and the path of the gate file in the plan. |
+| `subject` | `start` | The subject of the plan. |
+| `attempt` | `start` | The number of the attempt of this plan and this gate file, from 1. |
+| `retry` | `start` | The reason of the retry, or `null` for attempt 1. |
+| `start` | `end` | The `seq` of the start row. |
+| `gate`, `result_sha256` | `end` | The gate id and the SHA-256 of `result.json`, or `null`. |
+| `outcome` | `end` | `pass`, `fail`, `inconclusive` or `error`. |
+| `error` | `end` | Why there is no result, or `null`. |
+
+The outcome of a start with no end is `no_end`, for example after SIGKILL. It stays an attempt. `after` can have each of the 5 outcomes.
+
+A log is not valid if a line is not such an object, if `seq` or `before` is not the one of the row before it, if an `attempt` is not the next number, or if an end row does not name an open start. With a log that is not valid, no command of this section continues.
+
+**The limit of the log.** The log is local. A person or a tested entry with access to the files can delete it and start again, and a gate run with no `--plan` adds no row. The chain of `before` shows a changed or removed row in the middle. It does not show rows that are gone from the end. Thus each output says `attempts recorded locally`. No output says that there is no other attempt.
+
+**The result of a group.** A run is `passed`, `failed` or `inconclusive`, from the verdict of its test (section 7.15). A run that did not start is `failed`. The first row that applies gives the verdict of the group:
+
+| Facts | Verdict |
+|---|---|
+| More failed runs than `most_failures` | `fail` |
+| 1 or more inconclusive runs | `inconclusive` |
+| Each other case | `pass` |
+
+Thus 4 passed runs and 1 inconclusive run never give `pass`. A group with the verdict `fail` adds the text `The group <test> has <failed> failed runs of <runs>, the limit is <most>.` to `problems`. A failed check of a run of a group gives no row in `reasons`, because the group decides. A group with the verdict `inconclusive` makes a gate with no failure `inconclusive`.
+
+**The upper limit of the failure rate.** For a group of live runs with no inconclusive run, the report gives the one-sided 95% upper limit of the failure rate. The method is Clopper-Pearson: with `f` failed runs of `n`, it is the rate `p` for which the chance of `f` or fewer failures in `n` runs is 5%. With `f` equal to `n`, it is 1. For 0 failures it is `1 - 0.05^(1/n)`. The value has 4 decimal places.
+
+| Failed runs | Runs | Upper limit |
+|---|---|---|
+| 0 | 5 | 45.07% |
+| 1 | 5 | 65.74% |
+| 0 | 59 | 4.95% |
+
+- The number holds only for independent runs with the same start and the same failure rate. Each output of the number gives this condition. The number changes no verdict.
+- A group of recorded tests gets no number, because a replay does not sample the agent again. A group with an inconclusive run gets no number, because the run did not sample the agent.
+- The number is for the runs of 1 attempt. It does not correct for earlier attempts, so the output gives them next to it.
+
+**The result.** `run.json` and `result.json` of a run with a plan get 2 optional keys, which version 1 permits. `plan` has `sha256`, `attempt` and `before`: one object for each earlier start of the same subject and the same gate file path, also of another plan, with `plan`, `attempt`, `outcome`, `gate` and `retry`. `groups` of the result has one object for each group: `test`, `runs`, `most_failures`, `passed`, `failed`, `inconclusive`, `verdict`, `upper_limit` (a number or `null`) and `tests`, one object for each run with `test`, `verdict` and `checks`. Run 1 is also the row of the test in `tests`. The output of the second attempt of the example has the lines:
+
+```text
+Attempt 2 of 2 permitted, attempts recorded locally. Attempt 1: fail.
+Group stock: pass. 5 passed, 0 failed, 0 inconclusive of 5 runs. At most 0 can fail.
+Upper limit of the failure rate: 45.07% (95%, one-sided, Clopper-Pearson), only if the runs are independent and have the same start.
+```
+
+**The release record.** `nookku gate release FILE --gate ID ... --plan SHA256` copies the fixed plan and the log into the record folder as `plan.json` and `attempts.jsonl`, and the seal covers them. The rule of the plan selects the last attempt of each gate file. `record.json` gets the optional key `plan`: `sha256` and `gates`, one object for each gate file of the plan with `path`, `attempts` (each with `attempt`, `outcome`, `gate` and `retry`), `selected` (the gate id of the last attempt, or `null`) and `named` (the gate id that the record uses, or `null`). If `named` is not `selected`, the output says it, and the release verdict is `fail`. A record with no `--plan` does not change. `nookku gate release verify` computes the key again from the copies, so a later attempt does not change an older record.
+
+The cases in [`conformance/gate_plan/`](conformance/gate_plan/) give the plan files, the changes of the content, the groups, the upper limits and the attempts: 2 attempts where the first failed, red, green and red with the green one named, a start with no end, a changed plan, and a log with a removed row.
+
 ## 8. Trace
 
 The trace is one record of the model items of the app in a test. It ties each item to a turn. `nookku trace [TEST]` builds it again from the files in the test folder.

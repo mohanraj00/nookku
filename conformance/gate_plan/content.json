@@ -1,0 +1,6 @@
+[
+ {"name": "no_change", "plan": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1"}, "run": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1"}, "changes": []},
+ {"name": "changed_key_same_gate_file", "plan": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1"}, "run": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-2"}, "changes": ["gates/keys/stock.json changed"]},
+ {"name": "removed_test", "plan": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1", "gates/scripts/refusals.jsonl": "script-2"}, "run": {"gates/stock.json": "gate-2", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1"}, "changes": ["gates/scripts/refusals.jsonl is gone", "gates/stock.json changed"]},
+ {"name": "new_persona", "plan": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1"}, "run": {"gates/stock.json": "gate-1", "gates/scripts/stock.jsonl": "script-1", "gates/keys/stock.json": "key-1", "gates/personas/new.json": "persona-1"}, "changes": ["gates/personas/new.json is new"]}
+]
