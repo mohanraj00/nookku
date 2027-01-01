@@ -1,0 +1,107 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "tests": {
+  "stock": {
+   "messages": [
+    "What is the price of the blue mug?",
+    "Is the teapot in stock?"
+   ],
+   "replies": [
+    true,
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {},
+   "counts": {
+    "model_api_error": 2
+   },
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   }
+  }
+ },
+ "runs": {
+  "stock": [
+   {
+    "messages": [
+     "What is the price of the blue mug?",
+     "Is the teapot in stock?"
+    ],
+    "replies": [
+     true,
+     true
+    ],
+    "entry": [
+     "python",
+     "agent.py"
+    ],
+    "entry_name": null,
+    "limits": {},
+    "counts": {
+     "model_api_error": 0
+    },
+    "audit": {
+     "exit": 0,
+     "breaks": [],
+     "errors": []
+    }
+   },
+   {
+    "messages": [
+     "What is the price of the blue mug?",
+     "Is the teapot in stock?"
+    ],
+    "replies": [
+     true,
+     true
+    ],
+    "entry": [
+     "python",
+     "agent.py"
+    ],
+    "entry_name": null,
+    "limits": {},
+    "counts": {
+     "model_api_error": 0
+    },
+    "audit": {
+     "exit": 0,
+     "breaks": [],
+     "errors": []
+    }
+   }
+  ]
+ },
+ "plan": {
+  "groups": [
+   {
+    "test": "stock",
+    "runs": 3,
+    "most_failures": 1
+   }
+  ],
+  "retry": {
+   "attempts": 2,
+   "after": [
+    "fail"
+   ]
+  },
+  "attempt": 2,
+  "before": [
+   {
+    "plan": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attempt": 1,
+    "outcome": "fail",
+    "gate": "gate-1",
+    "retry": null
+   }
+  ]
+ }
+}

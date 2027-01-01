@@ -1,0 +1,14 @@
+[
+ {"name": "stock_5_runs", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 0}]}], "retry": {"attempts": 2, "after": ["fail"]}}},
+ {"name": "no_group", "plan": {"v": 1, "gates": [{"path": "gates/stock.json"}], "retry": {"attempts": 2, "after": ["fail"]}}},
+ {"name": "another_key", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 0}]}], "retry": {"attempts": 2, "after": ["fail"]}, "subject": "sha256:ab12cd34"}, "error": "the plan file must be an object with the keys gates, retry, v"},
+ {"name": "version_2", "plan": {"v": 2, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 0}]}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "version must be 1"},
+ {"name": "1_run", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 1, "most_failures": 0}]}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "runs must be a whole number from 2 to 200"},
+ {"name": "true_is_not_a_count", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": true}]}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "most_failures must be a whole number from 0 to 4"},
+ {"name": "each_run_can_fail", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 5}]}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "most_failures must be a whole number from 0 to 4"},
+ {"name": "test_in_2_groups", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 0}, {"test": "stock", "runs": 5, "most_failures": 0}]}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "is in 2 groups"},
+ {"name": "same_path", "plan": {"v": 1, "gates": [{"path": "g.json"}, {"path": "g.json"}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "2 gate files have the same path"},
+ {"name": "absolute_path", "plan": {"v": 1, "gates": [{"path": "/g.json"}], "retry": {"attempts": 2, "after": ["fail"]}}, "error": "must be relative"},
+ {"name": "no_attempt", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 0}]}], "retry": {"attempts": 0, "after": []}}, "error": "attempts must be a whole number from 1 to 100"},
+ {"name": "unknown_outcome", "plan": {"v": 1, "gates": [{"path": "gates/stock.json", "groups": [{"test": "stock", "runs": 5, "most_failures": 0}]}], "retry": {"attempts": 2, "after": ["red"]}}, "error": "after must be a list of these outcomes"}
+]

@@ -71,7 +71,8 @@ DENY_REASON = "nookku: only the tester talks to the agent."
 # (SPEC.md section 7.2). `scripts` holds the saved scripts (SPEC.md section 7.10): a model write
 # would change the messages of the next scripted test. `gates` holds the gate results (SPEC.md
 # section 7.15), `differentials` the differential results (section 7.19), and `releases` the
-# release records (section 7.20).
+# release records (section 7.20). `plans` holds the fixed plans of gate runs, and `attempts.jsonl`
+# is the log of their attempts (section 7.21).
 SCRIPTS = "scripts"
 RECORDS = {
     "tests",
@@ -80,6 +81,8 @@ RECORDS = {
     "gates",
     "differentials",
     "releases",
+    "plans",
+    "attempts.jsonl",
     "current.json",
     "mode",
     "relay.jsonl",
