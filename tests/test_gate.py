@@ -568,6 +568,8 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
         # The bridge writes the manifest key and the copy of the key file (SPEC.md 7.17).
         manifest["answer_key"] = key[0]
         (folder / "answer_key.json").write_bytes(key[1])
+    if "compared_records" in given:
+        manifest["compared_records"] = given["compared_records"]
     (folder / "manifest.json").write_text(json.dumps(manifest))
     counts = given["counts"]
     if "other_counts" in given:
@@ -595,9 +597,9 @@ def _case_test(folder: Path, given: dict, rules: dict | None = None) -> bytes:
     _records(folder, given["messages"], given["replies"], given.get("tap"))
     (folder / "script.jsonl").write_bytes(body)
     if "trace" in given:
-        # The items of the trace, for a gate file with variants (SPEC.md section 7.15).
-        text = "".join(json.dumps({**TRACE_ITEM, **item}) + "\n" for item in given["trace"])
-        (folder / "trace.jsonl").write_text(text)
+        # The items of the trace, for a gate file with variants (SPEC.md section 7.15) and for
+        # the compared records of a replay check (section 7.23).
+        _case_trace(folder, given["trace"])
     seal.write(folder)
     if "change" in given:
         with (folder / given["change"]).open("a") as fh:
@@ -631,6 +633,11 @@ def _records(folder: Path, messages: list, oks: list, tap: list | None) -> None:
         exchanges.append({"type": "exchange", "input": m, "status": 200, "reply": reply})
 
 
+def _case_trace(folder: Path, items: list[dict]) -> None:
+    text = "".join(json.dumps({**TRACE_ITEM, **item}) + "\n" for item in items)
+    (folder / "trace.jsonl").write_text(text)
+
+
 def _case_base(folder: Path, given: dict) -> None:
     """A sealed base test of a replay check, with its relay and tap records. If the case gives
     `backend`, the rows of its backend record, the base also has `manifest.json` and
@@ -643,6 +650,8 @@ def _case_base(folder: Path, given: dict) -> None:
         rows = record.Writer(folder / "backend.jsonl")
         for row in given["backend"]:
             rows.append(row)
+    if "trace" in given:
+        _case_trace(folder, given["trace"])
     seal.write(folder)
     if "change" in given:
         with (folder / given["change"]).open("a") as fh:
@@ -658,7 +667,12 @@ def _case_rows(
     for test in declared:
         name = test["name"]
         want = test["replay"]
-        pin = None if want is None else gate.base_pin(tests_dir, want["base"], want["recorded"])
+        records = "compared_records" in given["tests"].get(name, {})
+        pin = (
+            None
+            if want is None
+            else gate.base_pin(tests_dir, want["base"], want["recorded"], records=records)
+        )
         if name not in given["tests"]:
             rows.append(gate.ledger_row(name, None, given["errors"][name], None, pin))
             continue
@@ -680,6 +694,22 @@ def _case_rows(
         extra = ("trace.jsonl",) if name in linked else ()
         rows.append(gate.ledger_row(name, folder, None, pinned, pin, own, extra))
     return rows
+
+
+def _plan_copy(case: Path, data: bytes) -> bytes | None:
+    """The fixed plan of a case with the key `plan` (SPEC.md section 7.21)."""
+    given = json.loads((case / "case.json").read_text(encoding="utf-8"))
+    if "plan" not in given:
+        return None
+    gate_row = {"path": "gates/gate.json", "sha256": seal.sha256_of(data), "content": {}}
+    plan = {
+        "v": 1,
+        "subject": given["subject"],
+        "gates": [gate_row | {"groups": given["plan"]["groups"]}],
+        "retry": given["plan"]["retry"],
+        "previous": None,
+    }
+    return json.dumps(plan).encode()
 
 
 def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
@@ -716,6 +746,25 @@ def _case_run(case: Path, tmp_path: Path) -> tuple[bytes, dict, dict, dict]:
     if (case / "previous.json").exists():
         # The caller gives the SHA-256 of the earlier gate file (SPEC.md section 7.15, #857).
         ledger["previous_cases"] = seal.sha256_of((case / "previous.json").read_bytes())
+    if "plan" in given:
+        declared = gate.parse(data)
+        ledger["plan"] = given["plan"] | {
+            "sha256": seal.sha256_of(_plan_copy(case, data) or b""),
+            "path": "gates/gate.json",
+            "attempts": given["plan"]["retry"]["attempts"],
+        }
+        for key in ("groups", "retry"):
+            del ledger["plan"][key]
+        ledger["groups"] = []
+        for name, runs in given["runs"].items():
+            own = [t for t in declared if t["name"] == name]
+            later = [
+                _case_rows({**given, "tests": {name: ran}}, own, tests_dir, f"r{n}-", {}, set())
+                for n, ran in enumerate(runs, 2)
+            ]
+            ledger["groups"].append(
+                {"test": name, "tests": [row for rows in later for row in rows]}
+            )
     if "variants" in given:
         ledger["variants"] = []
         for variant, ran in zip(gate.parse_variants(data), given["variants"], strict=True):
@@ -740,11 +789,15 @@ def test_each_case_gives_its_result(case: Path, tmp_path: Path) -> None:
     old = previous.read_bytes() if previous.exists() else None
     if old is not None:
         expect["cases"]["previous_sha256"] = seal.sha256_of(old)
+    plan = _plan_copy(case, data)
+    if plan is not None:
+        expect["plan"]["sha256"] = seal.sha256_of(plan)
     covered: list[str] = []
-    found = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, covered)
+    found = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, covered, plan)
     assert found == expect
     # The result is the same with no summary.
-    assert gate.compute("gate-case", data, inputs, ledger, evidence, copies, old) == expect
+    again = gate.compute("gate-case", data, inputs, ledger, evidence, copies, old, plan_copy=plan)
+    assert again == expect
     # The summary and the line of the verdict have 10 lines at most.
     assert covered[0] == gate_coverage.HEAD and len(covered) <= 9
     if (case / "expect_coverage.json").exists():
@@ -1869,6 +1922,37 @@ def test_differential_run_has_no_entry_account_option(
         )
     assert error.value.code == 2
     assert "unrecognized arguments: --entry-account" in capsys.readouterr().err
+
+
+def test_an_untrusted_result_names_the_compared_records_as_entry_supplied(tmp_path: Path) -> None:
+    """The entry can supply each item of the compare (SPEC.md section 7.23)."""
+    case = tmp_path / "case"
+    shutil.copytree(ROOT / "conformance" / "gate" / "replay_records_changed", case)
+    trust = {"mode": "untrusted", "runner": "account"}
+    for file, where in (("gate.json", "untrusted"), ("case.json", trust)):
+        value = json.loads((case / file).read_text())
+        value["entry_trust"] = where
+        (case / file).write_text(json.dumps(value))
+    data, inputs, ledger, _ = _case_run(case, tmp_path)
+    evidence = gate.read_evidence(ledger)
+    result = gate.compute("gate-case", data, inputs, ledger, evidence)
+    supplied = result["tests"][0]["entry_supplied"]
+    assert {"replay_record_changed", "replay_record_no_data"} <= set(supplied)
+    del ledger["tests"][0]["replay"]["records"]
+    result = gate.compute("gate-case", data, inputs, ledger, evidence)
+    assert "replay_record_changed" not in result["tests"][0]["entry_supplied"]
+
+
+def test_a_ledger_that_does_not_declare_the_compared_records_fails_the_check(
+    tmp_path: Path,
+) -> None:
+    case = ROOT / "conformance" / "gate" / "replay_records_pass"
+    data, inputs, ledger, _ = _case_run(case, tmp_path)
+    del ledger["tests"][0]["replay"]["records"]
+    result = gate.compute("gate-case", data, inputs, ledger, gate.read_evidence(ledger))
+    text = "The ledger and the manifest do not declare the same compared records."
+    last = {"check": "changed_records", "verdict": "fail", "text": text}
+    assert result["tests"][0]["checks"][-1] == last
 
 
 EVIDENCE_CASES = json.loads((ROOT / "conformance/gate_entry_trust/evidence.json").read_bytes())

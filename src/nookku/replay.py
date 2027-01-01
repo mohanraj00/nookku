@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-from nookku import dashboard
+from nookku import dashboard, replay_records
 from nookku.audit import _anchors
 from nookku.record import Exchange, RecordError, loads, read_tap, turns
 
@@ -120,8 +120,9 @@ def _seal_files(old: Path) -> dict[str, Any]:
     return files
 
 
-def held_base(old: Path) -> dict[str, bytes]:
-    """The bytes of each file of COPIED in the base test `old`, from one read of each file.
+def held_base(old: Path, records: bool = False) -> dict[str, bytes]:
+    """The bytes of each file of COPIED in the base test `old`, from one read of each file. With
+    `records`, the app spec has compared records, so the trace of the base is one more file.
 
     The read does not follow a symlink, and each file must have the SHA-256 of the seal copy
     outside the test folder (SPEC.md section 7.4). Thus a file that changes after the check of
@@ -129,7 +130,7 @@ def held_base(old: Path) -> dict[str, bytes]:
     and a file that it does not name must not exist. Raise ReplayError if a file breaks a rule."""
     files = _seal_files(old)
     out: dict[str, bytes] = {}
-    for name in COPIED:
+    for name in (*COPIED, replay_records.TRACE) if records else COPIED:
         data = _held(old, name, files)
         if data is not None:
             out[name] = data
@@ -243,7 +244,7 @@ def base_files(folder: Path) -> dict[str, str]:
 
     return {
         name: seal.sha256_of((folder / BASE / name).read_bytes())
-        for name in COPIED
+        for name in (*COPIED, replay_records.TRACE)
         if (folder / BASE / name).is_file()
     }
 
@@ -573,7 +574,30 @@ def report(
             f"Match rule: {r['file']}: {r['name']}: {r['method']} {r['path']}: "
             f"the match ignored {rules}."
         )
-    return lines, {**data, "ignored": used}
+    data = {**data, "ignored": used}
+    if old is not None and old != new:
+        found = _records(old, new)
+        if found is not None:
+            # Only a test with compared records has the key (SPEC.md section 7.23).
+            lines.append(f"Compared records: {len(found)} findings.")
+            for f in found:
+                turn = "No turn" if f["turn"] is None else f"Turn {f['turn']}"
+                lines.append(f"{turn}: {f['check']}: {repr(f['detail'])[1:-1]}")
+            data["records"] = found
+    return lines, data
+
+
+def _records(old: Path, new: Path) -> list[dict[str, Any]] | None:
+    """The findings of the compared records of the new test, or None if its app spec has none."""
+    try:
+        manifest = loads((new / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    rows = replay_records.of_manifest(manifest)
+    if rows == []:
+        return None
+    sides = replay_records.read_trace(old), replay_records.read_trace(new)
+    return replay_records.of_bytes(rows, old.name, *sides)
 
 
 def _report(

@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from test_finding_record import _valid
 from test_gate import _case_run
+from test_gate_plan import log_of
 
 from nookku import commands, gate, gate_release, seal
 from nookku.cli import main
@@ -344,13 +345,28 @@ def test_the_text_rule_denies_a_release_record_and_lets_verify_pass() -> None:
     assert commands.DRIVE_TEXT.search("nookku gate release verify) ") is None
 
 
+def _log(plan: str, attempts: list) -> bytes:
+    rows: list[dict] = []
+    for path, number, gate_id, outcome, retry in attempts:
+        start = {"type": "start", "plan": plan, "path": path, "subject": SUBJECT}
+        rows.append(start | {"attempt": number, "retry": retry})
+        end = {"type": "end", "start": len(rows), "gate": gate_id, "result_sha256": None}
+        rows.append(end | {"outcome": outcome, "error": None})
+    return log_of(rows, None)
+
+
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
 def test_each_case_gives_its_record(case: Path) -> None:
     given = json.loads((case / "case.json").read_text("utf-8"))
     data = (case / "release.json").read_bytes()
     expect = json.loads((case / "expect_record.json").read_text("utf-8"))
     expect["release_sha256"] = seal.sha256_of(data)
-    found = gate_release.compute("release-case", data, given["named"], given["gates"])
+    planned = None
+    if "plan" in given:
+        plan = json.dumps(given["plan"]).encode()
+        sha = expect["plan"]["sha256"] = seal.sha256_of(plan)
+        planned = (plan, _log(sha, given["log"]))
+    found = gate_release.compute("release-case", data, given["named"], given["gates"], planned)
     assert found == expect
     assert _valid(found, SCHEMA)
 
@@ -368,7 +384,9 @@ def test_the_cases_cover_each_verdict_and_each_reason() -> None:
 def test_the_code_the_schema_and_the_spec_keep_the_pinned_fields() -> None:
     record = json.loads((CASES[0] / "expect_record.json").read_text("utf-8"))
     record["release_sha256"] = "ab" * 32
-    assert set(record) == set(PIN["fields"]) == set(SCHEMA["properties"])
+    more = set(PIN["optional_fields"])
+    assert set(record) == set(PIN["fields"])
+    assert set(SCHEMA["properties"]) == {*PIN["fields"], *more}
     assert SCHEMA["required"] == list(PIN["fields"])
     assert list(SCHEMA["properties"]["gates"]["items"]["required"]) == PIN["gate_keys"]
     optional = set(PIN["optional_gate_keys"])
@@ -384,6 +402,7 @@ def test_the_code_the_schema_and_the_spec_keep_the_pinned_fields() -> None:
     section = SPEC[SPEC.index("### 7.20 Release record") :]
     for name in [
         *PIN["fields"],
+        *more,
         *PIN["gate_keys"],
         *optional,
         *PIN["refused_keys"],
@@ -419,7 +438,7 @@ def test_each_outcome_has_its_pinned_exit_code_and_json_form(
     verdicts = PIN["fields"]["verdict"]["values"]
     found = (record | {"verdict": outcome}, None) if outcome in verdicts else (None, "It changed.")
 
-    def run(root: Path, path: Path, names: list[str]) -> Path:
+    def run(root: Path, path: Path, names: list[str], plan: str | None) -> Path:
         if outcome == "not valid":
             raise gate_release.ReleaseError("gates must be a list of 1 to 200 gate files")
         return folder

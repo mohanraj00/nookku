@@ -3,9 +3,10 @@
 Release: nookku 1.4.0. New in 0.7.0: the refusal of a gate file with the test key `answer_key`. New in 1.1.0: the command `nookku gate release`. New in 1.2.0: the options `--entry-account`, `--entry-trust` and `--no-entry-supplied`, and the gate file key `entry_trust`. New in 1.3.0: the option `--entry-pod`, and the test key `answers` of a gate file. New in 1.4.0: the option `--variant`, and the key `variants` of a gate file.
 
 ```text
-nookku gate run FILE --subject DIGEST [--previous-cases SHA256] [--variant NAME=DIGEST ...] [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate run FILE --subject DIGEST [--previous-cases SHA256] [--variant NAME=DIGEST ...] [--plan SHA256 [--retry-reason TEXT]] [--entry-account NAME | --entry-pod] [--root PATH] [--tests-dir PATH] [--json]
 nookku gate verify [GATE] [--entry-trust untrusted] [--no-entry-supplied] [--root PATH] [--tests-dir PATH] [--json]
-nookku gate release FILE --gate ID [--gate ID ...] [--root PATH] [--json]
+nookku gate plan FILE --subject DIGEST [--previous SHA256 --reason TEXT] [--root PATH] [--tests-dir PATH] [--json]
+nookku gate release FILE --gate ID [--gate ID ...] [--plan SHA256] [--root PATH] [--json]
 nookku gate release verify [RECORD] [--root PATH] [--json]
 ```
 
@@ -15,7 +16,7 @@ nookku gate release verify [RECORD] [--root PATH] [--json]
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `COMMAND` | required | `run`, `verify` or `release`. The section [`nookku gate release`](#nookku-gate-release) gives `release`. |
+| `COMMAND` | required | `run`, `verify`, `plan` or `release`. The sections [`nookku gate plan`](#nookku-gate-plan) and [`nookku gate release`](#nookku-gate-release) give the last 2. |
 
 The flags of `run` and `verify`:
 
@@ -27,6 +28,8 @@ The flags of `run` and `verify`:
 - `--subject DIGEST`, for `run` only: the digest of the tested thing, 1 to 512 characters. It is required. Nookku does not interpret it.
 - `--previous-cases SHA256`, for `run` only: the SHA-256 of the earlier gate file that `previous` of the [required cases](../../how-to/list-the-required-cases.md) names. A gate file with `previous` requires it. The option comes in the next minor release after 1.4.0.
 - `--variant NAME=DIGEST`, for `run` only: the digest of a fault variant of the gate file. Give it one time for each variant. A gate file with the key `variants` requires it ([how-to](../../how-to/check-that-a-gate-finds-a-fault.md)). A digest cannot be the subject. The option is new in 1.4.0.
+- `--plan SHA256`, for `run` only: the digest of the fixed plan that `nookku gate plan` printed. The run then adds an attempt to the local log. The option comes in the next minor release after 1.4.0.
+- `--retry-reason TEXT`, for `run` with `--plan` only: why you run the gate file again. Each attempt after attempt 1 requires it.
 - `GATE`, for `verify` only: a gate id or a gate folder. The default is the newest gate folder: the folder in `.nookku/gates/` with the latest modification time. That can be the folder of an earlier gate run, so a controller gives the gate id that the current `nookku gate run` printed ([the gate result contract](../gate-result.md#the-json-output-of-nookku-gate-verify)).
 - `--root PATH`: the project. The default is the current folder.
 - `--tests-dir PATH`: the [tests folder](../cli.md#the-tests-folder). The default is `$NOOKKU_TESTS_DIR`, else `.nookku/tests`.
@@ -37,7 +40,7 @@ The flags of `run` and `verify`:
 | `run` | 0 | The verified aggregate verdict is `pass`. |
 | | 1 | The aggregate verdict is `fail`, or the result cannot be sealed or verified. |
 | | 3 | The aggregate verdict is `inconclusive`: a call of a test failed for a provider limit or a refused service, and no good call followed it ([SPEC.md section 8.13](../../../SPEC.md#813-outside-failures)). Run the gate again. |
-| | 2 | The gate file, the subject, the digest of a variant, the earlier list of cases, the tests folder or the egress answer is not valid. No test ran. |
+| | 2 | The gate file, the subject, the digest of a variant, the earlier list of cases, the tests folder, the plan, the log of the attempts or the egress answer is not valid, or the plan does not permit the attempt. No test ran. The exit code is also 2 if the log became not valid during the run. |
 | `verify` | 0 | The result can be used, and its verdict is `pass`. |
 | | 1 | The result can be used, and its verdict is `fail`. |
 | | 3 | The result can be used, and its verdict is `inconclusive`. The output gives the count of the inconclusive tests. |
@@ -112,6 +115,18 @@ Limits on a check with no source: 1 (backend_error in stock-questions).
 Gate verdict: pass. Subject: sha256:ab12cd34
 ```
 
+## `nookku gate plan`
+
+`nookku gate plan` fixes the plan of gate runs before the first run ([SPEC.md section 7.21](../../../SPEC.md#721-gate-plan)). It reads a plan file, writes `.nookku/plans/<digest>.json` and prints the digest. It runs no test. [Plan the runs of a gate](../../how-to/plan-the-runs-of-a-gate.md) gives the steps. The command comes in the next minor release after 1.4.0. The relay denies it from the model.
+
+- `FILE`: the plan file. It is required.
+- `--subject DIGEST`: the digest of the tested thing. It is required, and each run of the plan must give the same one.
+- `--previous SHA256` and `--reason TEXT`: the digest of the earlier plan, and why the plan changed. The two are required if the log has an attempt of this subject and one of these gate files with another plan.
+- `--root PATH`, `--tests-dir PATH`: as for `run`.
+- `--json`: print one JSON object on one line: `{"plan": ..., "value": ...}`, or `{"error": ...}`. `plan` is the digest, and `value` is the fixed plan.
+
+The exit code is 0 if the plan is written, and 2 if the plan file, a gate file or an option is not valid.
+
 ## `nookku gate release`
 
 `nookku gate release` writes one sealed release record for the gate results of one subject ([SPEC.md section 7.20](../../../SPEC.md#720-release-record)). A release file declares the release ID, the subject digest and the required gate files, each by path and by SHA-256. You name each gate result with `--gate`. The command never selects a gate result by time. It verifies each named gate result as `nookku gate verify` does, and checks its subject and the SHA-256 of its gate file. The record folder is `.nookku/releases/<record id>/`. The command then verifies the record as `nookku gate release verify` does. Only a person runs `nookku gate release`: the relay denies it from the model, with each policy. [Gate a release](../../how-to/gate-a-release.md#bind-the-gate-results-of-a-release) shows the steps.
@@ -122,6 +137,7 @@ The arguments of `release`:
 
 - `FILE`: the release file. It is required. With the word `verify` in its place, the command verifies a record. To name a release file with the name `verify`, write `./verify`.
 - `--gate ID`: a gate ID in `.nookku/gates/`, one time for each gate result. It is required. A path is not a gate ID.
+- `--plan SHA256`: the digest of the fixed plan of the gate runs. The record then has the plan and the local log of the attempts. The release verdict is `fail` if a named gate result is not the last attempt of its gate file. The option comes in the next minor release after 1.4.0.
 - `RECORD`, for `verify` only: a record ID or a record folder. The default is the newest record folder.
 - `--root PATH`: the project. The default is the current folder.
 - `--json`: print one JSON object on one line, with the form of `nookku gate verify --json`: `{"gate": ..., "result": ...}`, or `{"gate": ..., "error": ...}`. `gate` is the path of the record folder, `result` is the object of `record.json`, and `error` is the reason. An object with `error` has no `gate` if the command stops before it has a record folder.
@@ -131,7 +147,7 @@ The arguments of `release`:
 | `release` | 0 | The verified release verdict is `pass`: each required gate file has one gate result with the verdict `pass`. |
 | | 1 | The release verdict is `fail`, or the record cannot be verified. |
 | | 3 | The release verdict is `inconclusive`: no gate result fails, and one is `inconclusive`. Run that gate again. |
-| | 2 | The release file or a gate ID is not valid. No record is written. |
+| | 2 | The release file, a gate ID, the plan or the log of the attempts is not valid. No record is written. |
 | `verify` | 0 | The record can be used, and its verdict is `pass`. |
 | | 1 | The record can be used, and its verdict is `fail`. |
 | | 3 | The record can be used, and its verdict is `inconclusive`. |

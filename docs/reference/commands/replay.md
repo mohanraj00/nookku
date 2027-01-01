@@ -26,6 +26,8 @@ A request matches a recorded call only if it has the same method, path, query an
 
 A body rule works only on a JSON body. The manifest records the rules, and `replay` prints a line `Match rule: ...` for each call whose match ignored a value. With no rule, the match is exact.
 
+If your app spec has a [`Compared records`](../app-spec.md#compared-records) table, `replay` also compares the declared records of the 2 tests, for example the receipt of an order. It prints `Compared records: <n> findings.` and 1 line for each finding. With `--json`, the key `records` has the findings. With `--recorded`, the default limit of `replay_record_changed` and of `replay_record_no_data` is also 0. This table is not in a release yet.
+
 `--recorded` needs a base test with an intact [seal](../glossary.md#seal). It does not start if the test has a stdio MCP server or a database with a proxy, because the replay has no player for these parts.
 
 | Flag | Default | Meaning |

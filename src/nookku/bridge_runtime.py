@@ -30,6 +30,7 @@ from nookku import (
     model_api,
     otlp,
     replay,
+    replay_records,
     script,
     simulated_user,
 )
@@ -116,7 +117,14 @@ def running(
         "trace_points_unread": config.trace_points_unread,
         "verdict": config.verdict
         if play_base is None
-        else {**config.verdict, "limits": {**replay.LIMITS, **config.verdict["limits"]}},
+        else {
+            **config.verdict,
+            "limits": {
+                **replay.LIMITS,
+                **(replay_records.LIMITS if config.compared_records else {}),
+                **config.verdict["limits"],
+            },
+        },
         # A replay with the recorded backends: the base test and the SHA-256 of each copied base
         # record (SPEC.md section 7.10).
         "replay": None
@@ -127,6 +135,8 @@ def running(
         "answer_key": config.answer_key,
         # The actions that need an approval (SPEC.md section 7.18).
         "approvals": config.approvals,
+        # The app records that a replay compares (SPEC.md section 7.23).
+        replay_records.KEY: config.compared_records,
         # The search call of the retrieval check, or None (SPEC.md section 7.17).
         "retrieval": config.retrieval,
         # How the entry ended. The bridge knows it after the stop (SPEC.md section 7.2).
