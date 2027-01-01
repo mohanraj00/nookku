@@ -1998,16 +1998,16 @@ A total above its limit is a problem and not an object of `reasons`, because ver
 | `Findings with no limit` | The count of the findings of the checks of section 8.6 that have no limit in their test, and the names of the checks. If such a check has no valid count in a test, the line names the check and the test, because the count is not known. |
 | `Graded turns` | The count of the messages whose reply or search an answer key checked, and the count of all the messages of the scripts. A turn is graded if `answers` or `retrieval` of `findings.json` has a row for it. A graded turn can have a wrong answer. |
 | `Limits on a check with no source` | The count of the limits on a check that `no_source` of `findings.json` names (section 8.6), each with its test. Such a limit passes, and it shows nothing. |
-| `Tests not in these counts` | Only if a test gives no count: it did not run, its records changed, or its records are not those of the declared script and entry. This is the rule of a total limit. |
+| `Tests not in these counts` | Only if a test gives no count: it did not run, its records changed, or its records are not those of the declared script and entry. |
 
 - A limit of a test comes from the app spec, the `limits` of the gate file or a total limit whose tests include the test. The default limits of a recorded test also apply.
 - A link of a required case with `must_pass` limits only the message of its question. A finding of that message is not in `Findings with no limit`. A finding of the same check in another message is in it, if the check has no other limit.
-- A line names 8 items at most, and then it gives the count of the others.
+- The checks are in the order of the table of section 8.6, and then the model issue classes. A line names 8 items at most, and then it gives the count of the others.
 - The tests of the fault variants are not in the summary.
 - `nookku gate verify` computes the summary from the bytes that it verified. It reads no file again. If the result cannot be used, there is no summary.
 - The summary changes no verdict and no exit code. It is not in `result.json` and not in the JSON output. A summary with no gap does not show that the agent is correct in general.
 
-The cases `coverage_*` in [`conformance/gate/`](conformance/gate/) give the lines in `expect_coverage.json`: a wrong answer with no limit, messages that no key checks, a limit on a backend check with no backend record, a recorded test with no gap, and a total limit and a required case that limit only a part of the tests.
+The cases `coverage_*` in [`conformance/gate/`](conformance/gate/) give the lines in `expect_coverage.json`: a wrong answer with no limit and messages that no key checks, a limit on a backend check with no backend record, a recorded test with no gap, a total limit and a required case that limit only a part of the findings, and an action that no required case limits.
 
 **Verify.** `nookku gate verify [GATE] [--root DIR] [--tests-dir PATH] [--json] [--entry-trust untrusted] [--no-entry-supplied]` checks a gate result. `GATE` is a gate id or the path of a gate folder. Without it, the command checks the newest gate folder. A process uses the result only if each of these is true, else the result cannot be used:
 

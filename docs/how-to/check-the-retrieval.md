@@ -177,7 +177,14 @@ nookku gate run gate.json --subject sha256:ab12cd34
 hosted (20261211-155057-8d04): pass.
 offline (20261211-155100-d4ce): fail. verdict: Verdict: fail. retrieval_miss: 1, the limit is 0.; limits: retrieval_miss: 1, the limit is 0.
 Total retrieval_miss in all tests: 1, fail. The limit is 0.
+Required cases: unknown. The gate file has no list of required cases.
 Problem: The total of retrieval_miss in all tests is 1, the limit is 0.
+What this result covers:
+Tests that ran: 2 live, 0 recorded.
+Checks with a limit: 4 (agent_error, answer_key_mismatch, answer_key_missing, retrieval_miss).
+Findings with no limit: 0.
+Graded turns: 6 of 6.
+Limits on a check with no source: 0.
 Gate verdict: fail. Subject: sha256:ab12cd34
 ```
 
