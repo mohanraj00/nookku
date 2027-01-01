@@ -25,6 +25,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 
 - [Test your own app](how-to/test-your-app.md): from the install to the results of a first [test](reference/glossary.md#test), with the expected output of each step.
 - [Connect your own agent](how-to/connect-your-agent.md): write the [entry](reference/glossary.md#entry) and the configuration, use `nookku.agent.serve()`, and run `nookku check`.
+- [Test a browser app or a device app](how-to/test-a-browser-or-device-app.md): give the URLs of the proxies to an app in a browser page or on a device, and record its calls.
 - [Use the HTTP tap](how-to/http-tap.md): put the [tap](reference/glossary.md#tap) in front of an agent that is already an HTTP server.
 - [Test a streaming agent](how-to/test-a-streaming-agent.md): join the stream in the entry, or use the HTTP tap with the `openai` adapter.
 - [Isolate an Agent SDK session](how-to/isolate-agent-sdk.md): give the app's model only the tools of the app.
