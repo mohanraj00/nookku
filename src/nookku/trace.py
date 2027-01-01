@@ -129,6 +129,8 @@ CHECKS = (
     "other_without_span",
     "egress_not_in_discovery",
     "egress_denied",
+    "ingress_without_exchange",
+    "ingress_refused",
     "model_error",
     "turn_without_model",
     "item_between_turns",
@@ -1265,7 +1267,8 @@ def build(folder: Path) -> dict[str, Any]:
         items += found
     keys = trace_keys(manifest)
     egress_info, egress_found = egress_findings(folder, manifest, keys, spans)
-    ingress_info = ingress_counts(folder, manifest, spans)
+    ingress_info, ingress_found = ingress_findings(folder, manifest, spans)
+    egress_found += ingress_found
     exported = None
     if (folder / openinference.FILE).exists():
         exported = openinference.read(folder / openinference.FILE)
@@ -1425,16 +1428,18 @@ def egress_findings(
     return info, out
 
 
-def ingress_counts(
+def ingress_findings(
     folder: Path, manifest: dict[str, Any], spans: list[tuple[float, float]]
-) -> dict[str, Any] | None:
-    """The counts of ingress.jsonl in a test folder (SPEC.md section 8.12), or None if the folder
-    has no such file. A span of a later format version raises RecordError."""
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """The counts and the findings of ingress.jsonl in a test folder (SPEC.md section 8.12), or
+    None and no findings if the folder has no such file. A span of a later format version
+    raises RecordError."""
     path = folder / ingress_spans.FILE
     if not path.exists():
-        return None
+        return None, []
     start, end = manifest.get("started"), manifest.get("ended")
-    return ingress_spans.read(path, start, end, lambda ts: _turn(ts, spans), len(spans))
+    kept, info = ingress_spans.read(path, start, end, lambda ts: _turn(ts, spans), len(spans))
+    return info, ingress_spans.findings(kept, spans)
 
 
 def summary(report: dict[str, Any]) -> str:

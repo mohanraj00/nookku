@@ -1190,6 +1190,8 @@ def counts(**n: int) -> dict:
         "other_without_span",
         "egress_not_in_discovery",
         "egress_denied",
+        "ingress_without_exchange",
+        "ingress_refused",
         "model_error",
         "turn_without_model",
         "item_between_turns",
@@ -8383,7 +8385,19 @@ EGRESS_VERSION_CASE = {
 # 20 and 30 to 40. The spans: 2 requests in turn 1 (one with no `v`), 3 requests in turn 2 (one
 # from another caller, one with the status 502), 1 refused request between the turns, 2 spans
 # outside the window, 1 line that is not JSON, 1 span with no time, 1 span with a status that is a
-# string and 1 blank line. The spans add no finding and no item.
+# string and 1 blank line. Each turn has 1 exchange, so lines 2, 5 and 12 have no exchange: each
+# comes after another `ok` request of its turn. Line 3 is a refused request in no turn.
+def ingress_finding(check: str, turn: int | None, line: int, detail: str) -> dict:
+    return {
+        "check": check,
+        "turn": turn,
+        "detail": detail,
+        "harness": "ingress",
+        "session": "",
+        "source": {"file": "ingress.jsonl", "line": line},
+    }
+
+
 def ingress_span(t: float, status: int = 200, outcome: str = "ok", **fields: Any) -> dict:
     """One ingress span, with the fields of the App ingress span of Koodam (contract v1) and toy
     shop labels. The reader uses `v`, `time`, `status` and `outcome` only."""
@@ -8424,8 +8438,33 @@ INGRESS_SPANS_CASE = {
     "findings": {
         **EGRESS_SPANS_CASE["findings"],
         "egress": None,
-        "counts": counts(),
-        "findings": [],
+        "counts": counts(ingress_without_exchange=3, ingress_refused=1),
+        "findings": [
+            ingress_finding(
+                "ingress_without_exchange",
+                1,
+                2,
+                "a request with the status 200: each exchange at its time has another request",
+            ),
+            ingress_finding(
+                "ingress_without_exchange",
+                2,
+                5,
+                "a request with the status 200: each exchange at its time has another request",
+            ),
+            ingress_finding(
+                "ingress_without_exchange",
+                2,
+                12,
+                "a request with the status 502: each exchange at its time has another request",
+            ),
+            ingress_finding(
+                "ingress_refused",
+                None,
+                3,
+                "the ingress refused a request: status 401 (signature)",
+            ),
+        ],
         "ingress": {
             "file": "ingress.jsonl",
             "rows": 11,
@@ -8434,6 +8473,107 @@ INGRESS_SPANS_CASE = {
             "turns": [2, 3],
             "no_turn": 1,
             "ignored": {"outside_window": 2, "invalid_json": 1, "invalid": 2, "blank": 1},
+        },
+    },
+}
+
+# The example of #646: 3 messages through the tap and 4 `ok` requests. The request at 25 is at the
+# time of no exchange.
+INGRESS_WITHOUT_EXCHANGE_CASE = {
+    "tap": [window(10, 20), window(30, 40), window(50, 60)],
+    "manifest": EGRESS_SPAN_MANIFEST,
+    "sessions": {},
+    "ingress": [ingress_span(t) for t in (11, 25, 31, 51)],
+    "trace": [],
+    "findings": {
+        **EGRESS_SPANS_CASE["findings"],
+        "turns": 3,
+        "egress": None,
+        "counts": counts(ingress_without_exchange=1),
+        "findings": [
+            ingress_finding(
+                "ingress_without_exchange",
+                None,
+                2,
+                "a request with the status 200: no exchange of the test is at its time",
+            ),
+        ],
+        "ingress": {
+            "file": "ingress.jsonl",
+            "rows": 4,
+            "spans": 4,
+            "outcomes": {"ok": 4},
+            "turns": [1, 1, 1],
+            "no_turn": 1,
+            "ignored": {},
+        },
+    },
+}
+
+# A refused request in turn 1 takes no exchange: the `ok` request of the same turn has it. The
+# app answers 401 to the request of turn 2. Its outcome is `ok`, so the ingress did not refuse it.
+INGRESS_REFUSED_CASE = {
+    "tap": [window(10, 20), window(30, 40)],
+    "manifest": EGRESS_SPAN_MANIFEST,
+    "sessions": {},
+    "ingress": [ingress_span(11, 401, "signature"), ingress_span(12), ingress_span(31, 401)],
+    "trace": [],
+    "findings": {
+        **EGRESS_SPANS_CASE["findings"],
+        "egress": None,
+        "counts": counts(ingress_refused=1),
+        "findings": [
+            ingress_finding(
+                "ingress_refused",
+                1,
+                1,
+                "the ingress refused a request: status 401 (signature)",
+            ),
+        ],
+        "ingress": {
+            "file": "ingress.jsonl",
+            "rows": 3,
+            "spans": 3,
+            "outcomes": {"ok": 2, "signature": 1},
+            "turns": [2, 1],
+            "no_turn": 0,
+            "ignored": {},
+        },
+    },
+}
+
+# A second message: the window of turn 2 (20 to 40) starts in the window of turn 1 (10 to 30). The
+# file is not in the order of the times. The request at 11 takes turn 1, and the request at 21
+# takes turn 2, also if 21 is in the 2 windows. The request at 35 has no exchange.
+INGRESS_SECOND_MESSAGE_CASE = {
+    "tap": [window(10, 30), window(20, 40)],
+    "manifest": EGRESS_SPAN_MANIFEST,
+    "sessions": {},
+    "ingress": [ingress_span(35), ingress_span(21), ingress_span(11)],
+    "trace": [],
+    "findings": {
+        **EGRESS_SPANS_CASE["findings"],
+        "egress": None,
+        "counts": counts(ingress_without_exchange=1),
+        "findings": [
+            ingress_finding(
+                "ingress_without_exchange",
+                2,
+                1,
+                "a request with the status 200: each exchange at its time has another request",
+            ),
+        ],
+        "second_messages": [
+            {"turn": 2, "during": 1, "after": 10.0, "reply_first": False, "calls_cut": 0}
+        ],
+        "ingress": {
+            "file": "ingress.jsonl",
+            "rows": 3,
+            "spans": 3,
+            "outcomes": {"ok": 3},
+            "turns": [2, 1],
+            "no_turn": 0,
+            "ignored": {},
         },
     },
 }
@@ -9851,6 +9991,9 @@ TRACE_CASES = {
     "egress_spans_version_three": EGRESS_VERSION_CASE,
     "ingress_spans": INGRESS_SPANS_CASE,
     "ingress_spans_version_two": INGRESS_VERSION_CASE,
+    "ingress_without_exchange": INGRESS_WITHOUT_EXCHANGE_CASE,
+    "ingress_refused": INGRESS_REFUSED_CASE,
+    "ingress_second_message": INGRESS_SECOND_MESSAGE_CASE,
     "openinference_toy_shop": OPENINFERENCE_CASE,
 }
 
