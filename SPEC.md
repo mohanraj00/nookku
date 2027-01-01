@@ -433,6 +433,7 @@ The follow-up capture records a title-description schema match, without request 
   - `gates/`, the gate results (section 7.15);
   - `differentials/`, the results of the differential runs (section 7.19);
   - `releases/`, the release records (section 7.20);
+  - `persona-runs/`, the persona reports (section 7.24);
   - `current.json`, `mode`, `relay.jsonl`, `tap.jsonl`, `ending.json`, `page.json`, `page.lock`, `send.lock`, `tests-dirs.json`, `refusals.jsonl` (section 7.8) and `runs/`;
   - `seals/`, the seal copies in the nookku home.
 
@@ -453,7 +454,7 @@ The follow-up capture records a title-description schema match, without request 
 
   Each match ignores case, because the file system of macOS and Windows ignores case. If the project has no `.nookku/` folder, the relay applies only this deny and writes no record, so that the model cannot write a weak policy before the first test. Like each deny, it is best effort: a command can change the file with a name that the relay does not see. The manifest records the policy of each test.
 - **Entry.** During a test, the relay denies a model tool call, except file tools, that names the entry and does not pass the read check. The names of the entry are the base name of each entry argument with the file type `.py`, `.js`, `.mjs`, `.cjs`, `.ts`, `.sh` or `.rb`, and the argument after `-m`. The relay looks for each name in the input, and in each word of a shell command after it removes the quotes and escapes. A word with `*`, `?` or `[` matches a name as a glob. An entry with no such argument, for example `npm run agent`, has no names.
-- **Drive commands.** Only a person starts, ends or drives a test. The relay denies a model shell command, or the text of `write_stdin`, that runs `nookku start`, `nookku end`, `nookku hook`, `nookku run`, `nookku chat` (also with its old name `page`), `nookku script`, `nookku replay`, `nookku gate` (except `nookku gate verify` and `nookku gate release verify`), `nookku differential` (except `nookku differential verify`), `nookku adjudicate`, `nookku evaluation`, `nookku mode` with `on`, `off`, `start` or `end`, or `nookku init --remove`, also with a short form of the flag such as `--rem`. `init --remove` removes the project hooks, so the next message would go to the model. `nookku chat` prints the page URL with its token, so a model that runs it could send messages as the tester. `nookku script save` writes a saved script (section 7.10), so a model that runs it could change the messages of the next scripted test. `nookku replay` runs a scripted test, so the relay denies it with each policy, also with the policy key `scripts` set to `model`. `nookku gate` runs a set of scripted tests (section 7.15), so the relay denies it the same way. Only `gate verify` as the first word after `gate` passes, and `gate release verify` with no flag between its words (section 7.20). `nookku differential` runs 2 scripted tests (section 7.19), so the relay denies it the same way. Only `differential verify` as the first word after `differential` passes. `nookku adjudicate` writes the decision of a person about an answer key mismatch (section 7.17), and it can change a verdict from `fail` to `pass`, so the relay denies it with each policy. `nookku evaluation` writes the issue rows of an evaluation and sets their author type (section 9.4), so the relay denies it the same way. The shell can change a word before `nookku` gets it, for example in `C=adjudicate; nookku "$C"`. A word is an expanded word if it has `$`, a backquote, `*`, `?`, `[` or `{`. The relay cannot know the subcommand of an expanded word, so it denies a `nookku` command, also as `python -m nookku`, if the first word that is not an option is an expanded word, if a word after `mode` is an expanded word, or if an argument of `init` is an expanded word. The deny reason is `nookku: the shell expands a word of this nookku command, so the relay cannot know its subcommand. Only a person drives a test. Write each word of the command as plain text.` An expanded word after a subcommand that is a plain word and not `mode` or `init` passes, for example `nookku audit "$TEST"`. In the text of a command that the relay cannot parse, a word with a quote or a backslash is also an expanded word. The relay knows a `nookku` command only by its program name as a plain word. It does not know a program name that comes from a variable, as SECURITY.md says: the deny is best effort. It also denies a command that imports the package: `import nookku`, `from nookku`, `import_module("nookku...")`, `__import__("nookku...")` or `python -m nookku.<module>`. The deny applies with a test, with no test, and in a project with no state folder.
+- **Drive commands.** Only a person starts, ends or drives a test. The relay denies a model shell command, or the text of `write_stdin`, that runs `nookku start`, `nookku end`, `nookku hook`, `nookku run`, `nookku chat` (also with its old name `page`), `nookku script`, `nookku replay`, `nookku gate` (except `nookku gate verify` and `nookku gate release verify`), `nookku differential` (except `nookku differential verify`), `nookku persona` (except `nookku persona verify`), `nookku adjudicate`, `nookku evaluation`, `nookku mode` with `on`, `off`, `start` or `end`, or `nookku init --remove`, also with a short form of the flag such as `--rem`. `init --remove` removes the project hooks, so the next message would go to the model. `nookku chat` prints the page URL with its token, so a model that runs it could send messages as the tester. `nookku script save` writes a saved script (section 7.10), so a model that runs it could change the messages of the next scripted test. `nookku replay` runs a scripted test, so the relay denies it with each policy, also with the policy key `scripts` set to `model`. `nookku gate` runs a set of scripted tests (section 7.15), so the relay denies it the same way. Only `gate verify` as the first word after `gate` passes, and `gate release verify` with no flag between its words (section 7.20). `nookku differential` runs 2 scripted tests (section 7.19), so the relay denies it the same way. Only `differential verify` as the first word after `differential` passes. `nookku persona` runs a group of tests with a simulated user (section 7.24), so the relay denies it the same way. Only `verify` as the first word after `persona` passes. `nookku adjudicate` writes the decision of a person about an answer key mismatch (section 7.17), and it can change a verdict from `fail` to `pass`, so the relay denies it with each policy. `nookku evaluation` writes the issue rows of an evaluation and sets their author type (section 9.4), so the relay denies it the same way. The shell can change a word before `nookku` gets it, for example in `C=adjudicate; nookku "$C"`. A word is an expanded word if it has `$`, a backquote, `*`, `?`, `[` or `{`. The relay cannot know the subcommand of an expanded word, so it denies a `nookku` command, also as `python -m nookku`, if the first word that is not an option is an expanded word, if a word after `mode` is an expanded word, or if an argument of `init` is an expanded word. The deny reason is `nookku: the shell expands a word of this nookku command, so the relay cannot know its subcommand. Only a person drives a test. Write each word of the command as plain text.` An expanded word after a subcommand that is a plain word and not `mode` or `init` passes, for example `nookku audit "$TEST"`. In the text of a command that the relay cannot parse, a word with a quote or a backslash is also an expanded word. The relay knows a `nookku` command only by its program name as a plain word. It does not know a program name that comes from a variable, as SECURITY.md says: the deny is best effort. It also denies a command that imports the package: `import nookku`, `from nookku`, `import_module("nookku...")`, `__import__("nookku...")` or `python -m nookku.<module>`. The deny applies with a test, with no test, and in a project with no state folder.
   - The relay finds the program after variable assignments, after the launchers `env`, `exec`, `nohup`, `time`, `command`, `sudo`, `uvx`, `uv run` and `pipx run`, in `python -m nookku`, and in the code of `sh -c` or `bash -lc`. If the check cannot parse the command, the relay reads its text. A command that passes the read check does not import the package, for example `grep "import nookku"`. The body of a here-document that is data does not count.
   - A launcher option can take a value, for example `uv run --python python3 nookku start`. After a launcher, the relay reads each later word that runs `nookku`, `python` or a shell. The `env` option `-S` or `--split-string` holds a command, for example `env -S 'nookku start'`, so the relay reads the text from that option. The text of a variable value, for example `env NOTE='nookku start' echo ok`, does not drive a test.
   - The module of `python -m` can be attached, as in `-mnookku`, or follow a group of flags, as in `-Im nookku`. The value of `-W`, `-X` or `--check-hash-based-pycs` is not the script. The code of `sh -c` can follow `--`.
@@ -2590,6 +2591,66 @@ Thus a change of a named `result.json` after the record makes the record unusabl
 **The relay.** `nookku gate release` writes a record that a release job trusts, so the relay denies it from the model, with each policy (section 5, "Drive commands"). `nookku gate release verify` passes, because it only reads. It passes only with no flag between `release` and `verify`, because a flag value can be the word `verify`. The guard denies a model write to `releases/` (section 5).
 
 The cases in [`conformance/release/`](conformance/release/) give the release file, the facts of each named gate result and the expected `record.json`: 2 gate results that pass, 2 that pass of which one has `entry_trust`, the same with the `entry_trust` of the pod runner (section 7.15), one that fails, one that is inconclusive, one that fails and one that is inconclusive, a required gate file with no gate result, and a gate result for each reason of refusal. The tests of [`tests/test_gate_release.py`](tests/test_gate_release.py) run the commands on sealed gate folders. The cases `shell_runs_a_gate_release`, `shell_verifies_a_gate_release` and `other_tool_writes_a_release_record` of [`conformance/guard/`](conformance/guard/) give the deny of the relay and of the guard.
+
+### 7.24 Persona group
+
+A persona group runs a set of persona files, each with a number of repeats, and counts the proved goals (#847). Each run is a normal sealed test with a simulated user (section 7.10). A simulated user is a model, so 2 runs are different. Thus the report has no `pass` and no `fail`. A gate run (section 7.15) and a release record (section 7.20) do not take it, and it is not a part of a green gate.
+
+**The group file.** A JSON object in UTF-8 with only these keys, and with no repeated key:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `v` | integer | `1` |
+| `personas` | list | 1 to 50 objects, each with only `name`, `persona` and `repeats`. |
+| `name` | string | 1 to 64 characters of `a-z`, `0-9` and `_`. Each name is unique in the file. |
+| `persona` | string | The path of a persona file, from the folder of the group file. The file must have `proofs` (section 7.10). |
+| `repeats` | integer | The number of runs, from 1 to 200. |
+
+50 and 200 are chosen values.
+
+**Run.** `nookku persona run <group file> --subject <digest> [--entry <name>] [--root DIR] [--tests-dir PATH] [--json]`:
+
+1. It checks the subject with the rule of section 7.15, reads the group file and each persona file, and reads the egress answer (section 7.11). Each backend of a proof must be in the answer. If one of these is not valid, it runs no test, writes no folder and exits with 2.
+2. It makes the folder `.nookku/persona-runs/<id>/`. The id is `persona-<date>-<time>-<8 hex digits>`.
+3. It runs each persona in the order of the file with the steps of `nookku run --persona`. Before each test, it writes `inputs/<name>.json` again from the bytes that it read. Each test uses the same egress answer, and the run removes the answer at its end. If a test does not start, the run records the error and continues. It prints 1 line to stderr after each test.
+4. It writes `group.json`, `inputs/`, `run.json` and `result.json`, and seals the folder (section 7.4).
+5. It verifies the report as below and prints it.
+
+If the command stops before step 4, no report exists. The tests that ended stay as sealed tests.
+
+`run.json` has `v` (`1`), `run` (the id), `tests_dir`, `subject`, `entry`, `runner` (`harness` and `command`, as in `simulated_user.json`), `prompt_sha256` and `runs`. `prompt_sha256` is the SHA-256 of the system prompt and of the prompts for fixed inputs, so it changes with the prompt template. Each row of `runs` has `persona`, `repeat`, `test`, `error` and `files`, the SHA-256 of `manifest.json`, `persona.json` and `simulated_user.json` of the test.
+
+**The result of a run.** `simulated_user.json` gives `goal_claimed`, `goal_proved`, `outcomes`, `stop` and `stop_reason` (section 7.10). A run with no usable result is a technical stop, and its goal is `inconclusive`:
+
+| `stop_reason` | Cause |
+|---|---|
+| `not_started` | The test did not start. |
+| `evidence_not_valid` | The seal of the test is not intact with a `same` copy, a file is not the file of `run.json`, or the persona copy is not the persona file of the group. |
+| `no_outcome` | `simulated_user.json` does not have the outcomes of the proofs. |
+| `other_runner` | The config changed the runner during the group run. |
+
+**The counts.** `goal` of the group and of each persona, and each object of `outcomes` of a persona, have these keys:
+
+| Key | Meaning |
+|---|---|
+| `runs` | The planned runs, N. |
+| `proved`, `unproved`, `inconclusive` | The runs with this result. Their sum is N. |
+| `counted` | The runs with no technical stop. |
+| `counted_proved` | The proved runs in `counted`. |
+| `rate` | The headline: `counted_proved / counted`, or `null` if `counted` is 0. |
+| `stopped_proved` | The proved runs with a technical stop. They are in `proved` and not in `rate`. |
+| `rate_of_all_runs` | `proved / runs`. |
+| `range` | The Wilson score interval of `rate` at 95% (z = 1.96), or `null` if `counted` is 0. `goal` of the group has no `range`. |
+
+Each rate and limit has 4 decimal places. The 2 parts of the headline use one rule: both leave out each run with a technical stop. A complete match stays proved after a technical stop (section 7.10). If the rate left out only the runs with no match, it would be too high. An entry failure is a fail of the app, so it stays in `counted`. An `inconclusive` run with no technical stop, for example with a cut body, also stays in `counted`, and it does not count as proved.
+
+The group has no range, because its personas are not equal draws from 1 population. Its `rate` adds the runs of each persona, so a persona with more repeats has more weight.
+
+**`result.json`** has `v` (`1`), `run`, `subject`, `group_sha256`, `runner`, `prompt_sha256`, `group` and `personas`. `group` and each persona have `goal`, `entry_failures`, `technical_stops`, `claimed_not_proved` (the simulated user wrote `GOAL MET`, and the goal is unproved), `proved_not_claimed`, `turns` (`runs`, `min`, `median` and `max` of the runs with no technical stop) and `repeated_requests`. `repeated_requests` is always `unavailable`: no record shows which values the app has (#895). Each persona also has `name`, `sha256`, `outcomes` and `tests`, 1 row for each run.
+
+**Verify.** `nookku persona verify [ID] [--root DIR] [--tests-dir PATH] [--json]` reads the folder of an id or a path, or the newest folder. The seal must be intact with a `same` copy. The report that the process computes again from the sealed bytes and the pinned files of each test must be `result.json`. Else the report cannot be used. It runs no test and no model.
+
+`run` and `verify` exit with 0 for each report that can be used, also if no goal is proved. `run` exits with 1 if the report cannot be sealed or verified. Each command exits with 2 if an argument is not valid, and `verify` also if no folder is found or the report cannot be used. The relay denies `nookku persona` from the model with each policy, except `nookku persona verify` (section 5). The hand-written cases are in [`conformance/persona_group/`](conformance/persona_group/).
 
 ## 8. Trace
 

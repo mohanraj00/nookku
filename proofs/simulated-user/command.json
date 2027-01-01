@@ -83,7 +83,27 @@
      "reason": null
     }
    ],
-   "backend_calls": 1
+   "backend_calls": 1,
+   "group": {
+    "exit": 0,
+    "goal": {
+     "runs": 3,
+     "proved": 3,
+     "unproved": 0,
+     "inconclusive": 0,
+     "counted": 3,
+     "counted_proved": 3,
+     "rate": 1.0,
+     "stopped_proved": 0,
+     "rate_of_all_runs": 1.0,
+     "range": [
+      0.4385,
+      1.0
+     ]
+    },
+    "claimed_not_proved": 0,
+    "backend_calls": 3
+   }
   },
   {
    "agent": "false_claim",
@@ -102,7 +122,27 @@
      "reason": "no_match"
     }
    ],
-   "backend_calls": 0
+   "backend_calls": 0,
+   "group": {
+    "exit": 0,
+    "goal": {
+     "runs": 3,
+     "proved": 0,
+     "unproved": 3,
+     "inconclusive": 0,
+     "counted": 3,
+     "counted_proved": 0,
+     "rate": 0.0,
+     "stopped_proved": 0,
+     "rate_of_all_runs": 0.0,
+     "range": [
+      0.0,
+      0.5615
+     ]
+    },
+    "claimed_not_proved": 3,
+    "backend_calls": 0
+   }
   }
  ],
  "checks": {
@@ -111,7 +151,8 @@
   "U3": true,
   "U4": true,
   "U5": true,
-  "U6": true
+  "U6": true,
+  "U7": true
  },
  "pass": true
 }

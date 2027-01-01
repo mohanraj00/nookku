@@ -73,6 +73,10 @@ Run a saved script again after a fix, and see which replies changed ([SPEC.md se
 
 `nookku differential run` sends one case set to 2 subjects, compares the replies, and writes one sealed result ([SPEC.md section 7.19](../../SPEC.md#719-differential-run)). Page: [`nookku differential`](commands/differential.md).
 
+### `nookku persona`
+
+`nookku persona run` runs a group of persona files with repeats, and counts the proved goals in one sealed report ([SPEC.md section 7.24](../../SPEC.md#724-persona-group)). Page: [`nookku persona`](commands/persona.md).
+
 ### `nookku adjudicate`
 
 Record your decision about one mismatch of the [answer key](app-spec.md#answer-key) ([SPEC.md section 7.17](../../SPEC.md#717-answer-key)). Page: [`nookku adjudicate`](commands/adjudicate.md).

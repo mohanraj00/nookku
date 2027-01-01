@@ -5,13 +5,18 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import Any
 
 from nookku import bridge, persona_proof, simulated_user
 from nookku.record import Writer, loads, read_manifest
 
 
 def run(
-    root: Path, persona_path: Path, entry_name: str | None = None, gate: bool = False
+    root: Path,
+    persona_path: Path,
+    entry_name: str | None = None,
+    gate: bool = False,
+    egress: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str], Path]:
     """Run a test with a simulated user (SPEC.md section 7.10, #520). Return (passed, the report
     lines, the test folder).
@@ -21,13 +26,14 @@ def run(
     simulated-user. The run stops when the simulated user writes that the goal is met, at the
     turn limit, at a turn with no reply, or when the session fails. Before the end, the run
     writes the result to simulated_user.json, so the seal covers it. With gate, a verdict that is
-    not `pass` also fails the run (SPEC.md section 7.14)."""
+    not `pass` also fails the run (SPEC.md section 7.14). `egress` is the egress answer that a
+    persona group holds, else the test takes the pending answer."""
     try:
         persona = simulated_user.read(persona_path)[0]
     except simulated_user.PersonaError as e:
         raise bridge.BridgeError(str(e)) from None
     runner = bridge.load_config(root, entry_name).persona_runner
-    cur = bridge.start(root, entry_name=entry_name, persona_path=persona_path)
+    cur = bridge.start(root, entry_name=entry_name, persona_path=persona_path, egress=egress)
     folder = Path(cur["dir"])
     relay = folder / "relay.jsonl"
     turns: list[tuple[str, str | None]] = []
