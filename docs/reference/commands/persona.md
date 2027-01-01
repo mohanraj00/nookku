@@ -17,7 +17,7 @@ nookku persona verify [ID] [--root PATH] [--tests-dir PATH] [--json]
 
 The flags of `run`:
 
-- `GROUP`: the group file. It is required.
+- `GROUP`: the group file. It is required. Each persona file must be in its folder or below it.
 - `--subject DIGEST`: the digest of the tested version, 1 to 512 characters. It is required. Nookku does not interpret it.
 - `--entry NAME`: a name of the config key `entries`. The default is the key `entry`.
 

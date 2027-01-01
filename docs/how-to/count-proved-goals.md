@@ -7,7 +7,7 @@ One test with a simulated user shows 1 conversation. To see how often your agent
 ## Write the group
 
 1. Write 1 persona file for each kind of user, with `proofs`. [Prove the goal](../reference/commands/run.md#prove-the-goal) gives the form.
-2. Write the group file next to them, for example `personas/group.json`:
+2. Write the group file next to them, for example `personas/group.json`. The run refuses a persona file outside the folder of the group file:
 
 ```json
 {"v": 1, "personas": [

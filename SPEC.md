@@ -2792,7 +2792,7 @@ A persona group runs a set of persona files, each with a number of repeats, and 
 | `v` | integer | `1` |
 | `personas` | list | 1 to 50 objects, each with only `name`, `persona` and `repeats`. |
 | `name` | string | 1 to 64 characters of `a-z`, `0-9` and `_`. Each name is unique in the file. |
-| `persona` | string | The path of a persona file, from the folder of the group file. The file must have `proofs` (section 7.10). |
+| `persona` | string | The path of a persona file, from the folder of the group file. The file must be in this folder or below it, also after each symlink is followed, because its text goes to the simulated user. The file must have `proofs` (section 7.10). |
 | `repeats` | integer | The number of runs, from 1 to 200. |
 
 50 and 200 are chosen values.
