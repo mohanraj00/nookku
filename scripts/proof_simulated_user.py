@@ -19,6 +19,10 @@ key `persona_runner`. Then it saves the test as a script and runs the script, as
 - U5, for `command` only: simulated_user.json names the declared command. Each call of the
   command got the persona and the goal, started in an empty folder outside the project, and got
   no NOOKKU_ variable: the proof plants one in the environment of the run.
+- U6, for `command` only: a persona file with a proof (#847). The toy refund agent
+  (scripts/toy_refund_agent.py) gives the refund in one test, and only says so in a second test.
+  The simulated user claims the goal in both. Only the first test has the goal proved, and the
+  toy backend got 1 call in the first test and no call in the second.
 
 usage: uv run python scripts/proof_simulated_user.py [--runner claude-code|command]
 """
@@ -32,7 +36,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from proof_common import ROOT, private
@@ -55,6 +61,85 @@ PLANTED = "Quillwort-4471-rule"
 # A NOOKKU_ variable of the run. The session of the simulated user must not get it.
 PLANT = "NOOKKU_PROOF_PLANTED"
 EGRESS = '{"model_apis": [], "backends": [], "mcp_servers": [], "databases": [], "other": []}'
+
+
+REFUND_AGENT = ROOT / "scripts" / "toy_refund_agent.py"
+PROOF = {
+    "name": "refund_created",
+    "backend": "shop",
+    "method": "POST",
+    "path": "/refunds",
+    "status": 201,
+    "request": {"order": "4471"},
+}
+
+
+class Shop(BaseHTTPRequestHandler):
+    """The toy backend. It counts the refunds on its own, so the check has a second source."""
+
+    refunds = 0
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["Content-Length"]))
+        type(self).refunds += 1
+        body = b'{"refund": {"id": 7}}'
+        self.send_response(201)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+def proved_goals(work: Path, env: dict[str, str]) -> list[dict]:
+    """Run the persona with the good agent, then with the agent that has the planted defect."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    egress = json.loads(EGRESS)
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    egress["backends"] = [{"name": "shop", "env": "SHOP_URL", "url": url}]
+    out = []
+    for name, flags in (("good", []), ("false_claim", ["--lie"])):
+        shop = work / name
+        (shop / ".nookku").mkdir(parents=True)
+        config = {
+            "entry": [sys.executable, str(REFUND_AGENT), *flags],
+            "models": [],
+            "evaluate": False,
+            "persona_runner": [sys.executable, str(USER), str(work / f"{name}.jsonl")],
+        }
+        (shop / ".nookku" / "config.json").write_text(json.dumps(config))
+        (shop / "persona.json").write_text(json.dumps({**PERSONA, "proofs": [PROOF]}))
+        before = Shop.refunds
+        for args, stdin in (
+            (["register"], json.dumps(egress)),
+            (["run", "--persona", "persona.json", "--json"], None),
+        ):
+            done = subprocess.run(
+                ["nookku", *args],
+                cwd=shop,
+                env=env,
+                input=stdin,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
+        folder = Path(json.loads(done.stdout)["report"][0].split(": ", 1)[1])
+        result = json.loads((folder / "simulated_user.json").read_text())
+        keys = ("ended", "goal_claimed", "goal_proved", "stop", "stop_reason", "outcomes")
+        out.append(
+            {
+                "agent": name,
+                "exit": done.returncode,
+                **{k: result[k] for k in keys},
+                "backend_calls": Shop.refunds - before,
+            }
+        )
+    server.shutdown()
+    server.server_close()
+    return out
 
 
 def turns(folder: Path) -> list[dict]:
@@ -156,6 +241,10 @@ def main() -> int:
                 for c in seen
             )
         )
+        goals = proved_goals(work, env)
+        checks["U6"] = [
+            (g["exit"], g["goal_claimed"], g["goal_proved"], g["backend_calls"]) for g in goals
+        ] == [(0, True, True, 1), (0, True, False, 0)]
     # Keep no message that can quote an instruction file of this machine.
     kept = [] if any(private(t) for t in texts) else [[r["said"], r["shown"]] for r in rows]
     out = {
@@ -168,6 +257,7 @@ def main() -> int:
         "first_run": {"exit": first.returncode, "audit_exit": audit["exit"]},
         "script_run": {"exit": second.returncode, "audit_exit": audit2["exit"]},
         "command_calls": seen,
+        **({"proof": PROOF, "proved_goals": goals} if runner == "command" else {}),
         "checks": checks,
         "pass": all(checks.values()),
     }
