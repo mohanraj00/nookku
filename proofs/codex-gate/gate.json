@@ -1,13 +1,13 @@
 {
- "date": "2026-12-03",
- "nookku": "1.1.0",
- "codex": "codex-cli 0.169.0",
+ "date": "2027-01-01",
+ "nookku": "1.4.0",
+ "codex": "codex-cli 0.179.0",
  "method": "scripts/proof_codex_gate.py",
  "part_a": {
-  "nookku": "1.1.0",
-  "plugin_folder": "<user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.1.0",
+  "nookku": "1.4.0",
+  "plugin_folder": "<user-home>/Reboot/public/nookku/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.4.0",
   "plugin_folder_is_this_version": true,
-  "start_output": "nookku: the Codex hooks of nookku are not ready, so nookku refuses the test and does not change relay mode. Codex skips a hook that is not trusted, and then a message goes to the model.\n- the plugin hook PreToolUse is untrusted, not trusted.\n- the plugin hook UserPromptSubmit is untrusted, not trusted.\nStart codex in this project, type /hooks, check each nookku hook and trust it. Then start the test again.\nThe sealed refusal record is <user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/project/.nookku/tests/refused-20261203-132803-48c3d809. To check its seal, run nookku verify refused-20261203-132803-48c3d809.",
+  "start_output": "nookku: the Codex hooks of nookku are not ready, so nookku refuses the test and does not change relay mode. Codex skips a hook that is not trusted, and then a message goes to the model.\n- the plugin hook PreToolUse is untrusted, not trusted.\n- the plugin hook UserPromptSubmit is untrusted, not trusted.\nStart codex in this project, type /hooks, check each nookku hook and trust it. Then start the test again.\nThe sealed refusal record is <user-home>/Reboot/public/nookku/.proof/codex-gate/project/.nookku/tests/refused-20270101-081819-c8ed1b6c. To check its seal, run nookku verify refused-20270101-081819-c8ed1b6c.",
   "start_exit": 1,
   "mode_after_start": "off",
   "gate": {
@@ -18,16 +18,16 @@
      "event": "preToolUse",
      "enabled": true,
      "trust": "untrusted",
-     "hash": "sha256:b17fd671aff4ea1cf061585881db03115d7812d6ad47cd5bb17ff6dc84d20b17/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-     "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+     "hash": "sha256:10f7949b2d158c8b59af93177c36da76da2400488dc449bd40155960a45e4eb9/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+     "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
     },
     {
      "origin": "plugin",
      "event": "userPromptSubmit",
      "enabled": true,
      "trust": "untrusted",
-     "hash": "sha256:cdada78120900a490c84e8a0c483ebb42013e71e767237bb1feda58d19818682/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-     "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+     "hash": "sha256:faaf0155afba0dfac76a0d039db91d3bb02e66341d0487870d6bfbd97224b91d/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+     "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
     }
    ],
    "problems": [
@@ -36,18 +36,18 @@
    ]
   },
   "hash_after_script_change": {
-   "preToolUse": "sha256:b17fd671aff4ea1cf061585881db03115d7812d6ad47cd5bb17ff6dc84d20b17/sha256:9ff3239f2721689ae04433338cdc9f15ed2f19570b96abe6b86b990ddde75f3d",
-   "userPromptSubmit": "sha256:cdada78120900a490c84e8a0c483ebb42013e71e767237bb1feda58d19818682/sha256:9ff3239f2721689ae04433338cdc9f15ed2f19570b96abe6b86b990ddde75f3d"
+   "preToolUse": "sha256:10f7949b2d158c8b59af93177c36da76da2400488dc449bd40155960a45e4eb9/sha256:e0b7c6233676d03b91c9d39e0935e196352a5736b915a163210d09bc8181e8e6",
+   "userPromptSubmit": "sha256:faaf0155afba0dfac76a0d039db91d3bb02e66341d0487870d6bfbd97224b91d/sha256:e0b7c6233676d03b91c9d39e0935e196352a5736b915a163210d09bc8181e8e6"
   },
   "hash_after_timeout_change": {
-   "preToolUse": "sha256:dc01794f49c27feeb4f91e789ecc7cdf71a83149b67b703b4428e7548769670f/sha256:614916a28c6a01ca80f65ce3ca63ef93927cea4238bfe8eb3a1991595bdb2536",
-   "userPromptSubmit": "sha256:cdada78120900a490c84e8a0c483ebb42013e71e767237bb1feda58d19818682/sha256:614916a28c6a01ca80f65ce3ca63ef93927cea4238bfe8eb3a1991595bdb2536"
+   "preToolUse": "sha256:7883faa45c335dd8210d5d268e4798ce24c296ec921b9e3f8278d00bbaf92634/sha256:9d8204a3b4b3039cb558e252d23482f03055aa405fa598c7ada55e805fba4fb1",
+   "userPromptSubmit": "sha256:faaf0155afba0dfac76a0d039db91d3bb02e66341d0487870d6bfbd97224b91d/sha256:9d8204a3b4b3039cb558e252d23482f03055aa405fa598c7ada55e805fba4fb1"
   },
   "problems_after_script_change": [
    "the plugin hook PreToolUse is untrusted, not trusted.",
-   "the plugin hook PreToolUse is modified: its script <user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.1.0/hooks/nookku-hook.sh differs from the script of nookku 1.1.0.",
+   "the plugin hook PreToolUse is modified: its script <user-home>/Reboot/public/nookku/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.4.0/hooks/nookku-hook.sh differs from the script of nookku 1.4.0.",
    "the plugin hook UserPromptSubmit is untrusted, not trusted.",
-   "the plugin hook UserPromptSubmit is modified: its script <user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.1.0/hooks/nookku-hook.sh differs from the script of nookku 1.1.0."
+   "the plugin hook UserPromptSubmit is modified: its script <user-home>/Reboot/public/nookku/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.4.0/hooks/nookku-hook.sh differs from the script of nookku 1.4.0."
   ],
   "checks": {
    "the installed plugin is this version": true,
@@ -61,8 +61,8 @@
   }
  },
  "part_b": {
-  "nookku": "1.1.0",
-  "plugin_folder": "<user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.1.0",
+  "nookku": "1.4.0",
+  "plugin_folder": "<user-home>/Reboot/public/nookku/.proof/codex-gate/codex-home/plugins/cache/nookku/nookku/1.4.0",
   "plugin_folder_is_this_version": true,
   "gate": {
    "codex": true,
@@ -72,22 +72,22 @@
      "event": "preToolUse",
      "enabled": true,
      "trust": "trusted",
-     "hash": "sha256:b17fd671aff4ea1cf061585881db03115d7812d6ad47cd5bb17ff6dc84d20b17/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-     "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+     "hash": "sha256:10f7949b2d158c8b59af93177c36da76da2400488dc449bd40155960a45e4eb9/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+     "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
     },
     {
      "origin": "plugin",
      "event": "userPromptSubmit",
      "enabled": true,
      "trust": "trusted",
-     "hash": "sha256:cdada78120900a490c84e8a0c483ebb42013e71e767237bb1feda58d19818682/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-     "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+     "hash": "sha256:faaf0155afba0dfac76a0d039db91d3bb02e66341d0487870d6bfbd97224b91d/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+     "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
     }
    ],
    "problems": []
   },
   "start_exit": 0,
-  "end_output": "Ending test 20261203-133325-4d22. Waiting up to 120 s for the bridge to stop.\nTest 20261203-133325-4d22 ended: 0 turns, 0 model sessions.\nFolder: <user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/project/.nookku/tests/20261203-133325-4d22\nTrace: 0 model items in 0 turns, no findings.\nAudit: nookku audit --tap <user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/project/.nookku/tests/20261203-133325-4d22/tap.jsonl --relay <user-home>/Library/Application Support/Codex/LocalWork/nookku/worktrees/prep-1.1.0/.proof/codex-gate/project/.nookku/tests/20261203-133325-4d22/relay.jsonl\nTo evaluate the test, type this prompt in your harness: nookku end",
+  "end_output": "Ending test 20270101-083410-038d. Waiting up to 120 s for the bridge to stop.\nTest 20270101-083410-038d ended: 0 turns, 0 model sessions.\nFolder: <user-home>/Reboot/public/nookku/.proof/codex-gate/project/.nookku/tests/20270101-083410-038d\nTrace: 0 model items in 0 turns, no findings.\nAudit: nookku audit --tap <user-home>/Reboot/public/nookku/.proof/codex-gate/project/.nookku/tests/20270101-083410-038d/tap.jsonl --relay <user-home>/Reboot/public/nookku/.proof/codex-gate/project/.nookku/tests/20270101-083410-038d/relay.jsonl\nTo evaluate the test, type this prompt in your harness: nookku end",
   "manifest_codex_gate": {
    "start": {
     "codex": true,
@@ -97,16 +97,16 @@
       "event": "preToolUse",
       "enabled": true,
       "trust": "trusted",
-      "hash": "sha256:b17fd671aff4ea1cf061585881db03115d7812d6ad47cd5bb17ff6dc84d20b17/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-      "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+      "hash": "sha256:10f7949b2d158c8b59af93177c36da76da2400488dc449bd40155960a45e4eb9/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+      "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
      },
      {
       "origin": "plugin",
       "event": "userPromptSubmit",
       "enabled": true,
       "trust": "trusted",
-      "hash": "sha256:cdada78120900a490c84e8a0c483ebb42013e71e767237bb1feda58d19818682/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-      "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+      "hash": "sha256:faaf0155afba0dfac76a0d039db91d3bb02e66341d0487870d6bfbd97224b91d/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+      "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
      }
     ],
     "problems": []
@@ -119,16 +119,16 @@
       "event": "preToolUse",
       "enabled": true,
       "trust": "trusted",
-      "hash": "sha256:b17fd671aff4ea1cf061585881db03115d7812d6ad47cd5bb17ff6dc84d20b17/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-      "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+      "hash": "sha256:10f7949b2d158c8b59af93177c36da76da2400488dc449bd40155960a45e4eb9/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+      "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
      },
      {
       "origin": "plugin",
       "event": "userPromptSubmit",
       "enabled": true,
       "trust": "trusted",
-      "hash": "sha256:cdada78120900a490c84e8a0c483ebb42013e71e767237bb1feda58d19818682/sha256:ad3c62dfec2348b191ff1f8cc99a3e24c34033d5e00fcc86d096ab59e1acc7bf",
-      "script_sha256": "f50a064260a464c81c864c5bb5bc760f15c9b04770ff81c42ade03dba7511341"
+      "hash": "sha256:faaf0155afba0dfac76a0d039db91d3bb02e66341d0487870d6bfbd97224b91d/sha256:70da2b69592ed56e7f1e128fd45288711621850d7158c98483f00497af12b7a6",
+      "script_sha256": "9becc292739d7d2b4206c9e21ff4d8114e23e99b2eee48e8700a39d7c6745c46"
      }
     ],
     "problems": []
