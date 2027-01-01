@@ -1,0 +1,87 @@
+{
+ "subject": "sha256:ab12cd34",
+ "errors": {},
+ "bases": {
+  "t-base": {
+   "messages": [
+    "How many teapots?",
+    "How many mugs?"
+   ],
+   "tap": [
+    "4",
+    "4"
+   ],
+   "backend": [
+    {
+     "type": "call",
+     "backend": "stock",
+     "started": 10.0,
+     "method": "GET",
+     "path": "/stock",
+     "query": "sku=teapot",
+     "status": 200
+    }
+   ]
+  }
+ },
+ "tests": {
+  "stock": {
+   "messages": [
+    "How many teapots?",
+    "How many mugs?"
+   ],
+   "replies": [
+    true,
+    true
+   ],
+   "entry": [
+    "python",
+    "agent.py"
+   ],
+   "entry_name": null,
+   "limits": {
+    "replay_changed": 0,
+    "replay_miss": 0
+   },
+   "other_counts": 0,
+   "counts": {},
+   "audit": {
+    "exit": 0,
+    "breaks": [],
+    "errors": []
+   },
+   "entry_exit": {
+    "code": 0,
+    "signal": null,
+    "stopped_by": null
+   },
+   "no_source": [
+    "tool_error"
+   ],
+   "tap": [
+    "4",
+    "4"
+   ],
+   "recorded": "t-base",
+   "answer_key": {
+    "file": "keys/stock.json",
+    "field": "count",
+    "match": "number",
+    "tolerance": "0",
+    "text": "{\"source\": \"the stock list of the toy shop, 2026-12-01\", \"version\": \"5\", \"answers\": [{\"question\": \"How many teapots?\", \"answer\": 4}, {\"question\": \"How many mugs?\", \"answer\": 4}]}\n"
+   },
+   "answers": [
+    {
+     "turn": 1,
+     "question": "How many teapots?",
+     "result": "match"
+    },
+    {
+     "turn": 2,
+     "question": "How many mugs?",
+     "result": "match"
+    }
+   ]
+  }
+ }
+}

@@ -174,7 +174,8 @@ def _show(
 
     required = getattr(args, "entry_trust", None)
     strict = getattr(args, "no_entry_supplied", False)
-    report, why = gate.verify(folder) if required is None else gate.verify(folder, required)
+    covered: list[str] = []
+    report, why = gate.verify(folder, required, covered)
     head = [*lines, f"Gate {folder.name}: {folder}"]
     if report is None:
         text = f"The gate result cannot be used. {why}"
@@ -184,7 +185,7 @@ def _show(
         text = " ".join(supplied)
         say("\n".join([*head, *supplied]), {"gate": str(folder), "error": text})
         return 2
-    say("\n".join([*head, *gate.summary(report)]), {"gate": str(folder), "result": report})
+    say("\n".join([*head, *gate.summary(report, covered)]), {"gate": str(folder), "result": report})
     if report["verdict"] == gate.INCONCLUSIVE:
         return gate.INCONCLUSIVE_EXIT
     return 0 if report["verdict"] == gate.PASS else 1
