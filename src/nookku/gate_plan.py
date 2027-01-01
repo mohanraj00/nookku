@@ -178,12 +178,17 @@ def upper_limit(failed: int, runs: int) -> float:
     """The one-sided 95% Clopper-Pearson upper limit of the failure rate, to 4 places."""
     if failed >= runs:
         return 1.0
+    # Logarithms, because a binomial coefficient of more than 1000 runs can be too large for a
+    # float. The operations of a comparison can have that many attempts (SPEC.md section 7.25).
+    ways = [
+        math.lgamma(runs + 1) - math.lgamma(k + 1) - math.lgamma(runs - k + 1)
+        for k in range(failed + 1)
+    ]
     low, high = 0.0, 1.0
     for _ in range(60):
         p = (low + high) / 2
-        chance = math.fsum(
-            math.comb(runs, k) * p**k * (1 - p) ** (runs - k) for k in range(failed + 1)
-        )
+        yes, no = math.log(p), math.log1p(-p)
+        chance = math.fsum(math.exp(w + k * yes + (runs - k) * no) for k, w in enumerate(ways))
         if chance > 1 - CONFIDENCE:
             low = p
         else:

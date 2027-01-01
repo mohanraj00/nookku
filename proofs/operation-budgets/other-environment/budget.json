@@ -1,0 +1,61 @@
+{
+ "v": 1,
+ "gate_sha256": "e4ffc1c0483190d2d08225524f9d303c49665810299156f82a3891a64cf08552",
+ "seed": "872",
+ "environment": {
+  "os": "Linux",
+  "release": "6.18.44-fc-v5796",
+  "machine": "x86_64",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cpus": 5,
+  "python": "3.13.18",
+  "nookku": "1.4.0"
+ },
+ "confidence": 0.95,
+ "operations": [
+  {
+   "operation": "lookup",
+   "test": "lookup",
+   "script_sha256": "8c4c3719c09fe4b68b909a4206ffcafccb2e491a54231ec2ae4242e693cb02d9",
+   "answers_sha256": "a0375b7c03f2bbea8a34478bc5110cb0226108c41045a2b7b69d896a02dcebdd",
+   "least_attempts": 200,
+   "most_failures": 0,
+   "most_failed_calls": 0,
+   "limits": [
+    {
+     "stage": "reply",
+     "percentile": 95,
+     "most_seconds": 0.5,
+     "most_ratio": 2
+    },
+    {
+     "stage": "reply",
+     "percentile": 50,
+     "most_ratio": 1.5
+    }
+   ]
+  },
+  {
+   "operation": "reserve",
+   "test": "reserve",
+   "script_sha256": "ebf155f1f82857815548148281c2c4dc033b70a1b444e214febf08fc0180abd8",
+   "answers_sha256": "9732c14f9edb0ee276fde22f4d911487d071eaaef909b4c76176ef9164d65a9a",
+   "least_attempts": 200,
+   "most_failures": 0,
+   "most_failed_calls": 0,
+   "limits": [
+    {
+     "stage": "reply",
+     "percentile": 95,
+     "most_seconds": 0.5,
+     "most_ratio": 2
+    },
+    {
+     "stage": "reply",
+     "percentile": 50,
+     "most_ratio": 1.5
+    }
+   ]
+  }
+ ]
+}

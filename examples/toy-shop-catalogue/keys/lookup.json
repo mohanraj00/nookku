@@ -1,0 +1,806 @@
+{
+ "source": "the rules of the toy catalogue, seed 872",
+ "version": "1",
+ "answers": [
+  {
+   "question": "Look up sku-301.",
+   "answer": 401
+  },
+  {
+   "question": "Look up sku-0.",
+   "answer": 100
+  },
+  {
+   "question": "Look up sku-315.",
+   "answer": 415
+  },
+  {
+   "question": "Look up sku-5.",
+   "answer": 105
+  },
+  {
+   "question": "Look up sku-687.",
+   "answer": 787
+  },
+  {
+   "question": "Look up sku-110.",
+   "answer": 210
+  },
+  {
+   "question": "Look up sku-358.",
+   "answer": 458
+  },
+  {
+   "question": "Look up sku-239.",
+   "answer": 339
+  },
+  {
+   "question": "Look up sku-681.",
+   "answer": 781
+  },
+  {
+   "question": "Look up sku-410.",
+   "answer": 510
+  },
+  {
+   "question": "Look up sku-402.",
+   "answer": 502
+  },
+  {
+   "question": "Look up sku-192.",
+   "answer": 292
+  },
+  {
+   "question": "Look up sku-500.",
+   "answer": 600
+  },
+  {
+   "question": "Look up sku-373.",
+   "answer": 473
+  },
+  {
+   "question": "Look up sku-302.",
+   "answer": 402
+  },
+  {
+   "question": "Look up sku-79.",
+   "answer": 179
+  },
+  {
+   "question": "Look up sku-21.",
+   "answer": 121
+  },
+  {
+   "question": "Look up sku-241.",
+   "answer": 341
+  },
+  {
+   "question": "Look up sku-778.",
+   "answer": 878
+  },
+  {
+   "question": "Look up sku-170.",
+   "answer": 270
+  },
+  {
+   "question": "Look up sku-749.",
+   "answer": 849
+  },
+  {
+   "question": "Look up sku-545.",
+   "answer": 645
+  },
+  {
+   "question": "Look up sku-690.",
+   "answer": 790
+  },
+  {
+   "question": "Look up sku-128.",
+   "answer": 228
+  },
+  {
+   "question": "Look up sku-864.",
+   "answer": 964
+  },
+  {
+   "question": "Look up sku-904.",
+   "answer": 1004
+  },
+  {
+   "question": "Look up sku-922.",
+   "answer": 1022
+  },
+  {
+   "question": "Look up sku-198.",
+   "answer": 298
+  },
+  {
+   "question": "Look up sku-136.",
+   "answer": 236
+  },
+  {
+   "question": "Look up sku-722.",
+   "answer": 822
+  },
+  {
+   "question": "Look up sku-398.",
+   "answer": 498
+  },
+  {
+   "question": "Look up sku-753.",
+   "answer": 853
+  },
+  {
+   "question": "Look up sku-705.",
+   "answer": 805
+  },
+  {
+   "question": "Look up sku-447.",
+   "answer": 547
+  },
+  {
+   "question": "Look up sku-171.",
+   "answer": 271
+  },
+  {
+   "question": "Look up sku-341.",
+   "answer": 441
+  },
+  {
+   "question": "Look up sku-22.",
+   "answer": 122
+  },
+  {
+   "question": "Look up sku-299.",
+   "answer": 399
+  },
+  {
+   "question": "Look up sku-636.",
+   "answer": 736
+  },
+  {
+   "question": "Look up sku-999.",
+   "answer": 1099
+  },
+  {
+   "question": "Look up sku-546.",
+   "answer": 646
+  },
+  {
+   "question": "Look up sku-603.",
+   "answer": 703
+  },
+  {
+   "question": "Look up sku-38.",
+   "answer": 138
+  },
+  {
+   "question": "Look up sku-404.",
+   "answer": 504
+  },
+  {
+   "question": "Look up sku-139.",
+   "answer": 239
+  },
+  {
+   "question": "Look up sku-365.",
+   "answer": 465
+  },
+  {
+   "question": "Look up sku-529.",
+   "answer": 629
+  },
+  {
+   "question": "Look up sku-295.",
+   "answer": 395
+  },
+  {
+   "question": "Look up sku-748.",
+   "answer": 848
+  },
+  {
+   "question": "Look up sku-767.",
+   "answer": 867
+  },
+  {
+   "question": "Look up sku-189.",
+   "answer": 289
+  },
+  {
+   "question": "Look up sku-802.",
+   "answer": 902
+  },
+  {
+   "question": "Look up sku-18.",
+   "answer": 118
+  },
+  {
+   "question": "Look up sku-931.",
+   "answer": 1031
+  },
+  {
+   "question": "Look up sku-845.",
+   "answer": 945
+  },
+  {
+   "question": "Look up sku-781.",
+   "answer": 881
+  },
+  {
+   "question": "Look up sku-420.",
+   "answer": 520
+  },
+  {
+   "question": "Look up sku-613.",
+   "answer": 713
+  },
+  {
+   "question": "Look up sku-174.",
+   "answer": 274
+  },
+  {
+   "question": "Look up sku-94.",
+   "answer": 194
+  },
+  {
+   "question": "Look up sku-353.",
+   "answer": 453
+  },
+  {
+   "question": "Look up sku-798.",
+   "answer": 898
+  },
+  {
+   "question": "Look up sku-708.",
+   "answer": 808
+  },
+  {
+   "question": "Look up sku-655.",
+   "answer": 755
+  },
+  {
+   "question": "Look up sku-221.",
+   "answer": 321
+  },
+  {
+   "question": "Look up sku-391.",
+   "answer": 491
+  },
+  {
+   "question": "Look up sku-721.",
+   "answer": 821
+  },
+  {
+   "question": "Look up sku-607.",
+   "answer": 707
+  },
+  {
+   "question": "Look up sku-997.",
+   "answer": 1097
+  },
+  {
+   "question": "Look up sku-491.",
+   "answer": 591
+  },
+  {
+   "question": "Look up sku-298.",
+   "answer": 398
+  },
+  {
+   "question": "Look up sku-155.",
+   "answer": 255
+  },
+  {
+   "question": "Look up sku-599.",
+   "answer": 699
+  },
+  {
+   "question": "Look up sku-337.",
+   "answer": 437
+  },
+  {
+   "question": "Look up sku-797.",
+   "answer": 897
+  },
+  {
+   "question": "Look up sku-478.",
+   "answer": 578
+  },
+  {
+   "question": "Look up sku-62.",
+   "answer": 162
+  },
+  {
+   "question": "Look up sku-68.",
+   "answer": 168
+  },
+  {
+   "question": "Look up sku-293.",
+   "answer": 393
+  },
+  {
+   "question": "Look up sku-957.",
+   "answer": 1057
+  },
+  {
+   "question": "Look up sku-1.",
+   "answer": 101
+  },
+  {
+   "question": "Look up sku-157.",
+   "answer": 257
+  },
+  {
+   "question": "Look up sku-458.",
+   "answer": 558
+  },
+  {
+   "question": "Look up sku-185.",
+   "answer": 285
+  },
+  {
+   "question": "Look up sku-714.",
+   "answer": 814
+  },
+  {
+   "question": "Look up sku-52.",
+   "answer": 152
+  },
+  {
+   "question": "Look up sku-839.",
+   "answer": 939
+  },
+  {
+   "question": "Look up sku-762.",
+   "answer": 862
+  },
+  {
+   "question": "Look up sku-577.",
+   "answer": 677
+  },
+  {
+   "question": "Look up sku-356.",
+   "answer": 456
+  },
+  {
+   "question": "Look up sku-229.",
+   "answer": 329
+  },
+  {
+   "question": "Look up sku-771.",
+   "answer": 871
+  },
+  {
+   "question": "Look up sku-876.",
+   "answer": 976
+  },
+  {
+   "question": "Look up sku-327.",
+   "answer": 427
+  },
+  {
+   "question": "Look up sku-626.",
+   "answer": 726
+  },
+  {
+   "question": "Look up sku-17.",
+   "answer": 117
+  },
+  {
+   "question": "Look up sku-615.",
+   "answer": 715
+  },
+  {
+   "question": "Look up sku-944.",
+   "answer": 1044
+  },
+  {
+   "question": "Look up sku-333.",
+   "answer": 433
+  },
+  {
+   "question": "Look up sku-908.",
+   "answer": 1008
+  },
+  {
+   "question": "Look up sku-273.",
+   "answer": 373
+  },
+  {
+   "question": "Look up sku-937.",
+   "answer": 1037
+  },
+  {
+   "question": "Look up sku-481.",
+   "answer": 581
+  },
+  {
+   "question": "Look up sku-91.",
+   "answer": 191
+  },
+  {
+   "question": "Look up sku-514.",
+   "answer": 614
+  },
+  {
+   "question": "Look up sku-562.",
+   "answer": 662
+  },
+  {
+   "question": "Look up sku-901.",
+   "answer": 1001
+  },
+  {
+   "question": "Look up sku-243.",
+   "answer": 343
+  },
+  {
+   "question": "Look up sku-83.",
+   "answer": 183
+  },
+  {
+   "question": "Look up sku-146.",
+   "answer": 246
+  },
+  {
+   "question": "Look up sku-862.",
+   "answer": 962
+  },
+  {
+   "question": "Look up sku-287.",
+   "answer": 387
+  },
+  {
+   "question": "Look up sku-709.",
+   "answer": 809
+  },
+  {
+   "question": "Look up sku-741.",
+   "answer": 841
+  },
+  {
+   "question": "Look up sku-947.",
+   "answer": 1047
+  },
+  {
+   "question": "Look up sku-167.",
+   "answer": 267
+  },
+  {
+   "question": "Look up sku-919.",
+   "answer": 1019
+  },
+  {
+   "question": "Look up sku-884.",
+   "answer": 984
+  },
+  {
+   "question": "Look up sku-816.",
+   "answer": 916
+  },
+  {
+   "question": "Look up sku-367.",
+   "answer": 467
+  },
+  {
+   "question": "Look up sku-390.",
+   "answer": 490
+  },
+  {
+   "question": "Look up sku-207.",
+   "answer": 307
+  },
+  {
+   "question": "Look up sku-379.",
+   "answer": 479
+  },
+  {
+   "question": "Look up sku-587.",
+   "answer": 687
+  },
+  {
+   "question": "Look up sku-713.",
+   "answer": 813
+  },
+  {
+   "question": "Look up sku-330.",
+   "answer": 430
+  },
+  {
+   "question": "Look up sku-252.",
+   "answer": 352
+  },
+  {
+   "question": "Look up sku-338.",
+   "answer": 438
+  },
+  {
+   "question": "Look up sku-614.",
+   "answer": 714
+  },
+  {
+   "question": "Look up sku-505.",
+   "answer": 605
+  },
+  {
+   "question": "Look up sku-403.",
+   "answer": 503
+  },
+  {
+   "question": "Look up sku-401.",
+   "answer": 501
+  },
+  {
+   "question": "Look up sku-331.",
+   "answer": 431
+  },
+  {
+   "question": "Look up sku-381.",
+   "answer": 481
+  },
+  {
+   "question": "Look up sku-370.",
+   "answer": 470
+  },
+  {
+   "question": "Look up sku-934.",
+   "answer": 1034
+  },
+  {
+   "question": "Look up sku-448.",
+   "answer": 548
+  },
+  {
+   "question": "Look up sku-456.",
+   "answer": 556
+  },
+  {
+   "question": "Look up sku-800.",
+   "answer": 900
+  },
+  {
+   "question": "Look up sku-877.",
+   "answer": 977
+  },
+  {
+   "question": "Look up sku-563.",
+   "answer": 663
+  },
+  {
+   "question": "Look up sku-564.",
+   "answer": 664
+  },
+  {
+   "question": "Look up sku-310.",
+   "answer": 410
+  },
+  {
+   "question": "Look up sku-63.",
+   "answer": 163
+  },
+  {
+   "question": "Look up sku-780.",
+   "answer": 880
+  },
+  {
+   "question": "Look up sku-746.",
+   "answer": 846
+  },
+  {
+   "question": "Look up sku-224.",
+   "answer": 324
+  },
+  {
+   "question": "Look up sku-770.",
+   "answer": 870
+  },
+  {
+   "question": "Look up sku-756.",
+   "answer": 856
+  },
+  {
+   "question": "Look up sku-162.",
+   "answer": 262
+  },
+  {
+   "question": "Look up sku-383.",
+   "answer": 483
+  },
+  {
+   "question": "Look up sku-371.",
+   "answer": 471
+  },
+  {
+   "question": "Look up sku-754.",
+   "answer": 854
+  },
+  {
+   "question": "Look up sku-672.",
+   "answer": 772
+  },
+  {
+   "question": "Look up sku-610.",
+   "answer": 710
+  },
+  {
+   "question": "Look up sku-96.",
+   "answer": 196
+  },
+  {
+   "question": "Look up sku-992.",
+   "answer": 1092
+  },
+  {
+   "question": "Look up sku-638.",
+   "answer": 738
+  },
+  {
+   "question": "Look up sku-826.",
+   "answer": 926
+  },
+  {
+   "question": "Look up sku-991.",
+   "answer": 1091
+  },
+  {
+   "question": "Look up sku-499.",
+   "answer": 599
+  },
+  {
+   "question": "Look up sku-953.",
+   "answer": 1053
+  },
+  {
+   "question": "Look up sku-622.",
+   "answer": 722
+  },
+  {
+   "question": "Look up sku-656.",
+   "answer": 756
+  },
+  {
+   "question": "Look up sku-592.",
+   "answer": 692
+  },
+  {
+   "question": "Look up sku-784.",
+   "answer": 884
+  },
+  {
+   "question": "Look up sku-662.",
+   "answer": 762
+  },
+  {
+   "question": "Look up sku-305.",
+   "answer": 405
+  },
+  {
+   "question": "Look up sku-903.",
+   "answer": 1003
+  },
+  {
+   "question": "Look up sku-222.",
+   "answer": 322
+  },
+  {
+   "question": "Look up sku-883.",
+   "answer": 983
+  },
+  {
+   "question": "Look up sku-854.",
+   "answer": 954
+  },
+  {
+   "question": "Look up sku-593.",
+   "answer": 693
+  },
+  {
+   "question": "Look up sku-433.",
+   "answer": 533
+  },
+  {
+   "question": "Look up sku-165.",
+   "answer": 265
+  },
+  {
+   "question": "Look up sku-688.",
+   "answer": 788
+  },
+  {
+   "question": "Look up sku-45.",
+   "answer": 145
+  },
+  {
+   "question": "Look up sku-436.",
+   "answer": 536
+  },
+  {
+   "question": "Look up sku-101.",
+   "answer": 201
+  },
+  {
+   "question": "Look up sku-364.",
+   "answer": 464
+  },
+  {
+   "question": "Look up sku-316.",
+   "answer": 416
+  },
+  {
+   "question": "Look up sku-163.",
+   "answer": 263
+  },
+  {
+   "question": "Look up sku-445.",
+   "answer": 545
+  },
+  {
+   "question": "Look up sku-641.",
+   "answer": 741
+  },
+  {
+   "question": "Look up sku-261.",
+   "answer": 361
+  },
+  {
+   "question": "Look up sku-537.",
+   "answer": 637
+  },
+  {
+   "question": "Look up sku-180.",
+   "answer": 280
+  },
+  {
+   "question": "Look up sku-907.",
+   "answer": 1007
+  },
+  {
+   "question": "Look up sku-457.",
+   "answer": 557
+  },
+  {
+   "question": "Look up sku-639.",
+   "answer": 739
+  },
+  {
+   "question": "Look up sku-822.",
+   "answer": 922
+  },
+  {
+   "question": "Look up sku-489.",
+   "answer": 589
+  },
+  {
+   "question": "Look up sku-950.",
+   "answer": 1050
+  },
+  {
+   "question": "Look up sku-20.",
+   "answer": 120
+  },
+  {
+   "question": "Look up sku-684.",
+   "answer": 784
+  },
+  {
+   "question": "Look up sku-917.",
+   "answer": 1017
+  },
+  {
+   "question": "Look up sku-487.",
+   "answer": 587
+  },
+  {
+   "question": "Look up sku-787.",
+   "answer": 887
+  },
+  {
+   "question": "Look up sku-488.",
+   "answer": 588
+  },
+  {
+   "question": "Look up sku-372.",
+   "answer": 472
+  }
+ ]
+}

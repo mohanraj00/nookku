@@ -4,6 +4,8 @@ conformance/gate_plan/."""
 from __future__ import annotations
 
 import json
+import math
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +66,22 @@ def test_a_group_with_a_missing_run_is_refused() -> None:
 @load("limits")
 def test_the_upper_limit_is_the_value_from_the_hand_calculation(case: dict[str, Any]) -> None:
     assert gate_plan.upper_limit(case["failed"], case["runs"]) == case["limit"]
+
+
+@pytest.mark.parametrize(("failed", "runs"), [(1000, 2000), (3, 2000), (1999, 2000), (600, 1200)])
+def test_the_upper_limit_has_no_overflow_with_many_attempts(failed: int, runs: int) -> None:
+    # math.comb(2000, 1000) is too large for a float. The check uses exact integers.
+    limit = gate_plan.upper_limit(failed, runs)
+
+    def chance(rate: float) -> Fraction:
+        part = round(rate * 10**5)
+        ways = (
+            math.comb(runs, k) * part**k * (10**5 - part) ** (runs - k) for k in range(failed + 1)
+        )
+        return Fraction(sum(ways), 10 ** (5 * runs))
+
+    target = Fraction(1, 20)
+    assert chance(limit - 0.00006) > target > chance(limit + 0.00006)
 
 
 @load("attempts")

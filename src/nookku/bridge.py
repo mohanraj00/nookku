@@ -128,6 +128,8 @@ NOT_CONFIG = {
     "differentials",
     # The release records (#765) are records, not config.
     "releases",
+    # The comparisons of 2 gate runs (#872) are records, not config.
+    "comparisons",
     # The fixed plans and the log of the attempts of gate runs (#856) are records, not config.
     "plans",
     "attempts.jsonl",

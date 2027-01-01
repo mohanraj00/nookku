@@ -433,6 +433,7 @@ The follow-up capture records a title-description schema match, without request 
   - `gates/`, the gate results (section 7.15);
   - `differentials/`, the results of the differential runs (section 7.19);
   - `releases/`, the release records (section 7.20);
+  - `comparisons/`, the comparisons of 2 gate runs (section 7.25);
   - `plans/` and `attempts.jsonl`, the fixed plans and the log of the attempts of gate runs (section 7.21);
   - `current.json`, `mode`, `relay.jsonl`, `tap.jsonl`, `ending.json`, `page.json`, `page.lock`, `send.lock`, `tests-dirs.json`, `refusals.jsonl` (section 7.8) and `runs/`;
   - `seals/`, the seal copies in the nookku home.
@@ -454,7 +455,7 @@ The follow-up capture records a title-description schema match, without request 
 
   Each match ignores case, because the file system of macOS and Windows ignores case. If the project has no `.nookku/` folder, the relay applies only this deny and writes no record, so that the model cannot write a weak policy before the first test. Like each deny, it is best effort: a command can change the file with a name that the relay does not see. The manifest records the policy of each test.
 - **Entry.** During a test, the relay denies a model tool call, except file tools, that names the entry and does not pass the read check. The names of the entry are the base name of each entry argument with the file type `.py`, `.js`, `.mjs`, `.cjs`, `.ts`, `.sh` or `.rb`, and the argument after `-m`. The relay looks for each name in the input, and in each word of a shell command after it removes the quotes and escapes. A word with `*`, `?` or `[` matches a name as a glob. An entry with no such argument, for example `npm run agent`, has no names.
-- **Drive commands.** Only a person starts, ends or drives a test. The relay denies a model shell command, or the text of `write_stdin`, that runs `nookku start`, `nookku end`, `nookku hook`, `nookku run`, `nookku chat` (also with its old name `page`), `nookku script`, `nookku replay`, `nookku gate` (except `nookku gate verify` and `nookku gate release verify`), `nookku differential` (except `nookku differential verify`), `nookku adjudicate`, `nookku evaluation`, `nookku mode` with `on`, `off`, `start` or `end`, or `nookku init --remove`, also with a short form of the flag such as `--rem`. `init --remove` removes the project hooks, so the next message would go to the model. `nookku chat` prints the page URL with its token, so a model that runs it could send messages as the tester. `nookku script save` writes a saved script (section 7.10), so a model that runs it could change the messages of the next scripted test. `nookku replay` runs a scripted test, so the relay denies it with each policy, also with the policy key `scripts` set to `model`. `nookku gate` runs a set of scripted tests (section 7.15), so the relay denies it the same way. Only `gate verify` as the first word after `gate` passes, and `gate release verify` with no flag between its words (section 7.20). `nookku differential` runs 2 scripted tests (section 7.19), so the relay denies it the same way. Only `differential verify` as the first word after `differential` passes. `nookku adjudicate` writes the decision of a person about an answer key mismatch (section 7.17), and it can change a verdict from `fail` to `pass`, so the relay denies it with each policy. `nookku evaluation` writes the issue rows of an evaluation and sets their author type (section 9.4), so the relay denies it the same way. The shell can change a word before `nookku` gets it, for example in `C=adjudicate; nookku "$C"`. A word is an expanded word if it has `$`, a backquote, `*`, `?`, `[` or `{`. The relay cannot know the subcommand of an expanded word, so it denies a `nookku` command, also as `python -m nookku`, if the first word that is not an option is an expanded word, if a word after `mode` is an expanded word, or if an argument of `init` is an expanded word. The deny reason is `nookku: the shell expands a word of this nookku command, so the relay cannot know its subcommand. Only a person drives a test. Write each word of the command as plain text.` An expanded word after a subcommand that is a plain word and not `mode` or `init` passes, for example `nookku audit "$TEST"`. In the text of a command that the relay cannot parse, a word with a quote or a backslash is also an expanded word. The relay knows a `nookku` command only by its program name as a plain word. It does not know a program name that comes from a variable, as SECURITY.md says: the deny is best effort. It also denies a command that imports the package: `import nookku`, `from nookku`, `import_module("nookku...")`, `__import__("nookku...")` or `python -m nookku.<module>`. The deny applies with a test, with no test, and in a project with no state folder.
+- **Drive commands.** Only a person starts, ends or drives a test. The relay denies a model shell command, or the text of `write_stdin`, that runs `nookku start`, `nookku end`, `nookku hook`, `nookku run`, `nookku chat` (also with its old name `page`), `nookku script`, `nookku replay`, `nookku gate` (except `nookku gate verify`, `nookku gate release verify` and `nookku gate compare verify`), `nookku differential` (except `nookku differential verify`), `nookku adjudicate`, `nookku evaluation`, `nookku mode` with `on`, `off`, `start` or `end`, or `nookku init --remove`, also with a short form of the flag such as `--rem`. `init --remove` removes the project hooks, so the next message would go to the model. `nookku chat` prints the page URL with its token, so a model that runs it could send messages as the tester. `nookku script save` writes a saved script (section 7.10), so a model that runs it could change the messages of the next scripted test. `nookku replay` runs a scripted test, so the relay denies it with each policy, also with the policy key `scripts` set to `model`. `nookku gate` runs a set of scripted tests (section 7.15), so the relay denies it the same way. Only `gate verify` as the first word after `gate` passes, and `gate release verify` with no flag between its words (section 7.20). `nookku differential` runs 2 scripted tests (section 7.19), so the relay denies it the same way. Only `differential verify` as the first word after `differential` passes. `nookku adjudicate` writes the decision of a person about an answer key mismatch (section 7.17), and it can change a verdict from `fail` to `pass`, so the relay denies it with each policy. `nookku evaluation` writes the issue rows of an evaluation and sets their author type (section 9.4), so the relay denies it the same way. The shell can change a word before `nookku` gets it, for example in `C=adjudicate; nookku "$C"`. A word is an expanded word if it has `$`, a backquote, `*`, `?`, `[` or `{`. The relay cannot know the subcommand of an expanded word, so it denies a `nookku` command, also as `python -m nookku`, if the first word that is not an option is an expanded word, if a word after `mode` is an expanded word, or if an argument of `init` is an expanded word. The deny reason is `nookku: the shell expands a word of this nookku command, so the relay cannot know its subcommand. Only a person drives a test. Write each word of the command as plain text.` An expanded word after a subcommand that is a plain word and not `mode` or `init` passes, for example `nookku audit "$TEST"`. In the text of a command that the relay cannot parse, a word with a quote or a backslash is also an expanded word. The relay knows a `nookku` command only by its program name as a plain word. It does not know a program name that comes from a variable, as SECURITY.md says: the deny is best effort. It also denies a command that imports the package: `import nookku`, `from nookku`, `import_module("nookku...")`, `__import__("nookku...")` or `python -m nookku.<module>`. The deny applies with a test, with no test, and in a project with no state folder.
   - The relay finds the program after variable assignments, after the launchers `env`, `exec`, `nohup`, `time`, `command`, `sudo`, `uvx`, `uv run` and `pipx run`, in `python -m nookku`, and in the code of `sh -c` or `bash -lc`. If the check cannot parse the command, the relay reads its text. A command that passes the read check does not import the package, for example `grep "import nookku"`. The body of a here-document that is data does not count.
   - A launcher option can take a value, for example `uv run --python python3 nookku start`. After a launcher, the relay reads each later word that runs `nookku`, `python` or a shell. The `env` option `-S` or `--split-string` holds a command, for example `env -S 'nookku start'`, so the relay reads the text from that option. The text of a variable value, for example `env NOTE='nookku start' echo ok`, does not drive a test.
   - The module of `python -m` can be attached, as in `-mnookku`, or follow a group of flags, as in `-Im nookku`. The value of `-W`, `-X` or `--check-hash-based-pycs` is not the script. The code of `sh -c` can follow `--`.
@@ -1933,13 +1934,14 @@ The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inco
 | `gate` | string | The gate id. |
 | `subject` | string | The subject digest. |
 | `tests_dir` | string | The absolute path of the tests folder of the run. |
+| `environment` | object or null | The facts of the computer of the run (section 7.25). A run of Nookku 1.4.0 or older has no such key. |
 | `entry_trust` | object | Only if the run uses the untrusted entry mode. It names the mode and the runner. |
 | `tests` | list | One row for each declared test, in the order of the gate file. |
 | `proofs` | list | Only if the gate file has the key `proofs`. One row for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the bytes that the run read, or `null`), `modified` (the modified time of the file in whole Unix seconds, or `null`), `checked` (the time of the read in whole Unix seconds) and `error` (why the run could not read the file, or `null`). |
 | `previous_cases` | string | Only if the gate file names an earlier list of cases. The SHA-256 of the caller. |
 | `variants` | list | Only if the gate file has the key `variants`. One object for each variant, in the order of the gate file: `name`, `digest`, `timeout` (the name of the test that the time limit ended, or that did not start because of it, else `null`) and `tests` (one row for each test of the part that the run started or could not start, with the keys of a row of `tests`; an empty list if the variant did not run). The `files` of such a row also pin `trace.jsonl`. The `config_sha256` of such a row does not have `discovery.json`, because the run removes the egress answer before the first variant (section 7.11). The row of `tests` of each test that an `expect` names pins `trace.jsonl` too. |
 
-Each row has `name`, `test` (the test id, or `null` if the test did not run), `error` (why the test did not run, or `null`), `entry`, `policy`, `spec`, `config_sha256` and `files`. The run reads `entry`, `policy`, `spec` and `config_sha256` from the project before the first test starts, as a test start does (sections 7.1 and 7.9). They are `null` if the test did not start. A tested entry can change a project file, so the run does not read them again between tests. `files` pins the SHA-256 of each file of the test folder that the checks read, from the copy of the test seal: `manifest.json`, `findings.json`, `verdict.json`, `audit.json`, `relay.jsonl` and the script copy. For a test with `replay`, `files` also pins `tap.jsonl`, and the row has `replay`: an object with `base` and `files`. Before the first test starts, `files` pins the SHA-256 of `relay.jsonl` and `tap.jsonl` of the base test, from the copy of its seal. Thus a test of the run cannot change the base. If the base test has no folder or no seal copy, `files` is empty. For a recorded test, the object also has `"recorded": true`, and `files` also pins `manifest.json`, `backend.jsonl`, `model_api.jsonl` and `mcp.jsonl` of the base test, each only if the copy of its seal names it. These are the manifest that gives the egress answer and the records that the players use (section 7.10). The object of another test has no key `recorded`. If the app spec of the start has compared records (section 7.23), the object also has `"records": true`, and `files` of the object and `files` of the row also pin `trace.jsonl`. The object of another test has no key `records`. A later `nookku trace` of the test changes the test seal (section 7.4), so it breaks the gate result.
+Each row has `name`, `test` (the test id, or `null` if the test did not run), `error` (why the test did not run, or `null`), `entry`, `policy`, `spec`, `config_sha256` and `files`. The run reads `entry`, `policy`, `spec` and `config_sha256` from the project before the first test starts, as a test start does (sections 7.1 and 7.9). They are `null` if the test did not start. A tested entry can change a project file, so the run does not read them again between tests. `files` pins the SHA-256 of each file of the test folder that the checks read, from the copy of the test seal: `manifest.json`, `findings.json`, `verdict.json`, `audit.json`, `relay.jsonl` and the script copy. It also pins `tap.jsonl`, and `backend.jsonl` if the test has it, for `nookku gate compare` (section 7.25). For a test with `replay`, the row has `replay`: an object with `base` and `files`. Before the first test starts, `files` pins the SHA-256 of `relay.jsonl` and `tap.jsonl` of the base test, from the copy of its seal. Thus a test of the run cannot change the base. If the base test has no folder or no seal copy, `files` is empty. For a recorded test, the object also has `"recorded": true`, and `files` also pins `manifest.json`, `backend.jsonl`, `model_api.jsonl` and `mcp.jsonl` of the base test, each only if the copy of its seal names it. These are the manifest that gives the egress answer and the records that the players use (section 7.10). The object of another test has no key `recorded`. If the app spec of the start has compared records (section 7.23), the object also has `"records": true`, and `files` of the object and `files` of the row also pin `trace.jsonl`. The object of another test has no key `records`. A later `nookku trace` of the test changes the test seal (section 7.4), so it breaks the gate result.
 
 | Key in a test row | Type | Meaning |
 |---|---|---|
@@ -2779,6 +2781,143 @@ The toy shop row:
 - It compares one test with one base test. It does not compare a state that the app keeps between conversations.
 
 The cases [`replay_record_equal`](conformance/trace/replay_record_equal/), [`replay_record_changed`](conformance/trace/replay_record_changed/), [`replay_record_missing`](conformance/trace/replay_record_missing/), [`replay_record_extra`](conformance/trace/replay_record_extra/), [`replay_record_no_data`](conformance/trace/replay_record_no_data/), [`replay_record_not_valid`](conformance/trace/replay_record_not_valid/) and [`replay_record_backend`](conformance/trace/replay_record_backend/) of `conformance/trace/` give the forms. The cases `replay_records_pass`, `replay_records_changed`, `replay_records_limit`, `replay_records_no_data` and `replay_records_no_base_trace` of [`conformance/gate/`](conformance/gate/) give the check of a gate run. [`examples/toy-shop-records/`](examples/toy-shop-records/README.md) has a version with a planted changed receipt, and [`tests/test_replay_records.py`](tests/test_replay_records.py) runs it.
+
+### 7.25 Comparison of 2 gate runs
+
+A new version of an app can be correct and slower. It can also be fast because its replies are wrong. `nookku gate compare` compares the operations of 2 sealed gate runs, a baseline and a candidate, with the limits of a budget (#872). The gate owner writes the budget before the runs. Nookku has no default limit. The command uses no model and runs no test.
+
+An operation is one test of the gate file (section 7.15). An attempt is one message of its script in one run of the test. If a plan repeats the test (section 7.21), the attempts of all its runs count. Each message of the script is an attempt, also if the entry did not get it.
+
+**The budget file.** A UTF-8 JSON object with exactly these keys, and with no repeated key:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `v` | integer | `1` |
+| `gate_sha256` | string | The SHA-256 of the gate file of both runs. |
+| `seed` | string | The seed that made the workload, as one line. Nookku does not use it. The digests of the scripts fix the workload. |
+| `environment` | object | The facts of the computer that both runs must have (below). |
+| `confidence` | number | The confidence of each limit, from 0.5 to 0.999, for example `0.95`. |
+| `operations` | list | 1 to 100 operations. |
+
+An operation is an object with these keys. 2 operations cannot have the same `operation` or the same `test`:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `operation` | string | The name of the operation in the result. |
+| `test` | string | The name of its test in the gate file. |
+| `script_sha256` | string | The SHA-256 of the script. |
+| `answers_sha256` | string | The SHA-256 of the answer key of the test (key `answers`, section 7.15). These are the expected outcomes, and the app does not make them. |
+| `least_attempts` | integer | The least count of attempts of each run, 1 or more. |
+| `most_failures` | integer | The most failed attempts of the candidate. |
+| `most_failed_calls` | integer | The most failed backend calls of the candidate. |
+| `retries` | list | Optional. The number of each message that is a retry of the message before it. The 2 messages must be the same. |
+| `limits` | list | 1 to 20 limits. |
+
+A limit has `stage`, `percentile` (50, 95 or 99), and `most_seconds`, `most_ratio` or both. `most_seconds` is the longest time of the candidate. `most_ratio` is the largest time of the candidate divided by the time of the baseline. 2 limits of an operation cannot have the same `stage` and `percentile`.
+
+| `stage` | The time of an attempt |
+|---|---|
+| `first_part` | `first_part_seconds` of the exchange (section 2.1). Only a streamed reply has it. An entry in stdio mode sends no stream. |
+| `backend` | The sum of `ts` minus `started` of the calls in `backend.jsonl` (section 7.6) that started in the turn. It is 0 for a turn with no call. |
+| `reply` | `ts` minus `started` of the exchange, or `replied` minus `started` if the row has `replied`. |
+
+**The environment.** `run.json` of a gate run has the key `environment`: an object with `os`, `release`, `machine`, `cpu`, `python` and `nookku` (strings) and `cpus` (an integer). They are the names of the operating system and its release, the machine type, the processor model, the version of Python and of Nookku, and the count of processors. It has no host name. It is `null` with `--entry-pod`, because the entry then runs on another computer. These facts do not show the load of the computer, or the computer of a service that the app calls.
+
+**The result of an attempt.** The exchanges of `tap.jsonl` keep the order of the script. The first rule that is true gives the result:
+
+| Result | Rule | Failed |
+|---|---|---|
+| `missing` | The record has no exchange with the text of the message at its place. | yes |
+| `correct` | The exchange has a reply, and `answers` of `findings.json` has `match` for its turn. | no |
+| `wrong` | The exchange has a reply, and `answers` has `mismatch`. | yes |
+| `unchecked` | The exchange has a reply, and the key has no answer for it. | no |
+| `timeout` | The `error` is the agent timeout of the tap (section 4.3). | yes |
+| `aborted` | The `status` is `null`. | yes |
+| `failed_stream` | The `status` is 2xx and the reply is `null`. | yes |
+| `refused` | The `status` is 400 to 499. | yes |
+| `error` | Each other exchange. | yes |
+
+A scripted test stops at the first message with no reply (section 7.10), so the messages after it are `missing`.
+
+A retry is one more attempt. It never removes the attempt before it. A backend call failed if its `status` is `null` or 500 or more, or if it has an `error`. Thus a stream that stopped after the status 200 is a failed call, also if the app asked again and gave a correct reply.
+
+**The bounds.** A percentile of a sample is only an estimate. For each limit, the command sorts the times of all n attempts and takes 2 of them as one-sided bounds. B(k) is the binomial sum for i from 0 to k of C(n, i) p^i (1 - p)^(n - i), where p is the percentile divided by 100. The confidence of each bound is c = 1 - (1 - `confidence`) / 2, so 2 bounds together have the `confidence` of the budget.
+
+- The upper bound is the time with the smallest rank r for which B(r - 1) >= c.
+- The lower bound is the time with the largest rank r for which B(r - 1) <= 1 - c.
+- If no rank fits, n is too small, and there is no bound. With c = 0.975, p95 has an upper bound from n = 72 and p99 from n = 368. For n = 200, the bounds of p95 are the ranks 184 and 197.
+- The value is the time with the rank n × p, rounded up.
+
+The bounds assume that the attempts are independent and have the same distribution. Attempts of one process that run one after the other can break this, for example with a cache. The bounds use no other assumption about the times. The `confidence` is for one limit, and there is no correction for the count of limits.
+
+A failed attempt of the candidate counts as slower than each limit. A failed attempt of the baseline counts as 0 seconds for the lower bound and as endless for the upper bound. Thus a failure never makes a limit easier to keep.
+
+**The verdict of a limit.**
+
+- `pass`: each given rule is true. For `most_seconds`, the upper bound of the candidate is at most the limit. For `most_ratio`, the upper bound of the candidate is at most `most_ratio` times the lower bound of the baseline.
+- `fail`: a given rule is broken. For `most_seconds`, the lower bound of the candidate is above the limit. For `most_ratio`, the lower bound of the candidate is above `most_ratio` times the upper bound of the baseline.
+- `inconclusive`: each other case.
+
+**The reasons.** A reason of the first group makes the comparison `fail`. Else a reason of the second group makes it `inconclusive`. Else it is `pass`. `side` names the run, `baseline` or `candidate`.
+
+| Reason | Verdict | Meaning |
+|---|---|---|
+| `candidate_failed` | `fail` | The gate verdict of the candidate is `fail`. |
+| `earlier_failure` | `fail` | An earlier attempt of the plan of the candidate has the outcome `fail` (section 7.21). A later attempt that passed does not change this. |
+| `failures` | `fail` | The candidate has more failed attempts than `most_failures`. |
+| `failed_calls` | `fail` | The candidate has more failed backend calls than `most_failed_calls`. |
+| `over_limit` | `fail` | A limit has the verdict `fail`. |
+| `other_gate_file` | `inconclusive` | The gate file of the run is not `gate_sha256`. |
+| `other_workload` | `inconclusive` | The script or the answer key of a test is not the one of the budget. |
+| `other_environment` | `inconclusive` | The `environment` of the run is not the one of the budget, or not known. |
+| `not_passed` | `inconclusive` | The gate verdict of the baseline is not `pass`, or the one of the candidate is `inconclusive`. |
+| `earlier_attempt` | `inconclusive` | Another earlier attempt of a plan did not pass. |
+| `few_attempts` | `inconclusive` | A run has fewer attempts than `least_attempts`. |
+| `not_checked` | `inconclusive` | An attempt is `unchecked`. |
+| `not_measured` | `inconclusive` | An attempt that did not fail has no time for the stage of a limit. |
+| `not_clear` | `inconclusive` | The bounds do not show that the limit is kept or broken. |
+
+With `other_gate_file`, `other_workload`, `other_environment`, `few_attempts` or `not_checked`, each limit that it touches is `inconclusive`. The failed attempts and the failed calls of the candidate still count.
+
+**Compare.** `nookku gate compare FILE --baseline ID --candidate ID [--root DIR] [--json]`:
+
+1. It reads the budget file and verifies each gate result with the rule of `gate release` (section 7.20, `not_verified`). The 2 IDs must be different.
+2. For each run of each test of the budget, it reads `tap.jsonl`, `findings.json` and `backend.jsonl`. The SHA-256 of each file must be the one that `run.json` pins. A gate run of Nookku 1.4.0 or older does not pin `tap.jsonl`, so it cannot be compared.
+3. If one of these is not valid, it writes no folder and exits with 2.
+4. It makes the folder `.nookku/comparisons/<comparison id>/`, with the id `compare-<date>-<time>-<8 hex digits>`. It writes the bytes of the budget as `budget.json`, then `attempts.jsonl` and `comparison.json`, and seals the folder (section 7.4).
+
+The exit code is 0 for `pass`, 1 for `fail` or a comparison that cannot be verified, and 3 for `inconclusive`.
+
+**`attempts.jsonl`.** One line for each attempt of each run, with no message and no reply: `side`, `operation`, `run` (from 1), `message` (the number in the script), `turn` (the number of the exchange, or `null`), `result`, the 3 stages in seconds (or `null`), `calls`, `failed_calls` and `retry`.
+
+**`comparison.json`.** Version 1 has these fields, and [`src/nookku/gate_compare.schema.json`](src/nookku/gate_compare.schema.json) gives its form:
+
+| Field | Meaning |
+|---|---|
+| `v`, `comparison`, `verdict` | `1`, the comparison id and the verdict. |
+| `budget_sha256`, `attempts_sha256` | The SHA-256 of `budget.json` and of `attempts.jsonl`. |
+| `seed`, `confidence` | The values of the budget. |
+| `reasons` | The reasons of a run as a whole: `side`, `reason` and `text`. |
+| `baseline`, `candidate` | The gate run: `gate`, `subject`, `result_sha256`, `verdict`, `environment`, and `earlier`, the earlier attempts of its plan. |
+| `operations` | One object for each operation: `operation`, `test`, `verdict`, `reasons`, `least_attempts`, `most_failures`, `most_failed_calls`, `baseline`, `candidate` and `limits`. |
+
+`baseline` and `candidate` of an operation have these fields:
+
+| Field | Meaning |
+|---|---|
+| `attempts`, `results`, `failures` | The count of attempts, the count of each result, and the count of failed attempts. |
+| `failure_upper_limit` | The one-sided 95% Clopper-Pearson upper limit of the failure rate (section 7.21), or `null` with no attempt. It has the same assumption of independent attempts. |
+| `calls`, `failed_calls`, `retries` | The count of backend calls, of failed ones, and of attempts that are a retry. |
+| `load_per_second` | The achieved load: the count of exchanges divided by the time from the first start to the last end, over all runs. It is `null` if a time is not known. A scripted test sends 1 message at a time, so a slower app gets less load. |
+| `times` | One object for each `stage` and each `result` with a measured time: `n`, `p50`, `p95` and `p99`. A percentile is `null` if n is too small for its upper bound. |
+
+A row of `limits` has `stage`, `percentile`, `most_seconds`, `most_ratio` (`null` if not given), `bound_confidence` (c), `verdict`, `baseline` and `candidate`. The last 2 have `ranks` and `seconds`, each with `lower`, `value` and `upper`, or are `null` with `not_measured`. A time is `null` if there is no rank, or if the rank is at a failed attempt. The `lower` time of the baseline is 0 if its rank is at a failed attempt.
+
+**Verify.** `nookku gate compare verify [COMPARISON] [--root DIR] [--json]` checks the seal and its copy, verifies the 2 gate results again, and computes the 2 files again from `budget.json` and the records. Without `COMPARISON`, it checks the newest folder. It exits with 2 if a file is not the same, or if no folder is found. Else it exits with the code of the verdict. With `--json`, both commands print an object with `gate` (the path of the folder) and `result`, or with `error`, as `nookku gate verify --json` does.
+
+**The relay.** The relay denies `nookku gate compare` from the model. `nookku gate compare verify` passes, with no flag between the 3 words, because it only reads. The guard denies a model write to `comparisons/` (section 5).
+
+The comparison shows only the 2 runs that the caller names. Without a plan, it does not show an earlier run. The cases in [`conformance/gate_compare/`](conformance/gate_compare/) give the attempts and the expected verdicts, and [`proofs/operation-budgets/`](proofs/operation-budgets/) has a run with 200 attempts for each operation and version.
 
 ## 8. Trace
 

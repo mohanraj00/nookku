@@ -1,0 +1,195 @@
+{
+ "environment": {"os": "Linux", "release": "6.1", "machine": "x86_64", "cpu": "toy cpu", "cpus": 4, "python": "3.13.1", "nookku": "1.4.0"},
+ "operation": {"least_attempts": 6, "most_failures": 0, "most_failed_calls": 0, "limits": [{"stage": "reply", "percentile": 50, "most_ratio": 1.5}]},
+ "baseline": {"lookup": [[0.10, 0.10, 0.11, 0.11, 0.12, 0.12]]},
+ "cases": {
+  "same_speed": {
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "6 attempts: the bounds are rank 1 and rank 6. 0.14 <= 1.5 * 0.10.",
+   "expect": {"verdict": "pass", "operations": {"lookup": {"verdict": "pass", "reasons": [], "results": {"correct": 6}, "limits": ["pass"], "seconds": {"lower": 0.10, "value": 0.11, "upper": 0.14}}}}
+  },
+  "slower_version": {
+   "candidate": {"lookup": [[0.30, 0.31, 0.31, 0.32, 0.33, 0.34]]},
+   "by_hand": "0.30 > 1.5 * 0.12.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["over_limit"], "results": {"correct": 6}, "limits": ["fail"], "seconds": {"lower": 0.30, "value": 0.31, "upper": 0.34}}}}
+  },
+  "not_clear": {
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.16]]},
+   "by_hand": "0.16 > 1.5 * 0.10, so it does not pass. 0.10 <= 1.5 * 0.12, so it does not fail.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_clear"], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "fixed_limit": {
+   "operation": {"limits": [{"stage": "reply", "percentile": 50, "most_seconds": 0.15}]},
+   "candidate": {"lookup": [[0.16, 0.16, 0.17, 0.17, 0.18, 0.18]]},
+   "by_hand": "0.16 > 0.15. The baseline has no part in this limit.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["over_limit"], "results": {"correct": 6}, "limits": ["fail"]}}}
+  },
+  "one_limit_of_two": {
+   "operation": {"limits": [{"stage": "reply", "percentile": 50, "most_seconds": 0.13, "most_ratio": 1.5}]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "The ratio passes. 0.14 > 0.13 and 0.10 <= 0.13, so the fixed limit is not clear.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_clear"], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "fast_wrong_outcome": {
+   "candidate": {"lookup": [[{"seconds": 0.01, "answer": "mismatch"}, 0.01, 0.01, 0.01, 0.01, 0.01]]},
+   "by_hand": "1 wrong reply is a failed attempt. Its time counts as slower than each limit, so the upper bound has no time.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["failures", "not_clear"], "results": {"correct": 5, "wrong": 1}, "limits": ["inconclusive"], "seconds": {"lower": 0.01, "value": 0.01, "upper": null}}}}
+  },
+  "missing_attempt": {
+   "candidate": {"lookup": [[0.10, 0.10, null, 0.11, 0.12, 0.12]]},
+   "by_hand": "The script has 6 messages and the record has 5 exchanges. Message 3 is missing, and it is an attempt.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["failures", "not_clear"], "results": {"correct": 5, "missing": 1}, "limits": ["inconclusive"]}}}
+  },
+  "test_did_not_run": {
+   "candidate": {"lookup": [null]},
+   "by_hand": "The run has no record, so each of the 6 messages is missing.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["failures", "over_limit"], "results": {"missing": 6}, "limits": ["fail"]}}}
+  },
+  "retry_after_a_wrong_attempt": {
+   "operation": {"retries": [3]},
+   "messages": ["a", "b", "b", "c", "d", "e"],
+   "candidate": {"lookup": [[0.10, {"seconds": 0.10, "answer": "mismatch"}, 0.10, 0.11, 0.12, 0.12]]},
+   "by_hand": "Message 3 is a retry of message 2, and it is correct. The wrong attempt stays a failed attempt.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["failures", "not_clear"], "results": {"correct": 5, "wrong": 1}, "retries": 1, "limits": ["inconclusive"]}}}
+  },
+  "earlier_failed_gate_run": {
+   "earlier": {"candidate": ["fail"]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "The plan permits a second gate run, and it passed. The first one failed.",
+   "expect": {"verdict": "fail", "reasons": ["candidate earlier_failure"], "operations": {"lookup": {"verdict": "pass", "reasons": [], "results": {"correct": 6}, "limits": ["pass"]}}}
+  },
+  "earlier_stopped_gate_run": {
+   "earlier": {"baseline": ["fail"], "candidate": ["error"]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "A run that stopped is not a failure of the candidate. A failed run of the baseline says nothing about the candidate.",
+   "expect": {"verdict": "inconclusive", "reasons": ["baseline earlier_attempt", "candidate earlier_attempt"], "operations": {"lookup": {"verdict": "pass", "reasons": [], "results": {"correct": 6}, "limits": ["pass"]}}}
+  },
+  "other_environment": {
+   "other": {"candidate": {"cpus": 8}},
+   "candidate": {"lookup": [[0.30, 0.31, 0.31, 0.32, 0.33, 0.34]]},
+   "by_hand": "The candidate ran with 8 processors. Its times do not pass and do not fail.",
+   "expect": {"verdict": "inconclusive", "reasons": ["candidate other_environment"], "operations": {"lookup": {"verdict": "inconclusive", "reasons": [], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "environment_not_known": {
+   "other": {"baseline": null},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "The baseline has no facts about its computer.",
+   "expect": {"verdict": "inconclusive", "reasons": ["baseline other_environment"], "operations": {"lookup": {"verdict": "inconclusive", "reasons": [], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "wrong_reply_in_another_environment": {
+   "other": {"candidate": {"cpus": 8}},
+   "candidate": {"lookup": [[{"seconds": 0.10, "answer": "mismatch"}, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "A wrong reply does not depend on the computer.",
+   "expect": {"verdict": "fail", "reasons": ["candidate other_environment"], "operations": {"lookup": {"verdict": "fail", "reasons": ["failures"], "results": {"correct": 5, "wrong": 1}, "limits": ["inconclusive"]}}}
+  },
+  "few_attempts": {
+   "operation": {"least_attempts": 7},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "6 attempts are fewer than the 7 of the budget.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["few_attempts", "few_attempts"], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "no_bound": {
+   "operation": {"limits": [{"stage": "reply", "percentile": 95, "most_ratio": 1.5}]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "0.95^6 = 0.735, so 6 attempts give no upper bound of p95. The budget asks for too few attempts.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_clear"], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "each_failure": {
+   "operation": {"most_failures": 5},
+   "candidate": {"lookup": [[
+    0.10,
+    {"seconds": 240, "status": null, "error": "the agent sent no reply in 240 s, so the tap stopped it"},
+    {"seconds": 0.1, "status": 429, "error": "HTTP 429"},
+    {"seconds": 0.1, "status": 200, "error": "the stream ended early"},
+    {"seconds": 0.1, "status": null, "error": "the agent exited (code 1)"},
+    {"seconds": 0.1, "status": 500, "error": "HTTP 500"}
+   ]]},
+   "by_hand": "5 failed attempts are the limit of the budget. Only 1 attempt has a time, so p50 has no upper bound time.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_clear"], "results": {"correct": 1, "timeout": 1, "refused": 1, "failed_stream": 1, "aborted": 1, "error": 1}, "limits": ["inconclusive"]}}}
+  },
+  "late_stream": {
+   "operation": {"most_failures": 1},
+   "candidate": {"lookup": [[0.1, 0.1, 0.1, 0.1, 0.1, {"seconds": 240, "status": 200, "error": "the agent sent no full response in 240 s"}]]},
+   "by_hand": "A stream that did not end in time is a timeout.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_clear"], "results": {"correct": 5, "timeout": 1}, "limits": ["inconclusive"]}}}
+  },
+  "failures_of_the_baseline": {
+   "operation": {"most_failures": 1},
+   "baseline": {"lookup": [[0.10, 0.10, 0.11, 0.11, 0.12, {"seconds": 9, "answer": "mismatch"}]]},
+   "candidate": {"lookup": [[0.30, 0.31, 0.31, 0.32, 0.33, 0.34]]},
+   "by_hand": "The failed attempt makes the lower bound of the baseline 0 and its upper bound endless. Thus a bad baseline cannot make the candidate pass.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_clear"], "results": {"correct": 6}, "limits": ["inconclusive"], "baseline_seconds": {"lower": 0, "value": 0.11, "upper": null}}}}
+  },
+  "no_expected_answer": {
+   "candidate": {"lookup": [[{"seconds": 0.1, "answer": null}, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "No answer of the key is for message 1, so nobody knows if its reply is correct.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_checked"], "results": {"correct": 5, "unchecked": 1}, "limits": ["inconclusive"]}}}
+  },
+  "no_first_part": {
+   "operation": {"limits": [{"stage": "first_part", "percentile": 50, "most_ratio": 1.5}]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "The replies are not streams, so no attempt has the time of a first part.",
+   "expect": {"verdict": "inconclusive", "operations": {"lookup": {"verdict": "inconclusive", "reasons": ["not_measured"], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "slower_backend": {
+   "operation": {"limits": [{"stage": "backend", "percentile": 50, "most_ratio": 1.5}, {"stage": "reply", "percentile": 50, "most_ratio": 1.5}]},
+   "baseline": {"lookup": [[
+    {"seconds": 0.1, "calls": [[0.01, 200]]}, {"seconds": 0.1, "calls": [[0.01, 200]]}, {"seconds": 0.1, "calls": [[0.01, 200]]},
+    {"seconds": 0.1, "calls": [[0.01, 200]]}, {"seconds": 0.1, "calls": [[0.01, 200]]}, {"seconds": 0.1, "calls": [[0.01, 200]]}
+   ]]},
+   "candidate": {"lookup": [[
+    {"seconds": 0.1, "calls": [[0.01, 200], [0.01, 200]]}, {"seconds": 0.1, "calls": [[0.02, 200]]}, {"seconds": 0.1, "calls": [[0.02, 404]]},
+    {"seconds": 0.1, "calls": [[0.02, 200]]}, {"seconds": 0.1, "calls": [[0.02, 200]]}, {"seconds": 0.1, "calls": [[0.02, 200]]}
+   ]]},
+   "by_hand": "The backend time of a turn is the sum of its calls: 0.02 > 1.5 * 0.01. The reply has the same time. A status below 500 is not a failed call.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["over_limit"], "results": {"correct": 6}, "limits": ["fail", "pass"], "failed_calls": 0}}}
+  },
+  "failed_call_and_a_good_second_call": {
+   "candidate": {"lookup": [[
+    {"seconds": 0.1, "calls": [[0.01, 200, "the stream stopped: the backend closed the connection"], [0.01, 200]]}, 0.1, 0.1, 0.1, 0.1, 0.1
+   ]]},
+   "by_hand": "The first stream has the status 200 and no end. The app asked again, so the reply is correct.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["failed_calls"], "results": {"correct": 6}, "limits": ["pass"], "failed_calls": 1}}}
+  },
+  "runs_of_a_group": {
+   "messages": ["a", "b", "c"],
+   "baseline": {"lookup": [[0.10, 0.10, 0.11], [0.11, 0.12, 0.12]]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11], [0.12, 0.13, {"seconds": 0.01, "answer": "mismatch"}]]},
+   "by_hand": "2 runs of 3 messages are 6 attempts. The failed attempt of run 2 counts.",
+   "expect": {"verdict": "fail", "operations": {"lookup": {"verdict": "fail", "reasons": ["failures", "not_clear"], "results": {"correct": 5, "wrong": 1}, "limits": ["inconclusive"]}}}
+  },
+  "two_operations": {
+   "baseline": {"lookup": [[0.10, 0.10, 0.11, 0.11, 0.12, 0.12]], "reserve": [[0.20, 0.20, 0.20, 0.20, 0.20, 0.20]]},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]], "reserve": [[0.40, 0.40, 0.40, 0.40, 0.40, 0.40]]},
+   "by_hand": "Only reserve is slower: 0.40 > 1.5 * 0.20.",
+   "expect": {"verdict": "fail", "operations": {
+    "lookup": {"verdict": "pass", "reasons": [], "results": {"correct": 6}, "limits": ["pass"]},
+    "reserve": {"verdict": "fail", "reasons": ["over_limit"], "results": {"correct": 6}, "limits": ["fail"]}
+   }}
+  },
+  "failed_gate": {
+   "gates": {"candidate": "fail"},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "A good comparison does not change a gate that failed.",
+   "expect": {"verdict": "fail", "reasons": ["candidate candidate_failed"], "operations": {"lookup": {"verdict": "pass", "reasons": [], "results": {"correct": 6}, "limits": ["pass"]}}}
+  },
+  "inconclusive_gate": {
+   "gates": {"candidate": "inconclusive", "baseline": "fail"},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "A failed baseline is not a reference, and the candidate has no result.",
+   "expect": {"verdict": "inconclusive", "reasons": ["baseline not_passed", "candidate not_passed"], "operations": {"lookup": {"verdict": "pass", "reasons": [], "results": {"correct": 6}, "limits": ["pass"]}}}
+  },
+  "other_gate_file": {
+   "change": {"baseline": "gate"},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "The baseline ran another gate file.",
+   "expect": {"verdict": "inconclusive", "reasons": ["baseline other_gate_file"], "operations": {"lookup": {"verdict": "inconclusive", "reasons": [], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  },
+  "other_expected_answers": {
+   "change": {"candidate": "answers"},
+   "candidate": {"lookup": [[0.10, 0.11, 0.11, 0.12, 0.13, 0.14]]},
+   "by_hand": "The candidate ran with another answer key than the one of the budget.",
+   "expect": {"verdict": "inconclusive", "reasons": ["candidate other_workload"], "operations": {"lookup": {"verdict": "inconclusive", "reasons": [], "results": {"correct": 6}, "limits": ["inconclusive"]}}}
+  }
+ }
+}

@@ -19,12 +19,14 @@ from typing import TYPE_CHECKING, Any
 
 import nookku.outside_failures as outside_failures
 from nookku import (
+    backend,
     bridge,
     discovery,
     gate_answers,
     gate_base,
     gate_cases,
     gate_coverage,
+    gate_environment,
     gate_evidence,
     gate_groups,
     gate_pod,
@@ -188,9 +190,9 @@ def ledger_row(
     extra: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """The ledger row of a test: the test id, the start keys that the gate pinned before the
-    first test, and the SHA-256 of each file that the checks read, from the copy of the test
-    seal. A test with a replay check also has `replay`, the base pin (base_pin), and pins
-    tap.jsonl. A test with `answers` also has `answer_key`, the manifest key that the test must
+    first test, and the SHA-256 of each file that the checks and `nookku gate compare` read, from
+    the copy of the test seal. A test with a replay check also has `replay`, the base pin
+    (base_pin). A test with `answers` also has `answer_key`, the manifest key that the test must
     have (gate_answers.read_key). `extra` names more files to pin."""
     row: dict[str, Any] = {"name": name, "test": None, "error": error, "files": {}}
     row.update({k: (pinned or {}).get(k) for k in PINNED})
@@ -205,9 +207,9 @@ def ledger_row(
         return row
     row["test"] = folder.name
     copy = seal.copy_files(folder.name) or {}
-    names = [*EVIDENCE, *script.COPIES.values(), *extra]
-    if base is not None:
-        names += [TAP, *([gate_variants.TRACE] if base.get("records") is True else [])]
+    names = [*EVIDENCE, TAP, backend.FILE, *script.COPIES.values(), *extra]
+    if base is not None and base.get("records") is True:
+        names.append(gate_variants.TRACE)
     if pinned is not None and "verdict_limits" in pinned:
         names.extend(gate_evidence.FILES)
     row["files"] = {n: copy[n] for n in names if isinstance(copy.get(n), str)}
@@ -418,6 +420,8 @@ def _run(
         "gate": folder.name,
         "subject": subject,
         "tests_dir": str(tests_dir),
+        # A pod starter runs the entry on another computer, so the run does not know its facts.
+        gate_environment.KEY: None if isinstance(runner, PodRunner) else gate_environment.read(),
         "tests": rows,
     }
     if old_cases is not None:
