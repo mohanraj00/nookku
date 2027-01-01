@@ -629,7 +629,7 @@ If no process with the pid runs, or if the start time of that process is not `pi
 2. Identifies the Codex sessions (section 7.3). If `relay.jsonl` is invalid, the bridge does not know each tester session, so it identifies no Codex session and writes the error to `bridge.log`.
 3. Copies the session file of each identified model session into `sessions/` in the test folder.
 4. Writes the end time and the tester's harness sessions into the manifest.
-5. Builds the trace (section 8): `trace.jsonl` and `findings.json`. Then it writes `performance.json` (section 8.7) and `verdict.json` (section 7.14). If the trace, `performance.json` or `verdict.json` fails, the bridge writes the error to `bridge.log`, and the test still ends.
+5. Builds the trace (section 8): `trace.jsonl` and `findings.json`. Then it writes `performance.json` (section 8.7), adds the outcomes of the proofs to `simulated_user.json` if the persona file has proofs (section 7.10), and writes `verdict.json` (section 7.14). If the trace, `performance.json` or `verdict.json` fails, the bridge writes the error to `bridge.log`, and the test still ends.
 6. Writes `audit.json`: the audit of `tap.jsonl` against `relay.jsonl` (section 3), in the form of `nookku audit --json`. If the audit fails, the bridge writes the error to `bridge.log`.
 7. Writes the seal (section 7.4). If the seal fails, the bridge writes the error to `bridge.log`.
 8. Removes `current.json`.
@@ -993,7 +993,7 @@ The transcript shows a scripted turn as `script, turn N`, never as a typed turn.
 
 **Simulated user.** `nookku run --persona <file> [--entry <name>]` runs a test in which a simulated user writes each message (#520). The harness model plays the user in a new session. It gets only the persona, the goal and the turns so far, not the app spec, the records or the findings. Nookku calls no model: it runs the runner of the config key `persona_runner` (section 7.1), `claude-code` if the config has no such key (#667). `--persona` and `--script` cannot be given together.
 
-- The persona file is a JSON object with only the keys `persona` and `goal`, 2 strings that are not empty or only white space, and `turns`, an integer from 1 to 50, the turn limit. The limit of 50 is a chosen value. The file must be UTF-8, and a string with a lone surrogate (section 2) is refused. `run` reads the file before the test starts, and a file that breaks a rule starts no test.
+- The persona file is a JSON object with only the keys `persona` and `goal`, 2 strings that are not empty or only white space, and `turns`, an integer from 1 to 50, the turn limit. The limit of 50 is a chosen value. It can also have the key `proofs` ("Proofs of a simulated user" below). The file must be UTF-8, and a string with a lone surrogate (section 2) is refused. `run` reads the file before the test starts, and a file that breaks a rule starts no test.
 - `run` starts a test as in step 1 above. It copies the bytes of the persona file into the test folder as `persona.json`, before the bridge starts, so the seal covers the copy. The manifest records `persona` (section 7.2), and `script` is `null`.
 - For each turn, the runner `claude-code` starts `claude -p` in a new temporary folder, with `--setting-sources ""`, `--tools ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--no-session-persistence` and a fixed system prompt. The session thus loads no settings, no `CLAUDE.md`, no plugin, no hook and no MCP server, has no tool and keeps no session file. The session gets no variable whose name starts with `NOOKKU_`, and no `CLAUDECODE` or `CLAUDE_CODE_ENTRYPOINT`. It gets `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` (section 5), and an empty `CLAUDE_CODE_PLUGIN_DIRS`, so no mod of the tester loads. The prompt on stdin has the persona, the goal, and each earlier message and its `shown` reply. The session has 300 seconds, a chosen value.
 - A declared command starts in a new empty temporary folder and gets the prompt of `claude-code` on stdin. A relative path in the command thus points into that folder, not into the project. The message is its stdout. Nookku cannot check what a declared command loads, so the tester owns its isolation. The prompt holds each earlier reply of the agent, and an agent under test can be hostile. Thus a command with a tool that reads files or the network can send a secret to the agent in its next message. A declared command must have no tools.
@@ -1003,6 +1003,50 @@ The transcript shows a scripted turn as `script, turn N`, never as a typed turn.
 - `run` exits with 1 if the run ended with `no_reply` or `error`, if no message was sent, or for a cause of the exit codes above. A run that ends with `goal` or `limit` and a clean audit exits with 0.
 - The audit has no script check, because the test has no script. The transcript shows a turn of the simulated user as `simulated user, turn N`. The chat page sends nothing during the test, as for a scripted test.
 - The messages are not deterministic, so a gate run never starts a simulated user (section 7.15), with any runner. To test the agent again with the same messages, save the test with `nookku script save` and run the script ([ADR 0002](docs/contributing/adr/0002-seeded-faults-personas-answer-keys-verifiers.md#decision-2-persona-sets-547-and-the-simulated-user-520)).
+
+**Proofs of a simulated user.** `GOAL MET` is the opinion of a model. A persona file can have `proofs`, a list of 1 to 20 exact checks of the calls in `backend.jsonl` (section 7.6), with no model (#847). The test then has 2 separate values: `goal_claimed` from the simulated user and `goal_proved` from the record. A proof changes no verdict and no exit code. The prompt of the simulated user never has a proof.
+
+Each proof is an object with these keys. Another key is refused. 20 proofs and 1000 calls are chosen values.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | The name of the outcome: 1 to 64 characters of `a-z`, `0-9` and `_`. Each name is unique in the file. |
+| `backend` | string | The name of a backend of the egress answer (section 7.11). If the test has no such backend, `run` sends no message, and the run ends with `error`. |
+| `method` | string | The method, in the letters `A` to `Z`. |
+| `path` | string | The path. It starts with `/` and has no query. The match is exact, and a proof does not check the query. |
+| `status` | integer | The HTTP status, from 100 to 599. |
+| `request`, `response` | object | Optional. Fields of the JSON body: a dot path and its value, which is a string, a number, `true`, `false` or `null`. Each part of the path is a key of an object. A missing key is not `null`, and a number is not equal to its text. |
+| `count` | integer | Optional. The number of complete matches, from 1 to 1000. The default is 1. |
+
+A call is a complete match if its `backend`, `method`, `path`, `status` and each declared field are the same. The bridge computes each outcome after the proxies stop and before the seal:
+
+| `result` | When | `reason` |
+|---|---|---|
+| `proved` | The number of complete matches is `count`. A stop of the run does not change this. | `null` |
+| `unproved` | There are more matches than `count`, also after a technical stop. | `too_many_matches` |
+| `inconclusive` | The record does not have all of a body that the proof reads, and that call can change the result: the body is cut, it is not UTF-8 text, or the stream of the response stopped. | `body_not_readable` |
+| `inconclusive` | There are fewer matches than `count`, and the run had a technical stop. | The `stop_reason` |
+| `unproved` | There are fewer matches than `count`, and the run had no technical stop. | `no_match` or `too_few_matches` |
+
+`simulated_user.json` then has these keys too. With no `proofs`, it has none of them:
+
+- `goal_claimed`: `true` if the simulated user wrote `GOAL MET`.
+- `goal_proved`: `false` if an outcome is `unproved`. Else `null` if an outcome is `inconclusive`. Else `true`.
+- `stop` and `stop_reason`: how the run ended. The list is closed, and the first row that applies counts:
+
+| `stop` | `stop_reason` | Cause |
+|---|---|---|
+| `technical` | `record_not_complete` | The bridge did not end the test, or `backend.jsonl`, `trace.jsonl`, `findings.json` or the tap record is missing or not valid. A test with no backend call has no `backend.jsonl`, and this is no cause. |
+| `technical` | `runner_error` | The run ended with `error`. |
+| `technical` | `transport_fault` | The run ended with `no_reply`, and the last turn has no row in the tap record. |
+| `technical` | `outside_failure` | A row of `outside_failures` (section 8.13) has more `calls` than `retried`. |
+| `entry_failure` | `unparsed` | The tap record has an `unparsed` row. |
+| `entry_failure` | `no_reply` | The run ended with `no_reply`, for example because the entry exited or took too long. |
+| `normal` | `null` | Each other run. |
+
+- `outcomes`: one object for each proof, in the order of the file: `name`, `result`, `matches` (the number of complete matches), `turn` and `reason`. `turn` is the turn of the last match of a proved outcome, from the trace (section 8.1), or `null` if the call was between 2 turns.
+
+An entry failure is a fail of the app, so an outcome with no match stays `unproved`. A technical stop is not a fail of the app. The output of `run` has one line for the goal and one line for each proof. If the bridge cannot compute the outcomes, `bridge.log` has the error, and the output says so. A gate run refuses a persona file with `proofs` (section 7.15), because it starts no simulated user and has no result for a proof. The hand-written cases are in [`conformance/persona_proof/`](conformance/persona_proof/).
 
 **Save a test as a script.** `nookku script save [TEST]` writes a script from a test, so the tester can send the same messages again after a fix. The "Save as script" button of the chat page (section 5) does the same for the test that the page shows.
 
@@ -1305,7 +1349,7 @@ Each test is an object with these keys. A key that is not in this table is refus
 | `script` | string | The script file (section 7.10). |
 | `entry` | string | Optional. The name of an entry in `entries` (section 7.1). Without it, the test uses `entry`. |
 | `limits` | object | Optional. The most findings of a class: each key is a check of section 8.6, and each value is a whole number from 0 to 999999999. |
-| `persona` | string | Optional. A persona file, with the form of section 7.10. |
+| `persona` | string | Optional. A persona file, with the form of section 7.10 and no key `proofs`. |
 | `replay` | object | Optional. A replay check: an object with the keys `base` (the test id of the old test) and `changed` (the most changed turns, a whole number from 0 to 999999999), and the optional key `recorded` (`true` or `false`, #758). Another key is refused. With `"recorded": true`, the test is a recorded test (below). |
 | `answers` | object | Optional. The answer key of the test (below, #806): an object with the keys `file` and `match`, and the optional keys `field` and `tolerance`. Another key is refused. |
 

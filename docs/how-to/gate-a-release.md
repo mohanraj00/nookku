@@ -143,7 +143,7 @@ A persona set is a gate file with one test for each persona ([ADR 0002](../contr
 
 1. Run each persona one time with a simulated user: `nookku run --persona personas/return_customer.json`.
 2. Save the test as a script: `nookku script save <test id>`. The command writes `.nookku/scripts/<test id>.jsonl`. Copy the file to `gates/scripts/return_customer.jsonl`.
-3. Add the test of the persona to the gate file. The gate run sends the messages of the script, so each run sends the same messages. The agent can still give another reply. The gate run never starts a simulated user.
+3. Add the test of the persona to the gate file. The gate run sends the messages of the script, so each run sends the same messages. The agent can still give another reply. The gate run never starts a simulated user. It refuses a persona file with the key `proofs`, so give the gate a copy with no `proofs`.
 
 `result.json` gives the verdict and the checks of each test, and `persona` gives the persona, the goal and the SHA-256 of the copy. The output line of each test names its persona. If a persona file is not valid, its test does not run, and the check `missing_test` fails. To compare each persona with an earlier run, give each test a replay check.
 

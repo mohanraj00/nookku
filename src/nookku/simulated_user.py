@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from nookku import persona_proof
 from nookku.record import loads, lone_surrogate
 
 # The copy of the persona file in the test folder. The seal covers it.
@@ -57,12 +58,17 @@ class PersonaError(ValueError):
 
 
 def parse(data: bytes) -> dict[str, Any]:
-    """The persona, the goal and the turn limit of a persona file. Raise PersonaError."""
+    """The persona, the goal, the turn limit and the proofs of a persona file. Raise
+    PersonaError."""
     try:
         value = loads(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as e:
         raise PersonaError(f"the persona file is not UTF-8 JSON: {e}") from None
-    if not isinstance(value, dict) or set(value) != {"persona", "goal", "turns"}:
+    if not isinstance(value, dict) or set(value) - {persona_proof.KEY} != {
+        "persona",
+        "goal",
+        "turns",
+    }:
         raise PersonaError("the persona file must be an object with persona, goal and turns")
     for key in ("persona", "goal"):
         text = value[key]
@@ -74,6 +80,19 @@ def parse(data: bytes) -> dict[str, Any]:
     turns = value["turns"]
     if type(turns) is not int or not 1 <= turns <= MAX_TURNS:
         raise PersonaError(f"turns must be an integer from 1 to {MAX_TURNS}")
+    if persona_proof.KEY in value:
+        problem = persona_proof.problem(value[persona_proof.KEY])
+        if problem is not None:
+            raise PersonaError(problem)
+    return value
+
+
+def parse_for_gate(data: bytes) -> dict[str, Any]:
+    """The persona file of a gate test. A gate run starts no simulated user, so it cannot give a
+    result for a proof (#847). Raise PersonaError."""
+    value = parse(data)
+    if persona_proof.KEY in value:
+        raise PersonaError("a gate run takes no persona file with proofs")
     return value
 
 

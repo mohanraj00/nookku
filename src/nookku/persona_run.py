@@ -6,8 +6,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from nookku import bridge, simulated_user
-from nookku.record import Writer
+from nookku import bridge, persona_proof, simulated_user
+from nookku.record import Writer, loads, read_manifest
 
 
 def run(
@@ -31,10 +31,14 @@ def run(
     folder = Path(cur["dir"])
     relay = folder / "relay.jsonl"
     turns: list[tuple[str, str | None]] = []
+    proofs = persona.get(persona_proof.KEY, [])
     ended, error = "limit", None
     try:
         version = simulated_user.version(runner)
-        while len(turns) < persona["turns"]:
+        missing = persona_proof.missing_backend(proofs, read_manifest(folder))
+        if missing is not None:
+            ended, error = "error", f"a proof names {missing}, which is no backend of the test"
+        while ended != "error" and len(turns) < persona["turns"]:
             try:
                 said = simulated_user.next_message(persona, turns, runner)
             except (OSError, simulated_user.PersonaError) as e:
@@ -67,6 +71,10 @@ def run(
         f"Test {cur['test']}: {cur['dir']}",
         f"Turns: {len(turns)} of {persona['turns']}. {simulated_user.ENDED[ended]}",
     ]
+    if proofs:
+        # The bridge added the outcomes before the seal.
+        found = loads((folder / simulated_user.RESULT).read_text(encoding="utf-8"))
+        lines += persona_proof.lines(found) or ["Goal: the proofs gave no result. Read bridge.log."]
     first = None
     if ended == "error":
         first = f"The simulated user stopped: {error}"

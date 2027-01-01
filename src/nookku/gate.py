@@ -333,7 +333,7 @@ def _run(
                 if key == "script":
                     form = script.parse(body)[1]
                 if key == "persona":
-                    simulated_user.parse(body)
+                    simulated_user.parse_for_gate(body)
             except (OSError, script.ScriptError, simulated_user.PersonaError) as e:
                 error = error or f"{key} {test[key]}: {e}"
                 continue

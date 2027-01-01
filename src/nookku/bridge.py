@@ -34,6 +34,7 @@ from nookku import (
     issues,
     model_api,
     performance,
+    persona_proof,
     player,
     policy,
     replay,
@@ -1321,6 +1322,10 @@ def _collect(folder: Path, copy: Path | None, log: Callable[[str], None] | None 
         performance.build(folder)
     except Exception as e:
         log(f"the turn summary failed: {e!r}")
+    try:
+        persona_proof.build(folder, _write_json)
+    except Exception as e:
+        log(f"the proofs of the persona file failed: {e!r}")
     try:
         verdict.build(folder, new=True)
     except Exception as e:

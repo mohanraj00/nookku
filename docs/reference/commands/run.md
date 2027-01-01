@@ -1,6 +1,6 @@
 # `nookku run`
 
-Release: nookku 1.4.0. New in 0.7.0: the config key `persona_runner`.
+Release: nookku 1.4.0. New in 0.7.0: the config key `persona_runner`. New after 1.4.0: the key `proofs` of a persona file.
 
 ```text
 nookku run (--script FILE | --persona FILE) [--entry NAME] [--root PATH] [--tests-dir PATH] [--json] [--verdict] [--evaluate | --no-evaluate]
@@ -8,7 +8,7 @@ nookku run (--script FILE | --persona FILE) [--entry NAME] [--root PATH] [--test
 
 Run a [scripted test](../glossary.md#scripted-test) ([SPEC.md section 7.10](../../../SPEC.md#710-scripted-tests)). It starts a test, sends each message of the script to the [entry](../glossary.md#entry) byte for byte, waits for each reply and ends the test. The script is JSONL with one `{"said": "..."}` row for each turn, or one JSON array of strings. A JSONL row can have the key `during`, a number of seconds: `run` then sends the message during the turn of the message before it ([a second message](../../how-to/test-your-app.md#send-a-second-message-during-a-turn)). The [test folder](../glossary.md#test-folder) gets a copy of the script, and each [relay](../glossary.md#relay) row has `"harness": "script"`. `run` does not switch [relay mode](../glossary.md#relay-mode) on.
 
-With `--persona FILE`, a simulated user writes each message in place of a script ([SPEC.md section 7.10](../../../SPEC.md#710-scripted-tests), [#520](https://github.com/mohanraj00/nookku/issues/520)). The file is a JSON object with only `persona`, `goal` and `turns`, the turn limit from 1 to 50:
+With `--persona FILE`, a simulated user writes each message in place of a script ([SPEC.md section 7.10](../../../SPEC.md#710-scripted-tests), [#520](https://github.com/mohanraj00/nookku/issues/520)). The file is a JSON object with `persona`, `goal` and `turns`, the turn limit from 1 to 50, and the optional key `proofs`:
 
 ```json
 {"persona": "A customer whose teapot came broken.", "goal": "Get a return label for the teapot.", "turns": 8}
@@ -25,7 +25,29 @@ A proof runs one test with each runner ([results.md](../../results.md#a-test-wit
 
 Each session gets only the persona, the goal and the turns so far. The relay row of each message has `"harness": "simulated-user"`. The run stops when the simulated user writes `GOAL MET`, at the turn limit, at a turn with no reply, or when the session fails. The test folder gets `persona.json`, a copy of the file, and `simulated_user.json` with the result and the runner. The messages are not deterministic, so a [gate run](gate.md) does not start a simulated user. To send the same messages again, save the test with [`nookku script save`](script.md) and run the script.
 
-The output gives the test id, the count of turns, the [audit](../glossary.md#audit) and the [trace](../glossary.md#trace), and the verdict if the [app spec](../app-spec.md#verdict) gives limits, and then `PASS` or each `FAIL:` line. It does not give the replies. Read them with `nookku transcript`.
+### Prove the goal
+
+`GOAL MET` is the opinion of a model. To see if the app did the work, give the persona file `proofs`: exact checks of the recorded backend calls ([SPEC.md section 7.10](../../../SPEC.md#710-scripted-tests), [#847](https://github.com/mohanraj00/nookku/issues/847)):
+
+```json
+{"persona": "A customer whose teapot came broken.", "goal": "Get a refund for order 4471.", "turns": 8,
+ "proofs": [{"name": "refund_created", "backend": "shop", "method": "POST", "path": "/refunds", "status": 201, "request": {"order": "4471"}}]}
+```
+
+`backend` is a name of your egress answer. `request` and `response` are optional and give fields of the JSON body. `count` is the number of calls that must match, 1 by default. If the agent only says that the refund is on its way, the output has:
+
+```text
+Goal: claimed, not proved. The record does not show what the simulated user wrote.
+Proof refund_created: unproved: no_match.
+```
+
+- `proved`: the record has exactly the declared calls.
+- `unproved`: the calls are not in the record, or there are too many. A crash of your agent does not change this.
+- `inconclusive`: the record cannot answer, for example after a failed session of the simulated user, a limit of a model provider or a cut body. It is not a fail of your agent.
+
+`simulated_user.json` has each outcome and its reason. A proof does not change the exit code or the verdict. A proof shows only what it names: a created refund is not a paid refund. Simulated users are not real users, so a proved goal does not show that a real customer gets the same result.
+
+The output gives the test id, the count of turns, the result of each proof, the [audit](../glossary.md#audit) and the [trace](../glossary.md#trace), and the verdict if the [app spec](../app-spec.md#verdict) gives limits, and then `PASS` or each `FAIL:` line. It does not give the replies. Read them with `nookku transcript`.
 
 By default, only a person runs `nookku run`: the relay denies it from the model. A person allows the model with `nookku policy set scripts model`.
 
