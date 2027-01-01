@@ -1,11 +1,15 @@
 """The entry of a toy shop app that runs in a browser page. It uses the standard library only.
 
-    python3 entry.py [--port 9020] [--browser COMMAND] [--direct] [--skew SECONDS]
+    python3 entry.py [--port 9020] [--browser COMMAND] [--link FILE] [--direct] [--skew SECONDS]
 
 The entry stays on the computer of the tester. It speaks the agent contract on stdin and stdout
 (SPEC.md section 6), serves the page on 127.0.0.1, and talks to the page over a WebSocket. Before
 it reads the first message, it gives the page the URLs of the test. The page calls its services
 only at these URLs.
+
+Each path of the entry starts with a random token of this run. Another user of the computer can
+connect to 127.0.0.1 and can send each header, but does not know the token. The token is only in
+a file that no other user can read: a log or the list of the processes can show it to them.
 
 The page cannot call a proxy of the test at another origin, unless the service permits it. So by
 default the entry gives the page URLs of its own origin, and sends each call to the proxy. With
@@ -20,9 +24,12 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import hmac
+import html
 import json
 import os
 import queue
+import secrets
 import shlex
 import shutil
 import signal
@@ -114,6 +121,8 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_address[1]}"
         self.origin = f"http://{self.host}"
+        self.token = secrets.token_urlsafe(32)
+        self.base = f"{self.origin}/{self.token}"
         self.taken = threading.Lock()
         self.answers: queue.Queue[dict[str, Any]] = queue.Queue()
         self.page: queue.Queue[Socket] = queue.Queue()
@@ -138,9 +147,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _ours(self) -> bool:
         """True for a request of our own page. Each site in the browser can send a request to
-        127.0.0.1, so the entry checks the host and the origin."""
+        127.0.0.1, so the entry checks the host and the origin. Another program can send these
+        headers too, so the entry also checks the token. `route` gets the path after the token."""
         origin = self.headers.get("Origin")
-        if self.headers.get("Host") == self.server.host and origin in (None, self.server.origin):
+        token, _, rest = self.path.lstrip("/").partition("/")
+        self.route = f"/{rest}"
+        if (
+            hmac.compare_digest(token.encode("latin-1"), self.server.token.encode())
+            and self.headers.get("Host") == self.server.host
+            and origin in (None, self.server.origin)
+        ):
             return True
         self.close_connection = True
         self._answer(403, b"The entry accepts only its own page.")
@@ -149,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._ours():
             return
-        path = urllib.parse.urlsplit(self.path).path
+        path = urllib.parse.urlsplit(self.route).path
         if path == "/socket":
             self._socket()
         elif path in FILES:
@@ -171,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._answer(413, b"The body is too large.")
         body = self.rfile.read(size) if size else None
-        name, _, rest = self.path.lstrip("/").partition("/")
+        name, _, rest = self.route.lstrip("/").partition("/")
         url = self.server.services.get(name)
         if url is None:
             return self._answer(404, b"The test has no URL for this path.")
@@ -221,7 +237,7 @@ def urls(server: Server, direct: bool) -> dict[str, str | None]:
     """The URL of each service for the page, or null if the test gives no URL."""
     if direct:
         return dict(server.services)
-    return {n: f"{server.origin}/{n}" if url else None for n, url in server.services.items()}
+    return {n: f"{server.base}/{n}" if url else None for n, url in server.services.items()}
 
 
 def move(spans: list[dict[str, Any]], sent: float, got: float) -> list[dict[str, Any]]:
@@ -290,11 +306,22 @@ def turn(server: Server, page: Socket, request: dict[str, Any]) -> dict[str, Any
     return {field: answer[field]}
 
 
+def write_link(path: Path, url: str) -> None:
+    """Write a small page that opens the URL. Only the user of the entry can read the file."""
+    path.unlink(missing_ok=True)
+    text = html.escape(url)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(
+            f'<!doctype html>\n<meta http-equiv="refresh" content="0; url={text}">\n'
+            f'<a href="{text}">Open the page of the test</a>\n'
+        )
+
+
 def serve(args: argparse.Namespace, server: Server) -> int:
     try:
         page = server.page.get(timeout=args.wait)
     except queue.Empty:
-        print(f"No page opened {server.origin}/ in {args.wait:.0f} seconds.", file=sys.stderr)
+        print(f"No page connected in {args.wait:.0f} seconds.", file=sys.stderr)
         return 1
     try:
         page.send({"type": "start", "urls": urls(server, args.direct)})
@@ -317,6 +344,12 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=9020)
     parser.add_argument("--browser", help="the command of a Chromium browser that the entry starts")
+    parser.add_argument(
+        "--link",
+        type=Path,
+        default=HERE / "open-page.html",
+        help="with no --browser: the file to open in a browser. The entry removes it at its end",
+    )
     parser.add_argument("--direct", action="store_true", help="give the page the proxy URLs")
     parser.add_argument("--skew", type=float, default=0, help="seconds to add to the page clock")
     parser.add_argument("--wait", type=float, default=WAIT, help="seconds to wait for the page")
@@ -324,19 +357,26 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     server = Server(args.port)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"{server.origin}/?skew={args.skew}"
+    url = f"{server.base}/?skew={args.skew}"
     profile, browser = None, None
     try:
         if args.browser:
-            profile = tempfile.mkdtemp(prefix="toy-shop-page-")
+            profile = tempfile.mkdtemp(prefix="toy-shop-page-")  # only this user can read it
+            link = Path(profile, "open-page.html")
+            write_link(link, url)
             command = [*shlex.split(args.browser), f"--user-data-dir={profile}", "--no-first-run"]
             # The many log lines of a browser would hide the lines of the entry.
             quiet = subprocess.DEVNULL
-            browser = subprocess.Popen([*command, url], stdin=quiet, stdout=quiet, stderr=quiet)
+            browser = subprocess.Popen(
+                [*command, link.as_uri()], stdin=quiet, stdout=quiet, stderr=quiet
+            )
         else:
-            print(f"Open {url} in a browser.", file=sys.stderr, flush=True)
+            write_link(args.link, url)
+            print(f"Open {args.link} in a browser.", file=sys.stderr, flush=True)
         return serve(args, server)
     finally:
+        if not args.browser:
+            args.link.unlink(missing_ok=True)
         if browser is not None:
             browser.terminate()
             try:

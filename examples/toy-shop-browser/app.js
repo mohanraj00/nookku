@@ -23,7 +23,8 @@ function addresses(given) {
 
 async function call(url, options) {
   const answer = await fetch(url, options);
-  if (!answer.ok) throw new Error(`${url} gave the status ${answer.status}`);
+  // The message has no URL: in a test, the URL holds the token of the entry.
+  if (!answer.ok) throw new Error(`a service gave the status ${answer.status}`);
   return answer.json();
 }
 
@@ -61,7 +62,8 @@ function add(message, answer) {
 }
 
 function test() {
-  const socket = new WebSocket(`ws://${location.host}/socket`);
+  // The path of the page starts with the token of the entry, so the address is relative to it.
+  const socket = new WebSocket(new URL("socket", location.href.replace(/^http/, "ws")));
   const send = (value) => socket.send(JSON.stringify(value));
   let urls = null;
 

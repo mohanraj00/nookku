@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -38,7 +39,7 @@ pytestmark = [
 class Page:
     """A WebSocket client with the protocol of app.js. Its clock is 1 hour behind."""
 
-    def __init__(self, port: int, origin: str | None = None) -> None:
+    def __init__(self, port: int, token: str, origin: str | None = None) -> None:
         self.port = port
         end = time.monotonic() + 20
         while True:
@@ -51,7 +52,7 @@ class Page:
                 time.sleep(0.05)
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall(
-            f"GET /socket HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+            f"GET /{token}/socket HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
             f"Origin: {origin or f'http://127.0.0.1:{port}'}\r\nUpgrade: websocket\r\n"
             f"Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
             f"Sec-WebSocket-Key: {key}\r\n\r\n".encode()
@@ -123,6 +124,21 @@ def port() -> int:
     return found
 
 
+def token_of(link: Path) -> str:
+    """The token in the link file of an entry. The entry writes the file after it listens."""
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        found = re.search(r'href="http://127\.0\.0\.1:\d+/([\w-]{43})/\?', text_of(link))
+        if found:
+            return found[1]
+        time.sleep(0.05)
+    raise AssertionError(f"no link in {link}")
+
+
+def text_of(path: Path) -> str:
+    return path.read_text() if path.exists() else ""
+
+
 def ask(port: int, path: str, **headers: str) -> tuple[int, bytes]:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
     conn.request("GET", path, headers=headers)
@@ -153,12 +169,14 @@ def test_a_call_and_a_span_of_the_page_are_in_the_record(
     given: list[Any] = []
 
     def play() -> None:
-        page = Page(port)
+        token = token_of(root / "open-page.html")
+        given.append(token)
+        page = Page(port, token)
         given.append(page.receive())
         page.send({"type": "ready"})
         message = page.receive()
         got = time.time() * 1000 - HOUR
-        given.append(ask(port, "/stock/stock/teapot"))
+        given.append(ask(port, f"/{token}/stock/stock/teapot"))
         span = {"name": "check_stock", "start": got, "end": got + 1, "attributes": {"item": "x"}}
         page.send(
             {"type": "reply", "id": message["id"], "got": got, "spans": [span], "reply": "3 left"}
@@ -173,14 +191,18 @@ def test_a_call_and_a_span_of_the_page_are_in_the_record(
     finally:
         bridge.end(root)
         thread.join(20)
-    start, answer = given
+    token, start, answer = given
     # The page gets a URL of its own origin, and null for a service that the test does not have.
     assert start == {
         "type": "start",
-        "urls": {"stock": f"http://127.0.0.1:{port}/stock", "model": None},
+        "urls": {"stock": f"http://127.0.0.1:{port}/{token}/stock", "model": None},
     }
     assert answer == (200, b'{"item": "teapot", "left": 3}')
     assert Service.seen == ["/stock/teapot"]
+    # The entry removes the link, and no file of the test holds the token.
+    assert not (root / "open-page.html").exists()
+    files = [p for p in Path(cur["dir"]).rglob("*") if p.is_file()]
+    assert files and not [p for p in files if token.encode() in p.read_bytes()]
     items = [json.loads(x) for x in (Path(cur["dir"]) / "trace.jsonl").read_text().splitlines()]
     assert {(it["harness"], it["name"], it["turn"]) for it in items} == {
         ("backend", "GET /stock/teapot", 1),
@@ -189,11 +211,16 @@ def test_a_call_and_a_span_of_the_page_are_in_the_record(
 
 
 @pytest.fixture
-def entry(port: int, service: str) -> Iterator[subprocess.Popen[str]]:
+def link(tmp_path: Path) -> Path:
+    return tmp_path / "open-page.html"
+
+
+@pytest.fixture
+def entry(port: int, service: str, link: Path) -> Iterator[subprocess.Popen[str]]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
     env.pop("OPENAI_BASE_URL", None)
     proc = subprocess.Popen(
-        [sys.executable, str(EXAMPLE / "entry.py"), "--port", str(port)],
+        [sys.executable, str(EXAMPLE / "entry.py"), "--port", str(port), "--link", str(link)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -205,8 +232,10 @@ def entry(port: int, service: str) -> Iterator[subprocess.Popen[str]]:
     proc.communicate()
 
 
-def test_the_entry_exits_if_the_page_stops(entry: subprocess.Popen[str], port: int) -> None:
-    page = Page(port)
+def test_the_entry_exits_if_the_page_stops(
+    entry: subprocess.Popen[str], port: int, link: Path
+) -> None:
+    page = Page(port, token_of(link))
     assert page.receive()["urls"]["model"] is None
     page.send({"type": "stopped", "error": "the test gives no URL for the service model"})
     out, err = entry.communicate(timeout=20)
@@ -218,9 +247,9 @@ def test_the_entry_exits_if_the_page_stops(entry: subprocess.Popen[str], port: i
 
 
 def test_the_entry_gives_an_error_if_the_page_closes_in_a_turn(
-    entry: subprocess.Popen[str], port: int
+    entry: subprocess.Popen[str], port: int, link: Path
 ) -> None:
-    page = Page(port)
+    page = Page(port, token_of(link))
     page.receive()
     page.send({"type": "ready"})
     assert entry.stdin is not None and entry.stdout is not None
@@ -239,21 +268,33 @@ def test_the_entry_gives_an_error_if_the_page_closes_in_a_turn(
     }
 
 
-def test_the_entry_accepts_only_its_own_page(entry: subprocess.Popen[str], port: int) -> None:
-    other = Page(port, "http://shop.toy.test")
+def test_the_entry_accepts_only_its_own_page(
+    entry: subprocess.Popen[str], port: int, link: Path
+) -> None:
+    token = token_of(link)
+    assert link.stat().st_mode & 0o777 == 0o600
+    other = Page(port, token, "http://shop.toy.test")
     assert other.status == 403
     other.close()
-    page = Page(port)
+    # A program of another user can send the headers of the page, but it has no token.
+    wrong = "A" * len(token)
+    for path in ("/socket", f"/{wrong}/socket", "/%c3%a9/socket"):
+        other = Page(port, path.removesuffix("/socket").lstrip("/"))
+        assert other.status == 403
+        other.close()
+    for path in ("/", "/app.js", "/stock/stock/teapot", f"/{wrong}/"):
+        assert ask(port, path)[0] == 403
+    page = Page(port, token)
     assert page.status == 101
-    second = Page(port)
+    second = Page(port, token)
     assert second.status == 409
     second.close()
-    assert ask(port, "/stock/stock/teapot", Origin="http://shop.toy.test")[0] == 403
-    assert ask(port, "/stock/stock/teapot", Host="shop.toy.test")[0] == 403
+    assert ask(port, f"/{token}/stock/stock/teapot", Origin="http://shop.toy.test")[0] == 403
+    assert ask(port, f"/{token}/stock/stock/teapot", Host="shop.toy.test")[0] == 403
     assert Service.seen == []
     # A path with no URL of the test goes nowhere.
-    assert ask(port, "/model/chat/completions")[0] == 404
-    status, html = ask(port, "/")
+    assert ask(port, f"/{token}/model/chat/completions")[0] == 404
+    status, html = ask(port, f"/{token}/")
     assert status == 200 and b"<html data-test " in html
     page.close()
 

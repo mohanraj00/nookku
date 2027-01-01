@@ -61,7 +61,7 @@ In the toy shop, `addresses` in [app.js](../../examples/toy-shop-browser/app.js)
    nookku run --script script.jsonl --entry browser --no-evaluate
    ```
 
-To see the page, use the default entry. It starts no browser. Open `http://127.0.0.1:9020/` in your browser in 30 seconds after the start of the test.
+To see the page, use the default entry. It starts no browser. At its start, it writes the file `open-page.html` in the folder of the example. Open this file in your browser in 30 seconds after the start of the test. The address of the page is new in each test.
 
 Each call is a row in `backend.jsonl` or `model_api.jsonl` of the [test folder](../reference/glossary.md#test-folder), in the turn of its message.
 
@@ -71,7 +71,7 @@ The origin of a page has its port, so each proxy of the test is another origin f
 
 | Way | What the page gets | Who answers a preflight request |
 |---|---|---|
-| Through the entry, the default of the example | URLs of its own origin, for example `http://127.0.0.1:9020/stock` | No part. The browser sends no preflight request to the same origin. |
+| Through the entry, the default of the example | URLs of its own origin, for example `http://127.0.0.1:9020/<token>/stock` | No part. The browser sends no preflight request to the same origin. |
 | Direct, with `--direct` | the URLs of the proxies | The live service. The proxy forwards `OPTIONS` as each other request, and adds no header. |
 
 Use the first way. The second way has these limits:
@@ -82,7 +82,11 @@ Use the first way. The second way has these limits:
 
 The first way changes the request: the service sees the headers of the entry, not those of the browser. The entry of the example carries only the method, the path, the body and the `Content-Type`, and it reads the full answer before it gives it to the page. If your app needs another header or a stream, carry it too.
 
-Each site that is open in the browser can send a request to `127.0.0.1`. Thus the entry of the example accepts a request only with its own address in `Host`, and with its own origin or no `Origin`. Keep this check in your entry, because the entry can call your live services.
+Each site that is open in the browser can send a request to `127.0.0.1`. Thus the entry of the example accepts a request only with its own address in `Host`, and with its own origin or no `Origin`.
+
+Another user of the computer can also connect to `127.0.0.1`, and can send these headers. Thus each path starts with a random token of the run, and the entry refuses a request without it. The entry does not print the token and does not put it in a command line, because other users can read the list of the processes. It writes the address to a file that only you can read, and removes the file at its end.
+
+Keep the 2 checks in your entry. The entry gives the messages of the test to the page, and it can call your live services.
 
 ## Test an Android emulator
 
@@ -96,15 +100,16 @@ I did not test these steps. They use the same entry and the same messages as the
 
    The emulator also reaches the computer at [`10.0.2.2`](https://developer.android.com/studio/run/emulator-networking-address). The entry of the example then refuses the `Host`, so use `adb reverse`, or permit this address in the entry.
 
-2. Give the address of the entry to the test build, for example as an extra of the start command:
+2. In the app, read the address of the entry from an extra of the start command. It has the token, for example `http://127.0.0.1:9020/<token>`. Open the WebSocket `ws://127.0.0.1:9020/<token>/socket` with the header `Origin: http://127.0.0.1:9020`. Then follow the messages of `test` in [app.js](../../examples/toy-shop-browser/app.js).
+3. Permit HTTP without TLS to `127.0.0.1` in the test build. The [network security configuration](https://developer.android.com/privacy-and-security/security-config) of Android can block it.
+4. Start the test with the default entry. In 30 seconds, start the app with the address from `open-page.html`. `--wait` of the entry gives more time.
 
    ```bash
-   adb shell am start -n com.example.toyshop/.MainActivity --es entry http://127.0.0.1:9020
+   address=$(grep -o 'http://[^?]*' open-page.html | head -n 1)
+   adb shell am start -n com.example.toyshop/.MainActivity --es entry "${address%/}"
    ```
 
-3. In the app, open the WebSocket `ws://127.0.0.1:9020/socket` with the header `Origin: http://127.0.0.1:9020`. Then follow the messages of `test` in [app.js](../../examples/toy-shop-browser/app.js).
-4. Permit HTTP without TLS to `127.0.0.1` in the test build. The [network security configuration](https://developer.android.com/privacy-and-security/security-config) of Android can block it.
-5. Start the test with the default entry, and start the app in 30 seconds. `--wait` of the entry gives more time.
+   This command line shows the token to other users of the computer while it runs. If other users work on the computer, give the address to the app in another way, for example with a file that `adb push` copies.
 
 With an emulator, no browser rule about origins applies to a native app.
 
