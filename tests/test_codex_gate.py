@@ -220,6 +220,96 @@ def test_a_codex_that_stops_at_once_cannot_run_a_test(
     assert result["codex"] is False and result["problems"] == []
 
 
+def test_a_codex_that_stops_in_a_project_with_codex_hooks_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # #902: the gate passed with no message, and the hooks were not trusted.
+    kit.init(tmp_path, "codex", {"entry": [sys.executable, str(TOY_SHOP)]})
+    fake_codex(tmp_path, monkeypatch, "sys.exit(3)")
+    problem = (
+        "cannot read the hooks of Codex: codex app-server stopped with exit code 3. Run codex in "
+        "a shell to see its error."
+    )
+    assert codex_gate.check(tmp_path) == {"codex": True, "hooks": [], "problems": [problem]}
+    with pytest.raises(bridge.BridgeError, match="stopped with exit code 3"):
+        bridge.start(tmp_path)
+    assert state.latest_test(tmp_path) is None
+    assert main(["mode", "on", "--root", str(tmp_path)]) == 1
+    assert problem in capsys.readouterr().out
+    assert not kit.is_on(tmp_path)
+
+
+def test_a_codex_that_stops_gives_a_warning_in_another_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kit.init(tmp_path, "plugin", {})
+    fake_codex(tmp_path, monkeypatch, "sys.exit(3)")
+    assert main(["mode", "on", "--root", str(tmp_path)]) == 0
+    assert kit.is_on(tmp_path)
+    err = capsys.readouterr().err
+    assert err.count("I did not check the Codex hooks of nookku: codex app-server stopped") == 1
+
+
+def test_start_gives_the_warning_of_a_codex_that_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kit.init(tmp_path, "plugin", {"entry": [sys.executable, str(TOY_SHOP)]})
+    fake_codex(tmp_path, monkeypatch, "sys.exit(3)")
+    bridge.start(tmp_path)
+    bridge.end(tmp_path)
+    assert "I did not check the Codex hooks of nookku" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("home", ["codex-home", "./codex-home", "../codex-home", "~/.codex"])
+@pytest.mark.parametrize("form", ["codex", "plugin"])
+def test_a_relative_codex_home_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    form: str,
+    home: str,
+) -> None:
+    # #902: Codex reads the path from its own working folder, so the gate can read another home.
+    root = tmp_path / "project"
+    (root / "codex-home").mkdir(parents=True)
+    kit.init(root, form, {"entry": [sys.executable, str(TOY_SHOP)]})
+    # Also with trusted hooks in the home that the gate finds.
+    fake_codex(tmp_path, monkeypatch, answer_with(project_hooks(root, write=False)))
+    monkeypatch.setenv("CODEX_HOME", home)
+    with pytest.raises(bridge.BridgeError, match="CODEX_HOME is a relative path"):
+        bridge.start(root)
+    assert state.latest_test(root) is None
+    assert main(["mode", "on", "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert f"CODEX_HOME is a relative path: {home}. " in out
+    assert 'CODEX_HOME="$PWD/codex-home"' in out
+    assert out.startswith("nookku: the Codex hooks of nookku cannot be checked, so nookku refuses")
+    # The fix is the path, not the trust step.
+    assert "/hooks" not in out
+    assert not kit.is_on(root)
+
+
+@pytest.mark.parametrize("home", [None, "", "full"])
+def test_a_full_or_an_absent_codex_home_runs_the_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: str | None
+) -> None:
+    if home is None:
+        monkeypatch.delenv("CODEX_HOME")
+    else:
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path) if home else "")
+    hooks = project_hooks(tmp_path)
+    fake_codex(tmp_path, monkeypatch, answer_with(hooks))
+    result = codex_gate.check(tmp_path)
+    assert result["problems"] == [] and len(result["hooks"]) == 2
+
+
+def test_a_relative_codex_home_with_no_codex_command_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODEX_HOME", "codex-home")
+    assert codex_gate.check(tmp_path) == {"codex": False, "hooks": [], "problems": []}
+
+
 def test_a_codex_that_does_not_answer_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

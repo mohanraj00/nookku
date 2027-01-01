@@ -219,6 +219,9 @@ def _mode_on_refusal(root: Path) -> str | None:
     if gate["problems"]:
         claude_gate.log_refusal(root, "mode on", "codex", gate["problems"])
         return codex_gate.refusal(gate)
+    unchecked = codex_gate.warning(gate)
+    if unchecked is not None:
+        print(unchecked, file=sys.stderr)
     return None
 
 
