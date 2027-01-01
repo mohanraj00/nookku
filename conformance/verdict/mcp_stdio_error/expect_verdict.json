@@ -173,6 +173,18 @@
    "verdict": "pass"
   },
   {
+   "check": "ingress_without_exchange",
+   "count": null,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
+   "check": "ingress_refused",
+   "count": null,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "model_error",
    "count": null,
    "most": null,

@@ -132,7 +132,7 @@ def logs(tag: str, data: bytes) -> dict[str, Any]:
 def ingress(tag: str, data: bytes) -> dict[str, Any]:
     """S4: the counts of the ingress span reader for the App ingress span sample."""
     try:
-        counts = ingress_spans.parse(data, Path(INGRESS), None, None, lambda ts: None, 0)
+        _, counts = ingress_spans.parse(data, Path(INGRESS), None, None, lambda ts: None, 0)
     except RecordError as e:
         raise Stop(
             f"S4: the ingress span reader cannot read the sample of the release {tag}. {e}"

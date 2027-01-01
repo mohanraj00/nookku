@@ -219,6 +219,8 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
   "other_without_span": 0,
   "egress_not_in_discovery": 0,
   "egress_denied": 0,
+  "ingress_without_exchange": 0,
+  "ingress_refused": 0,
   "model_error": 0,
   "turn_without_model": 0,
   "item_between_turns": 0,
@@ -235,7 +237,7 @@ This output is from the test of the tutorial proof of nookku 0.6.0 ([data](../..
 }
 ```
 
-`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 39 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
+`items` is the number of model items in `trace.jsonl`. `counts` has one number for each check. This version of Nookku has 41 checks ([trace.py](../../src/nookku/trace.py)). The toy shop has no model, so the trace has no item and no finding.
 
 A count of 0 does not always show that a check passed. Some checks read a record that a test does not always have, for example a model session or a backend proxy record. From 1.3.0, `findings.json` has the key `no_source`: the list of the checks that had no source to read in this test ([SPEC.md section 8.6](../../SPEC.md#86-findings), "Checks with no source"). A test with no model record, no proxy record and no span gives a list of 13 checks, for example `reply_not_from_model` and `tool_error` ([expected file](../../conformance/trace/no_source/expect_findings.json) of the conformance case `no_source`, [method](../../tests/test_trace.py)). The list changes no count and no verdict. Before you set a limit of 0 for a check, make sure that the check is not in this list.
 
@@ -264,7 +266,7 @@ Each finding in `findings.json` has `check`, `turn` and `detail`. A finding abou
 
 ### Trace checks
 
-The trace has 39 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
+The trace has 41 trace checks ([trace.py](../../src/nookku/trace.py)). `findings.json` sorts the findings in the order of this table.
 
 | Check | Finding |
 |---|---|
@@ -296,6 +298,8 @@ The trace has 39 trace checks ([trace.py](../../src/nookku/trace.py)). `findings
 | `other_without_span` | An other part with `record: driver` in the egress answer, for example a queue, has no span of its client in the trace. Check the OpenTelemetry instrumentation of its client. |
 | `egress_not_in_discovery` | A Koodam egress span names a host that the egress answer does not have. The app called a service that the answer missed. If the host is not a part of the app, for example a package host, add it to `egress_ignore` ([SPEC.md section 8.8](../../SPEC.md#88-egress-spans)). |
 | `egress_denied` | The Koodam egress proxy refused a call of the pod. `detail` gives the reason of Koodam ([SPEC.md section 8.8](../../SPEC.md#88-egress-spans)). |
+| `ingress_without_exchange` | The app got a request that the test did not send, for example from another caller or a health check. The match uses only the time, so a clock difference can also give it ([SPEC.md section 8.12](../../SPEC.md#812-ingress-spans)). |
+| `ingress_refused` | The ingress proxy refused a request during the test, for example with the status 401. `detail` gives the status and the reason. |
 | `model_error` | A Codex turn ended with a model error: the `task_complete` event of the Codex session file has an error, for example `server_overloaded` when the model is at capacity. |
 | `turn_without_model` | A turn has no `message`, `tool_call` or `command` item from a session file. A turn with only an OTLP, backend or model API item still gets this finding. This check runs only if the trace has at least 1 item from a session file. |
 | `item_between_turns` | A model item has no turn, but it occurred at or after the start of turn 1. A driver query and its span give 1 finding. A span of an OpenInference export gives no finding, because an export can cover the full time of the test. |
