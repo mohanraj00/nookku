@@ -6,16 +6,35 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from nookku import gate_evidence, gate_trust, replay, seal, verdict
+from nookku import (
+    gate_evidence,
+    gate_targets,
+    gate_trust,
+    replay,
+    replay_records,
+    seal,
+    verdict,
+)
 from nookku.record import RecordError
 
 RELAY, TAP = "relay.jsonl", "tap.jsonl"
+# The most findings of a class that the text of the check changed_records gives.
+SHOWN = 20
 # The files of the base test and of the new test that the replay check reads (SPEC.md 7.15).
 REPLAY_FILES = (RELAY, TAP)
 # The files of the base test that a test with the recorded backends of the base pins: the
 # manifest, which gives the egress answer of the replay, and each record that the bridge copies
 # into the new test (SPEC.md sections 7.10 and 7.15, #758).
 RECORDED_FILES = (verdict.MANIFEST, *replay.COPIED)
+
+
+def pinned_files(recorded: bool, untrusted: bool, records: bool) -> tuple[str, ...]:
+    """The files of the base test that a ledger row can pin. With `records`, the app spec has
+    compared records, so the row also pins the trace of the base (SPEC.md section 7.23)."""
+    names: tuple[str, ...] = RECORDED_FILES if recorded else REPLAY_FILES
+    if untrusted:
+        names += (gate_targets.FILE,) if recorded else (verdict.MANIFEST,)
+    return (*names, replay_records.TRACE) if records else names
 
 
 def evidence(folder: Path, files: Any, allowed: tuple[str, ...]) -> dict[str, Any]:
@@ -60,6 +79,8 @@ def problem(
         if want["recorded"]:
             others = [n for n in replay.COPIED if n not in REPLAY_FILES and n in files]
             needed = [verdict.MANIFEST, *REPLAY_FILES, *others]
+        if pin.get("records") is True:
+            needed.append(replay_records.TRACE)
         for file in needed:
             reason = reason or gate_evidence.pin_problem(
                 file, files, info.get("copy") or {}, info["files"]
@@ -81,6 +102,47 @@ def check(name: str, ok: bool, text: str | None = None) -> dict[str, Any]:
     }
 
 
+def _records(
+    want: dict[str, Any],
+    row: dict[str, Any],
+    proof: dict[str, Any],
+    data: dict[str, bytes | None],
+    manifest: dict[str, Any],
+    limits: dict[str, int],
+) -> list[dict[str, Any]]:
+    """The check changed_records of a test with compared records, or no check. It compares the
+    sealed trace of the base test with the sealed trace of the new test (SPEC.md section 7.23).
+    `limits` holds the gate limits of the test. The lowest declared limit of a class applies, and
+    a class with no limit has the limit 0."""
+    name, trace = "changed_records", replay_records.TRACE
+    rows = replay_records.of_manifest(manifest)
+    pinned = row["replay"].get("records") is True
+    if rows == [] and not pinned:
+        return []
+    if not rows or not pinned:
+        text = "The ledger and the manifest do not declare the same compared records."
+        return [check(name, False, text)]
+    problem = gate_evidence.pin_problem(trace, row["files"], proof.get("copy") or {}, data)
+    if problem is not None:
+        return [check(name, False, problem)]
+    found = replay_records.of_bytes(rows, want["base"], proof["base"]["files"][trace], data[trace])
+    spec, _ = verdict.limits_of(manifest)
+    texts, ok = [], True
+    for kind in replay_records.CHECKS:
+        most = min((d[kind] for d in (spec, limits) if kind in d), default=0)
+        details = [
+            ("" if f["turn"] is None else f"turn {f['turn']}: ") + f["detail"]
+            for f in found
+            if f["check"] == kind
+        ]
+        if len(details) > most:
+            ok = False
+            more = f"; and {len(details) - SHOWN} more" if len(details) > SHOWN else ""
+            shown = "; ".join(details[:SHOWN]) + more
+            texts.append(f"{kind}: {len(details)}, the limit is {most}: {shown}.")
+    return [check(name, ok, " ".join(texts))]
+
+
 def checks(
     want: dict[str, Any],
     row: dict[str, Any],
@@ -89,8 +151,10 @@ def checks(
     record: dict[str, Any],
     manifest: dict[str, Any],
     trust: dict[str, Any] | None = None,
+    limits: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
-    """The checks missing_base, recorded and changed_turns of a replay check. They compare the
+    """The checks missing_base, recorded and changed_turns of a replay check, and the check
+    changed_records of a test with compared records. They compare the
     sealed relay and tap records of the base test and of the new test with the rule of `nookku
     replay` (SPEC.md section 7.10). `record` gets the count and the number of each changed
     turn. The check recorded is only for a test with the recorded backends of its base: the
@@ -110,20 +174,22 @@ def checks(
         # The bridge writes the SHA-256 of each copy of a base record into the manifest of the
         # new test. The ledger pinned the same files before the first test.
         used = manifest.get("replay")
-        copies = {n: sha for n, sha in files.items() if n in replay.COPIED}
+        copies = {n: sha for n, sha in files.items() if n in (*replay.COPIED, replay_records.TRACE)}
         ok = isinstance(used, dict) and used.get("base") == base and used.get("files") == copies
         text = (
             f"The manifest of the test does not name the pinned records of the base test {base} "
             "as the source of its recorded backends."
         )
         out.append(check("recorded", ok, text))
+    records = _records(want, row, proof, data, manifest, limits or {})
     try:
         old = replay.replies(Path(base), info["files"][RELAY], info["files"][TAP])
         new = replay.replies(Path(str(row["test"])), data[RELAY], data[TAP])
     except RecordError as e:
-        return [*out, check("changed_turns", False, f"A record is not valid: {e}")]
+        text = f"A record is not valid: {e}"
+        return [*out, check("changed_turns", False, text), *records]
     turns = replay.changed_turns(old, new)
     record.update(changed=len(turns), turns=turns)
     numbers = ", ".join(str(n) for n in turns)
     text = f"{len(turns)} changed turns, the limit is {want['changed']}. The turns: {numbers}."
-    return [*out, check("changed_turns", len(turns) <= want["changed"], text)]
+    return [*out, check("changed_turns", len(turns) <= want["changed"], text), *records]

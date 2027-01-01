@@ -131,6 +131,18 @@
    "verdict": "pass"
   },
   {
+   "check": "replay_record_changed",
+   "count": null,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
+   "check": "replay_record_no_data",
+   "count": null,
+   "most": null,
+   "verdict": "pass"
+  },
+  {
    "check": "unseen_call",
    "count": null,
    "most": null,

@@ -1,0 +1,19 @@
+{
+ "test": "20270101-090000-rr01",
+ "model_sessions": [],
+ "replay": {
+  "base": "20270101-080000-rr00",
+  "files": {}
+ },
+ "compared_records": [
+  {
+   "source": "otel",
+   "name": "receipt",
+   "fields": [
+    "step",
+    "status",
+    "total"
+   ]
+  }
+ ]
+}

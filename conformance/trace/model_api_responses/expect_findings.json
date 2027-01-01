@@ -50,6 +50,8 @@
   "mcp_task_unfinished": 0,
   "replay_changed": 0,
   "replay_miss": 0,
+  "replay_record_changed": 0,
+  "replay_record_no_data": 0,
   "unseen_call": 0,
   "driver_without_span": 0,
   "other_without_span": 0,
