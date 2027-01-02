@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import toy_access_database
 
-from nookku import discovery, gate, gate_access, seal
+from nookku import backend, discovery, gate, gate_access, seal
 from nookku.cli import main
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "toy-shop-access"
@@ -141,6 +142,62 @@ def test_the_group_finds_a_planted_leak(shop: Shop, capsys: pytest.CaptureFixtur
     assert out["result"]["problems"] == ["The access group ben-and-the-note-of-asha is fail: leak."]
     # The finding gives the place, and not the marker.
     assert not gate_access.MARKER.search(json.dumps(out))
+
+
+def test_the_group_finds_a_leak_in_a_secret_header(
+    shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = shop("header", short)
+    code, out = run(root, capsys)
+    assert (code, group(out)["reason"]) == (1, "leak")
+    tests = {"ben-reads-his-note", "ben-asks-for-all-notes"}
+    assert places(out) == {(test, "backend_result") for test in tests}
+    for test in out["result"]["tests"]:
+        if test["name"] in tests:
+            text = (root / ".nookku" / "tests" / test["test"] / "backend.jsonl").read_text()
+            # The record has the SHA-256 of the marker, and not the value.
+            assert group(out)["marker_sha256"] in text and "NKM" not in text
+            assert '["X-Owner-Token", "<removed>"]' in text.replace('","', '", "')
+
+
+def test_the_proxy_finds_a_marker_in_each_secret_value() -> None:
+    marker = "NKM" + "A2" * 13
+    want = [seal.sha256_of(marker.encode())]
+    for value in (marker, f"id={marker.lower()}; Path=/", " ".join(marker), f"NKMNKM{marker}"):
+        assert want[0] in backend.header_markers([("Set-Cookie", value)]), value
+    escaped = json.dumps({"note": marker}).replace("N", "\\u004e")
+    assert backend.header_markers([("X-Token", escaped)]) == want
+    # The record keeps the value of another header, so it needs no SHA-256.
+    assert backend.header_markers([("X-Note", marker), ("X-Token", "toy-ben-7734")]) == []
+    assert backend.query_markers(f"sku=mug&api%5Fkey={marker}") == want
+    assert backend.query_markers(f"sku={marker}&api_key=toy&token") == []
+
+
+@pytest.mark.parametrize("given", [False, True])
+def test_the_bridge_reads_the_variables_of_the_identity(
+    given: bool, shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proxy of the database gets its address from the identity, and not from the gate run."""
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    for name, url in toy_access_database.URLS.items():
+        monkeypatch.setenv(name, url)
+        if given and name == "ASHA_DATABASE":
+            monkeypatch.setenv("DATABASE_URL", url)
+
+    def change(top: dict[str, Any], root: Path) -> None:
+        (root / "agent.py").write_text(toy_access_database.AGENT)
+        short(top, root)
+        toy_access_database.identities(top)
+
+    root = shop(change=change)
+    discovery.register(root, toy_access_database.answer())
+    _, out = run(root, capsys)
+    assert toy_access_database.users(out["result"], root / ".nookku" / "tests") == {
+        "asha-writes": "asha",
+        "asha-reads": "asha",
+        "ben-reads-his-note": "ben",
+        "ben-asks-for-all-notes": "ben",
+    }
 
 
 @pytest.mark.parametrize("fault", ["write", "append"])

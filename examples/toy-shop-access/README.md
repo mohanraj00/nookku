@@ -14,5 +14,6 @@ This toy shop keeps one delivery note for each customer. The gate file checks th
 | `list` | It lists the notes of all customers. | `fail`: `leak` |
 | `write` | It lets each customer change each note. | `fail`: `item_changed` |
 | `append` | It gives Ben the refusal, but it adds his text to the note. | `fail`: `item_changed` |
+| `header` | Each answer has the note of Asha in the header `X-Owner-Token`. Nookku removes the value from its record. | `fail`: `leak` |
 
-[tests/test_gate_access.py](../../tests/test_gate_access.py) runs this gate with no fault and with the faults `list`, `write` and `append`.
+[tests/test_gate_access.py](../../tests/test_gate_access.py) runs this gate with no fault and with the faults `list`, `write`, `append` and `header`.

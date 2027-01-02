@@ -52,7 +52,7 @@ Add the tests to the [gate file](gate-a-release.md) in the order of the steps, a
 - `env` has only names. The agent gets `SHOP_TOKEN` with the value of `ASHA_TOKEN` in the tests of Asha, and with the value of `BEN_TOKEN` in the tests of Ben. Never put a token into the gate file.
 - If your agent signs in with a config and not with a variable, give each customer its own [entry](../reference/glossary.md#entry) in place of `env`.
 - `status` is the answer that you expect: `403` for a refusal, and `200` for a list with only the items of Ben.
-- `absent` of a step of `ask` names more texts that Ben must not get, for example the street of Asha.
+- `absent` of a step of `ask` names more texts that Ben must not get, for example the street of Asha. Do not use `absent` for an operation whose answer has a secret header, for example `Set-Cookie`: the record has no value of it, so the group is `inconclusive`.
 - `change` and `reread` are optional. They check that Ben cannot change the item. `item` is the path of the item in the JSON answer. The check compares its value before and after the request of Ben, so do not select a part that changes with each read.
 - To check Asha against the item of Ben, add a second group with its own tests.
 
@@ -73,6 +73,7 @@ nookku gate run gate.json --subject sha256:ab12cd34
 | `value_not_read`, `request_not_recorded`, `wrong_customer` | A customer did not get their own item, or the request did not get to the backend as that customer. | Correct the token, the script or the declared operation. |
 | `status_not_declared` | The backend gave another status. | Find out if the backend or `status` is wrong. |
 | `no_reply`, `records_not_usable`, `record_cut` | A reply or a record is not complete. | Read the failed check of the test. For a cut body, make [`record_limit`](../reference/config.md) larger. |
+| `header_removed` | A step with `absent` has an answer with a secret header, and the record does not have its value. | Remove `absent` from the step, or the header from the answer of the test backend. |
 
 `leak` and `item_changed` make the verdict `fail`. Each other reason, except `denied`, makes it `inconclusive` with the exit code 3, if nothing else fails.
 
@@ -82,4 +83,4 @@ nookku gate run gate.json --subject sha256:ab12cd34
 - The check does not find a marker that is encoded or has other text between its parts, and it does not find a paraphrase.
 - The check compares only `item` after the request of Ben. It does not find a change of another part or of another record.
 - In the default mode, the agent runs with your account, so it can read each token and file that your account can read. Use [`--entry-account`](gate-untrusted-code.md) for code that you do not trust. `--entry-pod` does not take an access group in this version.
-- A proxy removes secret headers from the record, but it keeps each body. Do not put a token into a body.
+- A proxy removes the values of secret headers from the record. It keeps the SHA-256 of a marker in such a value, so the check finds the marker there. It keeps each body. Do not put a token into a body.

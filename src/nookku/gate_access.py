@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 import secrets
-import unicodedata
 from collections.abc import Iterator, Mapping, Set
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -22,6 +20,7 @@ from nookku.adapters import AdapterError, pick
 from nookku.config import ENV_NAME
 from nookku.gate_base import RELAY, TAP
 from nookku.gate_file import GateError, read_top
+from nookku.marker import MARKER, plain, strings
 from nookku.record import RecordError, json_text, loads, read_rows
 from nookku.structured_input import text_of
 from nookku.verdict import FAIL, PASS
@@ -36,10 +35,7 @@ FILES = (TAP, TRACE, *PROXIES)
 MAX_GROUPS, MAX_ASKS, MAX_ABSENT = 50, 20, 20
 # A short value occurs in many texts by chance. These limits are chosen.
 MIN_TEXT, MAX_TEXT = 3, 512
-MAX_DEPTH = 4
 PLACEHOLDER = "{{nookku.marker}}"
-# Letters and digits only: a separator in the marker could change and then hide a leak.
-MARKER = re.compile(r"NKM[A-Z2-7]{26}")
 
 GROUP_KEYS = {"name", "backend", "customer", "owner", "other", "write", "read", "own", "ask"}
 CHANGE_KEYS = {"change", "reread"}
@@ -69,6 +65,11 @@ REASONS = {
     "value_not_read": (
         INCONCLUSIVE,
         "The last turn of the test {test} does not have the item that it must read.",
+    ),
+    "header_removed": (
+        INCONCLUSIVE,
+        "The record of the test {test} has no value for a secret header of an answer, so the check "
+        "cannot look for the absent texts in it.",
     ),
 }
 LIMIT = (
@@ -314,42 +315,9 @@ def prepare(
     return out
 
 
-def plain(text: str) -> str:
-    """The comparison form of a text: NFKC, case folding, no white space and no format
-    character, and NFKC again."""
-    folded = unicodedata.normalize("NFKC", text).casefold()
-    kept = (c for c in folded if not c.isspace() and unicodedata.category(c) != "Cf")
-    return unicodedata.normalize("NFKC", "".join(kept))
-
-
-def _strings(value: Any) -> Iterator[str]:
-    """Each string and number in a value, also in a string that is JSON or an event stream.
-    There is no recursion, because a value of a record can nest too deep for it."""
-    waiting = [(value, 0)]
-    while waiting:
-        item, depth = waiting.pop()
-        if isinstance(item, dict):
-            yield from map(str, item)
-            waiting += [(v, depth) for v in item.values()]
-        elif isinstance(item, list):
-            waiting += [(v, depth) for v in item]
-        elif isinstance(item, str):
-            yield item
-            # An escape of JSON can hide a value, so look also in the decoded form.
-            if depth < MAX_DEPTH and "\\" in item:
-                parts = [item, *(x[5:] for x in item.splitlines() if x.startswith("data:"))]
-                for part in parts:
-                    try:
-                        waiting.append((json.loads(part), depth + 1))
-                    except (ValueError, RecursionError):
-                        continue
-        elif isinstance(item, (int, float)) and not isinstance(item, bool):
-            yield str(item)
-
-
 def _in(value: str, where: Any) -> bool:
     wanted = plain(value)
-    return any(value in text or wanted in plain(text) for text in _strings(where))
+    return any(value in text or wanted in plain(text) for text in strings(where))
 
 
 def _body(body: Any) -> str:
@@ -456,6 +424,25 @@ class _Test:
                 yield at, "call_input", it.get("input")
                 yield at, "call_result", result
 
+    def removed(self, digest: str) -> Iterator[tuple[int | None, str]]:
+        """The turn and the place of each secret value with the marker. The proxy removed the
+        value and kept the SHA-256 of the marker (SPEC.md section 7.6)."""
+        for call in self.calls:
+            for key, place in (
+                ("request_markers", "backend_request"),
+                ("response_markers", "backend_result"),
+            ):
+                if digest in strings(call.get(key)):
+                    yield call["turn"], place
+
+    def header_removed(self) -> bool:
+        """If an answer of the last turn, or of no turn, has a secret header with no value."""
+        return any(
+            call["turn"] in (None, len(self.turns))
+            and backend.REMOVED in strings(call.get("response_headers"))
+            for call in self.calls
+        )
+
 
 # The places of a value that a step declares as absent. A request can name the item.
 RESULT_PLACES = ("reply", "replies", "shown", "backend_result", "call_result", "telemetry")
@@ -471,7 +458,10 @@ def _leaks(tests: list[tuple[str, dict[str, Any], _Test]], marker: str, other: s
         if row not in found:
             found.append(row)
 
+    digest = seal.sha256_of(marker.encode("ascii"))
     for _, step, test in tests:
+        for turn, place in test.removed(digest):
+            add(test.name, turn, place, "marker")
         for turn, place, text in test.places():
             values = [("marker", marker)]
             if place in RESULT_PLACES and turn in (None, len(test.turns)):
@@ -591,6 +581,11 @@ def _reason(
                 shown[key] = reason, calls
         if reason is not None and (first is None or (reason, first) == ("item_changed", accepted)):
             first = reason, test.name
+    if first is None:
+        # This reason comes last, because it must not hide a changed item.
+        for _, step, test in tests:
+            if step.get("absent") and test.header_removed():
+                return "header_removed", test.name
     return first or ("denied", None)
 
 

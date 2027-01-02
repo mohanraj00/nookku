@@ -90,6 +90,8 @@ Each folder is one case of the gate run (SPEC.md section 7.15). `gate.json` is t
 | `access_leak_reply` | A reply to Ben has the marker of Asha with a space and in lower case: `leak`. |
 | `access_leak_tool_result` | Only a tool result of Ben has the marker: `leak`. |
 | `access_leak_two_replies` | 2 replies to Ben have one part of the marker each: `leak` in the joined replies. |
+| `access_leak_removed_header` | Only a secret header of a backend answer of Ben has the marker. The record has `<removed>` and the SHA-256 of the marker: `leak`. |
+| `access_header_removed` | A step with `absent` has a backend answer with the header `Set-Cookie`, and the record has no value of it: `header_removed`. |
 | `access_leak_before_control` | Asha does not get her marker, and a backend answer of Ben has it. The leak comes first. |
 | `access_absent_value` | The list of Ben has a text of `absent`: `leak`. |
 | `access_item_changed` | Ben changes the note, and Asha does not get her marker again: `item_changed`. |

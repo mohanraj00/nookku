@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 import pytest
+import toy_access_database
 from test_runner_account_linux import _entry_setting
 
 from nookku import bridge, discovery, gate, seal
@@ -1507,3 +1508,27 @@ def test_an_identity_gets_no_value_of_entry_env_for_the_name_of_the_other_identi
         replies[test["name"]] = row["reply"]
     assert replies["asha-writes"] == "SHOP_TOKEN"
     assert replies["ben-asks-for-all-notes"] == "CLERK_TOKEN"
+
+
+@pytest.mark.parametrize("given", [False, True])
+def test_the_database_proxy_of_an_account_test_uses_the_identity(
+    given: bool, shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bridge runs in the process of the gate, and the gate can have the URL of Asha."""
+    example = ROOT / "examples" / "toy-shop-access"
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    for name, url in toy_access_database.URLS.items():
+        monkeypatch.setenv(name, url)
+        if given and name == "ASHA_DATABASE":
+            monkeypatch.setenv("DATABASE_URL", url)
+    shop.configure(models=[])
+    shop.app.write_text(toy_access_database.AGENT)
+    shutil.copytree(example / "scripts", shop.gates / "scripts")
+    top = json.loads((example / "gate.json").read_text())
+    toy_access_database.identities(top)
+    shop.file.write_text(json.dumps(top))
+    discovery.register(shop.root, toy_access_database.answer())
+    _, out = shop.run(capsys)
+    users = toy_access_database.users(out["result"], shop.tests)
+    assert {name: user for name, user in users.items() if not name.startswith(user)} == {}
+    assert set(users.values()) == {"asha", "ben"}

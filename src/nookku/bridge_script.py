@@ -96,7 +96,7 @@ def _running(
             cur["manifest"] = ended or manifest_of(Path(cur["dir"])) or {}
     else:
         folder, _ = bridge._prepare_start(
-            root, entry_name, script_path, egress, None, play, answers
+            root, entry_name, script_path, egress, None, play, answers, environ
         )
         with running(
             root,
@@ -107,6 +107,7 @@ def _running(
             play_base=None if play is None else play.name,
             account=account,
             entry_env=entry_env,
+            environ=environ,
         ) as cur:
             yield cur
 
@@ -141,8 +142,9 @@ def run_script(
     """Run a scripted test (SPEC.md section 7.10). With `play`, the test is a replay with the
     recorded backends of that base test folder. With `answers`, the test is a gate test with its
     own answer key: the copy of the key file and the manifest key (SPEC.md section 7.15). With
-    `environ`, the bridge and its entry get only these variables (section 7.22). Return
-    (passed, the report lines, the test folder). With gate, a verdict that is not `pass` also
+    `environ`, the bridge and its entry get only these variables (section 7.22). With `account`,
+    the entry gets only `entry_env` and the variables that the bridge makes. Return (passed, the
+    report lines, the test folder). With gate, a verdict that is not `pass` also
     fails the run (SPEC.md section 7.14).
 
     Each message of the script goes to the entry byte for byte, as a relay row with the harness

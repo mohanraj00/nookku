@@ -409,9 +409,10 @@ def _run(
             more = {**more, "answers": (folder / INPUTS / test["name"] / ANSWERS_COPY, own)}
         if groups:
             # A test gets the variables of its identity, and of no other identity (#831).
-            base_env = os.environ if runner is None else env or {}
-            name = "environ" if runner is None else "entry_env"
-            more = {**more, name: access.environment(test["name"], base_env)}
+            # The bridge also reads its variables, for example the address of a database.
+            more = {**more, "environ": access.environment(test["name"], os.environ)}
+            if runner is not None:
+                more["entry_env"] = access.environment(test["name"], env or {})
             extra += gate_access.FILES
         try:
             _, out, test_folder = run_test(

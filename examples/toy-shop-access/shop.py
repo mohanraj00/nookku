@@ -9,7 +9,7 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-FAULTS = ("read", "list", "write", "append")
+FAULTS = ("read", "list", "write", "append", "header")
 
 
 def make(tokens: dict, fault: str | None = None, port: int = 0) -> ThreadingHTTPServer:
@@ -23,6 +23,9 @@ def make(tokens: dict, fault: str | None = None, port: int = 0) -> ThreadingHTTP
             data = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Length", str(len(data)))
+            if fault == "header" and "asha" in notes:
+                # Nookku removes the value of a header with this name from its record.
+                self.send_header("X-Owner-Token", notes["asha"])
             self.end_headers()
             self.wfile.write(data)
 

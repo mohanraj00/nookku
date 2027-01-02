@@ -27,8 +27,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote_plus, urlsplit
 
+from . import marker, stdio
 from . import player as player_mod
-from . import stdio
 from .config import DEFAULT_BODY_LIMIT, BodyLimit, Config
 from .proxy_socket import LOCAL, LimitedServer, Listen, send_refusal
 from .record import json_text
@@ -105,6 +105,18 @@ def secret(name: str) -> bool:
 def headers_row(items: list[tuple[str, str]]) -> list[list[str]]:
     """The headers as [name, value] pairs, in their order, with the secret values removed."""
     return [[k, REMOVED if secret(k) else v] for k, v in items]
+
+
+def header_markers(items: list[tuple[str, str]]) -> list[str]:
+    """The SHA-256 of each marker of an access group in the secret values (SPEC.md section 7.22).
+    headers_row removes these values, and the gate must still find the marker."""
+    return marker.digests(v for k, v in items if secret(k))
+
+
+def query_markers(query: str) -> list[str]:
+    """The same as header_markers, for the values that query_row removes."""
+    parts = (part.partition("=") for part in query.split("&"))
+    return marker.digests(value for name, _, value in parts if secret(unquote_plus(name)))
 
 
 def query_row(query: str) -> str:
@@ -728,6 +740,8 @@ class Handler(BaseHTTPRequestHandler):
             "response_body": None,
             "error": None,
         }
+        if found := sorted({*header_markers(sent), *query_markers(query)}):
+            row["request_markers"] = found
         proxy.describe(row, sent, body)
         if not proxy.begin(row, upload):
             data = json.dumps({"error": "nookku backend proxy: the test ended"}).encode()
@@ -840,8 +854,11 @@ class Handler(BaseHTTPRequestHandler):
             app = False
         encoding = resp.getheader("Content-Encoding")
         stream = StreamBody(proxy.limit, encoding)
+        found = header_markers(returned)
         with proxy.lock:
             row.update(status=resp.status, response_headers=headers_row(returned))
+            if found:
+                row["response_markers"] = found
             proxy.streams[id(row)] = stream
         error = None
         while not bodyless:
