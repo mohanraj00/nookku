@@ -826,6 +826,9 @@ class Handler(BaseHTTPRequestHandler):
         if unframed:
             self.close_connection = True
         app = True
+        # The app can end its turn as soon as it has the last byte, so each time is from before the
+        # write. The last part can come long before the end of a stream with no length.
+        ended = time.time()
         try:
             self.send_response_only(resp.status)
             for name, value in returned:
@@ -852,6 +855,7 @@ class Handler(BaseHTTPRequestHandler):
                 break
             if not part:
                 break
+            ended = time.time()
             with proxy.lock:
                 stream.add(part)
             if app:
@@ -865,6 +869,8 @@ class Handler(BaseHTTPRequestHandler):
         if error is None and left:
             # read1 gives b"" at an early end of a body with a Content-Length. It does not raise.
             error = f"the stream stopped: the API sent {int(length or 0) - left} of {length} bytes"
+        if error is not None:
+            ended = time.time()
         if app and chunked and error is None:
             try:
                 self.wfile.write(b"0\r\n\r\n")
@@ -874,7 +880,7 @@ class Handler(BaseHTTPRequestHandler):
         if error is not None or not app:
             self.close_connection = True
         fields = {
-            "ts": time.time(),
+            "ts": ended,
             "status": resp.status,
             "response_headers": headers_row(returned),
             "response_body": stream.row(),

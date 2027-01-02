@@ -134,7 +134,7 @@ The plugin has no options, so no plugin option can change a policy key. Write `.
 | Variable | Read by | Meaning |
 |---|---|---|
 | `CLAUDE_CONFIG_DIR` | the [bridge](glossary.md#bridge) | The Claude Code folder with the session files. The default is `~/.claude` ([SPEC.md section 7.3](../../SPEC.md#73-model-sessions)). |
-| `CODEX_HOME` | the bridge | The Codex folder with the rollout files. The default is `~/.codex`. |
+| `CODEX_HOME` | `start`, `mode on`, the bridge | The Codex folder, with its settings and the rollout files. The default is `~/.codex`. Use a full path: with a relative path, the Codex hook gate refuses the test ([SPEC.md section 7.8](../../SPEC.md#78-codex-hook-gate)). |
 | `NOOKKU_CLAUDE` | `start`, `mode on` | The `claude` command of the version check. The default is `claude`. If the command is not on `PATH`, the check does not run ([SPEC.md section 7.8](../../SPEC.md#78-codex-hook-gate)). |
 | `NOOKKU_CODEX` | `start`, `mode on`, the bridge | The `codex` command of the Codex hook gate. The default is `codex`. If the command is not on `PATH`, the gate does not run ([SPEC.md section 7.8](../../SPEC.md#78-codex-hook-gate)). |
 | `NOOKKU_TESTS_DIR` | each command that reads or writes a test, the hooks | The folder of the tests: one folder for each test. It must be an absolute path. The option `--tests-dir` of a command comes first, then this variable, then `.nookku/tests` in the project ([cli.md](cli.md#the-tests-folder), [SPEC.md section 7](../../SPEC.md#7-tests)). The hooks also protect each folder of `.nookku/tests-dirs.json`, so after a test you do not need this variable in the harness. It is not `NOOKKU_TEST_DIR` (below). |

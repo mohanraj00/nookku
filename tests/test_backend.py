@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 from toy_model_server import ModelServer
@@ -72,6 +73,63 @@ def test_the_proxy_forwards_each_byte(tmp_path: Path) -> None:
         "/stock",
         "sku=a%20b",
     )
+
+
+class HeldWriter:
+    """The writer of the proxy to the app. After the write that ends with `last`, it waits until
+    the app has the answer. Thus a time that the proxy takes after that write is too late."""
+
+    def __init__(self, raw: Any, last: bytes, app_done: threading.Event) -> None:
+        self.raw, self.last, self.app_done = raw, last, app_done
+
+    def write(self, data: bytes) -> int:
+        count: int = self.raw.write(data)
+        if data.endswith(self.last):
+            self.raw.flush()
+            assert self.app_done.wait(10)
+        return count
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.raw, name)
+
+
+@pytest.mark.parametrize("form", ["length", "chunked", "no body"])
+def test_the_end_time_of_a_call_is_before_the_app_has_the_answer(
+    form: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parts = {"length": [b"3 left"], "chunked": [b"3 ", b"left"], "no body": [b""]}[form]
+    text = b"".join(parts)
+    last = {"length": b"left", "chunked": b"left\r\n", "no body": b"\r\n\r\n"}[form]
+    app_done = threading.Event()
+    setup = backend.Handler.setup
+
+    def held_setup(self: backend.Handler) -> None:
+        setup(self)
+        self.wfile = HeldWriter(self.wfile, last, app_done)  # type: ignore[assignment]
+
+    monkeypatch.setattr(backend.Handler, "setup", held_setup)
+    with ModelServer() as server:
+        server.parts = parts
+        b = backend.Backend("stock", "STOCK_URL", server.url)
+        proxies = backend.Proxies([b], tmp_path / backend.FILE)
+        host, port = proxies.start()["STOCK_URL"].removeprefix("http://").split(":")
+        conn = http.client.HTTPConnection(host, int(port), timeout=10)
+        try:
+            conn.request("POST", "/stock", body=b"teapot")
+            resp = conn.getresponse()
+            # The app has all of the text here, but not the end of a chunked body.
+            assert resp.read(len(text)) == text
+            done = time.time()
+            time.sleep(0.05)
+            app_done.set()
+            resp.read()
+        finally:
+            app_done.set()
+            conn.close()
+            proxies.stop()
+    row = rows(tmp_path)[0]
+    assert row["error"] is None and row["response_body"]["size"] == len(text)
+    assert row["started"] <= row["ts"] <= done
 
 
 def test_secret_headers_reach_the_backend_but_not_the_record(tmp_path: Path) -> None:

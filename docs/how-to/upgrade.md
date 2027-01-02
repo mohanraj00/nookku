@@ -129,6 +129,8 @@ If you use Claude Code, these steps are necessary. Without them, `nookku start` 
 
 If you use the plugin in Codex, its hook script changes. Update the plugin, then [trust the hooks again](#4-trust-the-codex-hooks-again).
 
+If you set `CODEX_HOME`, give it a full path. `nookku start` now refuses a relative path, because it cannot check the Codex hooks with one ([SPEC.md section 7.8](../../SPEC.md#78-codex-hook-gate)).
+
 ### 1.4.0
 
 No record changes its row version, and the commands of the project hooks do not change ([compatibility.md](../reference/compatibility.md#the-formats-of-140)). A step is necessary if you keep or verify gate results. If none of these cases applies to you, no step is necessary:

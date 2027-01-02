@@ -121,6 +121,18 @@ No test starts. The file `refusal.json` of the record holds the reasons. The rec
 
 If the error says that the hook files of the plugin differ from `hook-hashes.json` of the install, a person or a tool changed a file in the install folder of the plugin. Install the plugin again, then start the test again.
 
+### `nookku: the Codex hooks of nookku cannot be checked, so nookku refuses the test and does not change relay mode.`
+
+(codex_gate.py) **Cause.** `CODEX_HOME` is a relative path. Codex reads it from its own working folder, so Nookku cannot know which folder Codex uses. With hooks that are not trusted there, a message goes to the model ([SPEC.md section 7.8](../SPEC.md#78-codex-hook-gate)).
+
+**Fix.** Set the full path, for example `export CODEX_HOME="$PWD/codex-home"`. Start Codex with the same path, then start the test again.
+
+### `cannot read the hooks of Codex: codex app-server stopped with exit code 1.`
+
+(codex_gate.py) **Cause.** Codex cannot start, for example because `CODEX_HOME` names a folder that does not exist. In a project with the Codex hooks of `nookku init codex`, Nookku refuses the test. In another project, it starts the test and gives the warning `I did not check the Codex hooks of nookku`.
+
+**Fix.** Run `codex` in a shell to see its error, and correct it. If you do not use Codex in the project now, remove the hooks with `nookku init --remove codex`.
+
 ### `nookku: the test did not start:` and `cannot start the entry ['python', 'agent.py']: [Errno 2] No such file or directory: 'python'`
 
 (bridge.py) **Cause.** The first word of the entry is not a program on `PATH`. On macOS, `python` often does not exist.

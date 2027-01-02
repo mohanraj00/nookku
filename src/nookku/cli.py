@@ -29,6 +29,7 @@ from nookku import (
     node_helper,
     openinference,
     performance,
+    persona_cli,
     pod_starter,
     print_mode,
     seal,
@@ -219,6 +220,9 @@ def _mode_on_refusal(root: Path) -> str | None:
     if gate["problems"]:
         claude_gate.log_refusal(root, "mode on", "codex", gate["problems"])
         return codex_gate.refusal(gate)
+    unchecked = codex_gate.warning(gate)
+    if unchecked is not None:
+        print(unchecked, file=sys.stderr)
     return None
 
 
@@ -467,6 +471,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _replay_parser(sub)
     gate_cli.add_parser(sub, TESTS_DIR_HELP)
     differential_cli.add_parser(sub, TESTS_DIR_HELP)
+    persona_cli.add_parser(sub, TESTS_DIR_HELP)
     pod_starter.add_parser(sub)
     _dashboard_parser(sub)
     _adjudicate_parser(sub)
@@ -662,6 +667,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return gate_cli.command(args, _tests_dir_error)
     if args.command == "differential":
         return differential_cli.command(args, _tests_dir_error)
+    if args.command == "persona":
+        return persona_cli.command(args, _tests_dir_error)
     if args.command == "dashboard":
         return _dashboard_command(args)
     if args.command in ("start", "end", "status", "check"):
