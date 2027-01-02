@@ -17,3 +17,7 @@ Each folder is one case of the record of `nookku gate release` (SPEC.md section 
 | `other_subject` | A gate result of the subject `sha256:ffff0000`. It is refused with `other_subject`. |
 | `other_gate_file` | A gate result of a gate file that the release file does not require. It is refused with `other_gate_file`. |
 | `same_gate_file` | 2 gate results of `gates/stock.json`. The second one is refused with `same_gate_file`, and the record uses the first one. |
+| `plan_last_attempt` | A plan with 2 attempts of `gates/stock.json` (SPEC.md section 7.21). The first one failed, and the record uses the second one. The release verdict is `pass`. |
+| `plan_other_attempt` | The first attempt passed and the last one failed. The record uses the first one, so the release verdict is `fail`. |
+
+In a case with a plan, `case.json` also has `plan`, the fixed plan, and `log`, one row for each attempt: the path of the gate file, the number, the gate ID, the outcome and the reason of the retry. The test makes the log of the attempts from these rows.

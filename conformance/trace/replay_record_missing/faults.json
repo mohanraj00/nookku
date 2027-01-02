@@ -1,0 +1,8 @@
+{
+ "faults": [
+  {
+   "check": "replay_record_changed",
+   "turn": 3
+  }
+ ]
+}

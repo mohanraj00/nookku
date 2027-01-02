@@ -348,7 +348,7 @@ PASS
 
 ## If your app runs on another host
 
-Some apps do not run on the computer of the test: an app on a phone, an app in a simulator or an emulator, or a browser page. The entry still runs on the computer of the test. It sends each message to the app and gets the reply. [ADR 0004](../contributing/adr/0004-in-process-agent.md#question-4-how-does-an-app-on-another-host-connect) gives the connection for each host: a local port for a simulator, `adb forward` and `adb reverse` for an Android device, a tunnel for an iPhone, and a WebSocket for a browser page.
+Some apps do not run on the computer of the test: an app on a phone, an app in a simulator or an emulator, or a browser page. The entry still runs on the computer of the test. It sends each message to the app and gets the reply. [ADR 0004](../contributing/adr/0004-in-process-agent.md#question-4-how-does-an-app-on-another-host-connect) gives the connection for each host: a local port for a simulator, `adb forward` and `adb reverse` for an Android device, a tunnel for an iPhone, and a WebSocket for a browser page. [Test a browser app or a device app](test-a-browser-or-device-app.md) gives an entry for such an app, with the URLs of the proxies.
 
 Such an app often reads its content in its own process. Then no proxy records a read, and the check `citation_not_read` needs the tool spans of the app, with the config key [`citation_evidence`](../reference/config.md#test-keys) `app`. Not each host can send a span to the receiver of the test, which listens on `127.0.0.1` and answers only `POST`. One rule works for each host: **the entry carries the spans.**
 
@@ -366,7 +366,7 @@ The trace finds the turn of a span from its start time, and another host has ano
 
 A span between the message and the reply on the clock of the app is then in the window of its turn. [A test](../../tests/test_citation_evidence.py) shows the rule on a toy shop record: a span of a clock that is 1 hour behind resolves no locator, and the same span resolves its locator after the move.
 
-Nookku has no helper for such an entry, and no test of this repo runs a phone, a simulator or a browser. Write the entry, and make sure that `nookku check` gets a reply from the real app. The spans are a statement of the app, so the result names them as `app` evidence. `nookku` does not see the build on the device. Thus the subject digest of a [gate run](gate-a-release.md) must name that build.
+Nookku has no helper for such an entry. [examples/toy-shop-browser/](../../examples/toy-shop-browser/README.md) has one for a browser page, and a proof runs it in a real browser. No test of this repo runs a phone or a simulator. Write the entry, and make sure that `nookku check` gets a reply from the real app. The spans are a statement of the app, so the result names them as `app` evidence. `nookku` does not see the build on the device. Thus the subject digest of a [gate run](gate-a-release.md) must name that build.
 
 ## When the app changes
 

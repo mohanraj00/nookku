@@ -124,6 +124,8 @@ CHECKS = (
     "mcp_task_unfinished",
     "replay_changed",
     "replay_miss",
+    "replay_record_changed",
+    "replay_record_no_data",
     "unseen_call",
     "driver_without_span",
     "other_without_span",
@@ -1321,9 +1323,18 @@ def build(folder: Path) -> dict[str, Any]:
     if failed is not None:
         findings.append(_finding(entry_exit.CHECK, None, failed))
     # The checks of a replay with the recorded backends (SPEC.md section 8.6).
-    from nookku import replay
+    from nookku import replay, replay_records
 
     findings += replay.findings(folder, manifest, lambda ts: _turn(ts, spans))
+    lines = [json_text({k: v for k, v in it.items() if k != CALL_ID}) + "\n" for it in items]
+    if isinstance(manifest.get("replay"), dict):
+        # The compare of the app records of a recorded replay (SPEC.md section 7.23).
+        findings += replay_records.of_bytes(
+            replay_records.of_manifest(manifest),
+            str(manifest["replay"].get("base")),
+            replay_records.read_trace(folder / replay.BASE),
+            "".join(lines).encode("utf-8"),
+        )
     # The retrieval check of a key with a retrieval rule (SPEC.md section 7.17).
     from nookku import retrieval
 
@@ -1337,7 +1348,6 @@ def build(folder: Path) -> dict[str, Any]:
         point_summary = app_spec.summary(manifest.get("trace_points"), items, len(exchanges))
     except Exception:  # check() gives the finding trace_points_unread for the same error.
         point_summary = None
-    lines = [json_text({k: v for k, v in it.items() if k != CALL_ID}) + "\n" for it in items]
     (folder / "trace.jsonl").write_text("".join(lines), encoding="utf-8")
     counts = Counter(f["check"] for f in findings)
     report = {

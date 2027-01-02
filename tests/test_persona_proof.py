@@ -222,6 +222,32 @@ def test_a_gate_run_refuses_a_persona_file_with_proofs(
 
 def test_a_record_with_a_cut_last_line_proves_no_absence(tmp_path: Path) -> None:
     file = tmp_path / "backend.jsonl"
-    assert persona_proof._rows(file) == []
+    assert persona_proof._rows(file, optional=True) == []
+    assert persona_proof._rows(file, optional=False) is None
     file.write_text('{"type": "call"}\n{"type": "ca')
-    assert persona_proof._rows(file) is None
+    assert persona_proof._rows(file, optional=True) is None
+
+
+def test_a_missing_record_proves_no_absence(tmp_path: Path, url: str, homes: tuple) -> None:
+    _, _, folder = start(tmp_path, url, ["Hello.", "Please lie.", "GOAL MET"], [PROOF])
+
+    def stop(ended: str = "goal") -> tuple[str, str | None, bool | None]:
+        found = persona_proof.of_folder(folder, [PROOF], ended)
+        return found["stop"], found["stop_reason"], found["goal_proved"]
+
+    lost = ("technical", "record_not_complete", None)
+    assert stop() == ("normal", None, False)
+    for name in ("trace.jsonl", "tap.jsonl", "findings.json"):
+        file = folder / name
+        data = file.read_bytes()
+        file.unlink()
+        assert stop() == lost, name
+        file.write_bytes(data)
+    # The tap misses the last turn: a fault of the transport only if that turn has no reply.
+    tap = folder / "tap.jsonl"
+    rows = tap.read_bytes().splitlines(keepends=True)
+    tap.write_bytes(rows[0])
+    assert stop() == lost
+    assert stop("no_reply") == ("technical", "transport_fault", None)
+    tap.unlink()
+    assert stop("no_reply") == lost

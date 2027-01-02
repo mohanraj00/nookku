@@ -194,6 +194,36 @@ def test_a_persona_that_the_group_cannot_measure_runs_no_test(
     assert not (root / ".nookku" / "tests").exists()
 
 
+@pytest.mark.parametrize("form", ["parent", "absolute", "symlink"])
+def test_a_persona_file_outside_the_folder_of_the_group_runs_no_test(
+    tmp_path: Path, url: str, homes: tuple, capsys: pytest.CaptureFixture[str], form: str
+) -> None:
+    root = make(tmp_path, url, ["Hello."], {"refund": (WITH_PROOF, 1)})
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps(WITH_PROOF))
+    (root / "link.json").symlink_to(other)
+    persona = {"parent": "../other.json", "absolute": str(other), "symlink": "link.json"}[form]
+    group = {"v": 1, "personas": [{"name": "refund", "persona": persona, "repeats": 1}]}
+    (root / "group.json").write_text(json.dumps(group))
+    assert run(root) == 2
+    text = "the persona refund: the file is outside the folder of the group file"
+    assert text in capsys.readouterr().out
+    assert not (root / ".nookku" / "persona-runs").exists()
+    assert not (root / ".nookku" / "tests").exists()
+
+
+def test_a_persona_file_below_the_folder_of_the_group_runs(
+    tmp_path: Path, url: str, homes: tuple, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make(tmp_path, url, ["Hello."], {"refund": (WITH_PROOF, 1)})
+    (root / "users").mkdir()
+    (root / "refund.json").rename(root / "users" / "refund.json")
+    group = {"v": 1, "personas": [{"name": "refund", "persona": "users/refund.json", "repeats": 1}]}
+    (root / "group.json").write_text(json.dumps(group))
+    assert run(root) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["personas"][0]["goal"]["runs"] == 1
+
+
 def test_a_run_writes_its_inputs_over_a_symlink_of_the_app(tmp_path: Path) -> None:
     secret, folder = tmp_path / "secret", tmp_path / "persona-1"
     secret.mkdir()

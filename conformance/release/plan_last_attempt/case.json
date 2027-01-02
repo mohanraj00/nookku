@@ -1,0 +1,73 @@
+{
+ "named": [
+  "gate-1",
+  "gate-2"
+ ],
+ "gates": {
+  "gate-1": {
+   "result": {
+    "subject": "sha256:ab12cd34",
+    "gate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "verdict": "pass"
+   },
+   "error": null,
+   "result_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "gate-2": {
+   "result": {
+    "subject": "sha256:ab12cd34",
+    "gate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "verdict": "pass"
+   },
+   "error": null,
+   "result_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  }
+ },
+ "plan": {
+  "v": 1,
+  "subject": "sha256:ab12cd34",
+  "previous": null,
+  "retry": {
+   "attempts": 3,
+   "after": [
+    "fail",
+    "pass"
+   ]
+  },
+  "gates": [
+   {
+    "path": "gates/stock.json",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "content": {}
+   },
+   {
+    "path": "gates/refusals.json",
+    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "content": {}
+   }
+  ]
+ },
+ "log": [
+  [
+   "gates/stock.json",
+   1,
+   "gate-0",
+   "fail",
+   null
+  ],
+  [
+   "gates/refusals.json",
+   1,
+   "gate-2",
+   "pass",
+   null
+  ],
+  [
+   "gates/stock.json",
+   2,
+   "gate-1",
+   "pass",
+   "The app had a new start."
+  ]
+ ]
+}

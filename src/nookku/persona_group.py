@@ -335,6 +335,18 @@ def _ledger_row(persona: str, repeat: int, test: Path | None, error: str | None)
     }
 
 
+def _inside(path: Path, persona: dict[str, Any]) -> Path:
+    """The persona file of a group, with each symlink followed. Raise GroupError if it is not in
+    the folder of the group file: its text goes to the runner, which can be a hosted model."""
+    folder = path.parent.resolve()
+    found: Path = (folder / persona["persona"]).resolve()
+    if not found.is_relative_to(folder):
+        raise GroupError(
+            f"the persona {persona['name']}: the file is outside the folder of the group file"
+        )
+    return found
+
+
 def run(
     root: Path,
     path: Path,
@@ -351,8 +363,8 @@ def run(
     try:
         data = path.read_bytes()
         personas = parse(data)
-        files = {p["name"]: (path.parent / p["persona"]).read_bytes() for p in personas}
-    except OSError as e:
+        files = {p["name"]: _inside(path, p).read_bytes() for p in personas}
+    except (OSError, RuntimeError) as e:
         raise GroupError(f"cannot read a file of the group: {e}") from None
     parsed = {name: parse_persona(name, body) for name, body in files.items()}
     # Each start takes the pending answer, so the run holds 1 answer for all of its tests.

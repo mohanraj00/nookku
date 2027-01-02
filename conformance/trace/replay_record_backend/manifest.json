@@ -1,0 +1,25 @@
+{
+ "test": "20270101-090000-rr07",
+ "model_sessions": [],
+ "replay": {
+  "base": "20270101-080000-rr00",
+  "files": {}
+ },
+ "compared_records": [
+  {
+   "source": "backend",
+   "name": "shop POST /orders",
+   "fields": [
+    "input.body.total",
+    "exit_code"
+   ]
+  },
+  {
+   "source": "backend",
+   "name": "shop POST /stock",
+   "fields": [
+    "input.body.items.0.count"
+   ]
+  }
+ ]
+}
