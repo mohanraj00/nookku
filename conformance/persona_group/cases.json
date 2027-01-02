@@ -1,5 +1,5 @@
 {
- "about": "The report of a persona group (SPEC.md section 7.24, #847). Each case gives the runs of 1 persona with 1 proof: the count of equal runs, goal_proved, goal_claimed, stop and turns. `expect` gives keys of the persona row, and `goal` gives each key of the count. `refused` gives group files that are not valid. I computed each number by hand, with the Wilson score interval at z = 1.96. This file is hand-written.",
+ "about": "The report of a persona group (SPEC.md section 7.24, #847). Each case gives the runs of 1 persona with 1 proof: the count of equal runs, goal_proved, goal_claimed, stop and turns. `expect` gives keys of the persona row, and `goal` gives each key of the count. `refused` gives group files that are not valid. `compare` gives [proved, count] of 2 reports and the difference b minus a, with the Newcombe method 10. `no_compare` gives a change of the second report and the refusal. I computed each number by hand, with the Wilson score interval at z = 1.96. This file is hand-written.",
  "cases": [
   {"name": "5_of_10", "runs": [[5, true, true, "normal", 2], [5, false, true, "normal", 2]],
    "goal": {"runs": 10, "proved": 5, "unproved": 5, "inconclusive": 0, "counted": 10, "counted_proved": 5, "rate": 0.5, "stopped_proved": 0, "rate_of_all_runs": 0.5, "range": [0.2366, 0.7634]},
@@ -33,5 +33,19 @@
   {"name": "true_is_not_1", "group": {"v": 1, "personas": [{"name": "a", "persona": "a.json", "repeats": true}]}, "error": "the repeats of persona 1 must be from 1 to 200"},
   {"name": "a_name_that_is_a_path", "group": {"v": 1, "personas": [{"name": "../a", "persona": "a.json", "repeats": 1}]}, "error": "the name of persona 1 must have 1 to 64 characters of a-z, 0-9, _"},
   {"name": "the_same_name_2_times", "group": {"v": 1, "personas": [{"name": "a", "persona": "a.json", "repeats": 1}, {"name": "a", "persona": "b.json", "repeats": 1}]}, "error": "2 personas have the same name"}
+ ],
+ "compare": [
+  {"name": "5_and_8_of_10", "a": [5, 10], "b": [8, 10], "difference": 0.3, "range": [-0.1067, 0.5999]},
+  {"name": "8_and_5_of_10", "a": [8, 10], "b": [5, 10], "difference": -0.3, "range": [-0.5999, 0.1067]},
+  {"name": "0_and_10_of_10", "a": [0, 10], "b": [10, 10], "difference": 1.0, "range": [0.6075, 1.0]},
+  {"name": "no_run_counts", "a": [0, 0], "b": [8, 10], "difference": null, "range": null}
+ ],
+ "no_compare": [
+  {"name": "the_same_report", "change": {"run": "persona-1"}, "error": "the 2 reports are the same report"},
+  {"name": "another_runner", "change": {"runner": {"harness": "command", "command": ["b"]}}, "error": "the 2 reports have a different runner"},
+  {"name": "another_prompt", "change": {"prompt_sha256": "cd"}, "error": "the 2 reports have a different prompt template"},
+  {"name": "another_name", "persona": {"name": "label"}, "error": "only 1 of the 2 reports has the persona label"},
+  {"name": "another_persona_file", "persona": {"sha256": "cd"}, "error": "the persona file of refund is different"},
+  {"name": "other_repeats", "persona": {"goal": {"runs": 9}}, "error": "the repeats of refund are different"}
  ]
 }

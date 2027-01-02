@@ -30,6 +30,12 @@ Each run costs the tokens of your agent and of the simulated user. The group abo
 - "Claimed and not proved" is the important number for a false claim: the simulated user believed the reply, and the backend has no such call. Read one of these tests with `nookku transcript <test id>`.
 - "Repeated requests" is `unavailable`. No record shows yet which values your agent has ([#895](https://github.com/mohanraj00/nookku/issues/895)).
 
+## Compare 2 versions
+
+Run the same group on the second version, with its own digest. Then compare the 2 reports: `nookku persona compare <id of A> <id of B>`. Each persona gets the difference of the proved part, B minus A, with its 95% range. If the range includes 0, the runs do not show a difference.
+
+Do not change a persona file, the repeats or the `persona_runner` between the 2 runs, or the command refuses the comparison. Start both versions with the same backend data. Nookku does not record that data, so it cannot check it.
+
 ## How many runs
 
 Few runs give a wide range. With 5 proved of 10, the range is 23.7% to 76.3% (the Wilson interval of [SPEC.md section 7.24](../../SPEC.md#724-persona-group)). To see a difference of 30 points between 2 versions, plan about 39 counted runs for each persona and each version. This is a planning value from a formula for 50% against 80%, at 95% confidence and 80% power, and not a measurement ([the formula](https://github.com/mohanraj00/nookku/issues/847)). It is advice, and Nookku does not enforce it.

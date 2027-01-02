@@ -96,14 +96,19 @@ def prompt_sha256() -> str:
     return seal.sha256_of("\0".join(parts).encode("utf-8"))
 
 
-def wilson(proved: int, count: int) -> list[float] | None:
+def wilson_limits(proved: int, count: int) -> tuple[float, float] | None:
     """The Wilson score interval of `proved` of `count` at 95%, or None for no run."""
     if not count:
         return None
     rate, z2 = proved / count, Z * Z
     middle = (rate + z2 / (2 * count)) / (1 + z2 / count)
     half = Z * math.sqrt(rate * (1 - rate) / count + z2 / (4 * count * count)) / (1 + z2 / count)
-    return [round(max(0.0, middle - half), 4), round(min(1.0, middle + half), 4)]
+    return max(0.0, middle - half), min(1.0, middle + half)
+
+
+def wilson(proved: int, count: int) -> list[float] | None:
+    limits = wilson_limits(proved, count)
+    return None if limits is None else [round(x, 4) for x in limits]
 
 
 def _rate(part: int, count: int) -> float | None:
@@ -199,6 +204,7 @@ def _unusable(test: str | None, reason: str, proofs: list[str]) -> dict[str, Any
         "stop_reason": reason,
         "turns": None,
         "results": [INCONCLUSIVE] * len(proofs),
+        "version": None,
     }
 
 
@@ -233,7 +239,9 @@ def read_run(
         return _unusable(test, OTHER_RUNNER, proofs)
     keys = ("goal_claimed", "goal_proved", "stop", "stop_reason", "turns")
     results = [o["result"] for o in outcomes]
-    return {"test": test, **{k: result[k] for k in keys}, "results": results}
+    return {"test": test, **{k: result[k] for k in keys}, "results": results} | {
+        "version": result.get("version")
+    }
 
 
 def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, bytes]]:
@@ -304,6 +312,7 @@ def compute(
         "subject": ledger["subject"],
         "group_sha256": seal.sha256_of(inputs[GROUP]),
         "runner": ledger["runner"],
+        "versions": sorted({r["version"] for r in every if isinstance(r["version"], str)}),
         "prompt_sha256": ledger.get("prompt_sha256"),
         "group": {
             "goal": counts([(_goal(r), r["stop"]) for r in every]),
@@ -433,7 +442,8 @@ def _put(folder: Path, name: str, data: bytes) -> Path:
 def verify(folder: Path) -> tuple[dict[str, Any] | None, str | None]:
     """The report of a folder that a process can use, or None and the reason. The seal must be
     intact with a same copy, and the report that the process computes again from the sealed
-    bytes must be result.json."""
+    bytes must be result.json. A result.json with no `versions` is from a Nookku before
+    `persona compare`: each other key must be the same, and the report gets the versions."""
     data, why = gate.sealed_files(folder, "persona report", (GROUP, RUN, RESULT))
     if data is None:
         return None, why
@@ -445,7 +455,8 @@ def verify(folder: Path) -> tuple[dict[str, Any] | None, str | None]:
         report = compute(folder.name, data, ledger, read_evidence(ledger))
     except GroupError as e:
         return None, str(e)
-    if _json(data[RESULT]) != report:
+    stored = _json(data[RESULT])
+    if {"versions": report["versions"], **stored} != report:
         return None, f"{RESULT} is not the report of the sealed files and the test folders."
     return report, None
 

@@ -1,4 +1,5 @@
-"""The command `nookku persona` (SPEC.md section 7.24): `run` and `verify`.
+"""The command `nookku persona` (SPEC.md section 7.24): `run`, `verify` and
+`compare`.
 
 The CLI module calls `add_parser` and `command`. The run and the report are in
 `nookku.persona_group`.
@@ -13,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from nookku import bridge, persona_group, seal
+from nookku import bridge, persona_compare, persona_group, seal
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_dir: str) -> None:
@@ -25,7 +26,10 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser], tests_d
     run.add_argument("--entry", help="the entry name (default: the entry of the config)")
     verify = kinds.add_parser("verify", help="check a persona report against its seal")
     verify.add_argument("report", nargs="?", help="an id or folder (default: the newest)")
-    for cmd in (run, verify):
+    compare = kinds.add_parser("compare", help="compare 2 persona reports of the same group")
+    compare.add_argument("a", help="the id or folder of the first report")
+    compare.add_argument("b", help="the id or folder of the second report")
+    for cmd in (run, verify, compare):
         cmd.add_argument("--root", type=Path, default=Path.cwd())
         cmd.add_argument("--json", action="store_true", help="print the report as JSON")
         cmd.add_argument("--tests-dir", metavar="PATH", help=tests_dir)
@@ -45,6 +49,26 @@ def command(
         say(f"nookku: {error}", {"error": error})
         return 2
     root = args.root.resolve()
+    if args.persona_command == "compare":
+        reports = []
+        for name in (args.a, args.b):
+            folder = persona_group.find(root, name)
+            report, why = (
+                (None, "No such folder.") if folder is None else persona_group.verify(folder)
+            )
+            if report is None:
+                text = f"the persona report {name} cannot be used. {why}"
+                say(f"nookku: {text}", {"error": text})
+                return 2
+            reports.append(report)
+        refused = persona_compare.refusal(reports[0], reports[1])
+        if refused is not None:
+            text = f"no comparison: {refused}"
+            say(f"nookku: {text}", {"error": text})
+            return 2
+        made = persona_compare.compare(reports[0], reports[1])
+        say("\n".join(persona_compare.summary(made)), {"comparison": made})
+        return 0
     runs = args.persona_command == "run"
     if runs:
         path = args.group if args.group.is_absolute() else Path.cwd() / args.group

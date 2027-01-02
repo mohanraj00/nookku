@@ -15,7 +15,7 @@ from test_bridge import project
 from test_persona_proof import APP, PERSONA, PROOF, USER
 from test_persona_proof import url as url
 
-from nookku import discovery, persona_group, seal
+from nookku import discovery, persona_compare, persona_group, seal
 from nookku.cli import main
 
 pytestmark = pytest.mark.real_discovery
@@ -51,6 +51,27 @@ def test_a_group_file_that_is_not_valid_is_refused(case: dict[str, Any]) -> None
     with pytest.raises(persona_group.GroupError) as error:
         persona_group.parse(json.dumps(case["group"]).encode())
     assert str(error.value) == case["error"]
+
+
+@pytest.mark.parametrize("case", DATA.get("compare", []), ids=lambda c: c["name"])
+def test_the_hand_written_comparisons(case: dict[str, Any]) -> None:
+    goals = []
+    for proved, count in (case["a"], case["b"]):
+        rows = [("proved", "normal")] * proved + [("unproved", "normal")] * (count - proved)
+        goals.append(persona_group.counts(rows))
+    found = persona_compare._with_range(goals[0], goals[1])
+    assert (found["difference"], found["range"]) == (case["difference"], case["range"])
+
+
+@pytest.mark.parametrize("case", DATA.get("no_compare", []), ids=lambda c: c["name"])
+def test_2_reports_that_are_not_the_same_measurement_are_refused(case: dict[str, Any]) -> None:
+    persona = {"name": "refund", "sha256": "ab", "goal": {"runs": 10}}
+    runner = {"harness": "command", "command": ["a"]}
+    a = {"run": "persona-1", "runner": runner, "prompt_sha256": "ab", "personas": [persona]}
+    b = {**a, "run": "persona-2"}
+    assert persona_compare.refusal(a, b) is None
+    b = {**b, **case.get("change", {}), "personas": [{**persona, **case.get("persona", {})}]}
+    assert persona_compare.refusal(a, b) == case["error"]
 
 
 def make(tmp_path: Path, url: str, plan: list[str], personas: dict[str, tuple[dict, int]]) -> Path:
@@ -218,3 +239,51 @@ def test_a_run_with_another_persona_file_is_not_valid_evidence() -> None:
     files = {"manifest.json": b"{}", "persona.json": b"{}", "simulated_user.json": b"{}"}
     found = persona_group.read_run(row, files, "ab", ["refund_created"], {})
     assert (found["stop"], found["stop_reason"]) == ("technical", "evidence_not_valid")
+
+
+def test_a_comparison_names_each_subject_and_the_difference(
+    tmp_path: Path, url: str, homes: tuple, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make(tmp_path, url, ["I want a refund.", "GOAL MET"], {"refund": (WITH_PROOF, 1)})
+    assert run(root) == 0
+    a = Path(json.loads(capsys.readouterr().out)["persona_run"])
+    # The second version of the app says the same and makes no call.
+    app = tmp_path / "app.py"
+    app.write_text(app.read_text().replace('if "refund" in text', 'if "never" in text'))
+    discovery.register(
+        root, discovery.make(backends=[{"name": "shop", "env": "SHOP_URL", "url": url}])
+    )
+    args = ["run", str(root / "group.json"), "--subject", "sha256:cd34"]
+    assert command(root, *args) == 0
+    b = Path(json.loads(capsys.readouterr().out)["persona_run"])
+    assert command(root, "compare", a.name, b.name) == 0
+    found = json.loads(capsys.readouterr().out)["comparison"]
+    assert [found[s]["subject"] for s in ("a", "b")] == ["sha256:ab12", "sha256:cd34"]
+    assert found["personas"][0]["goal"]["difference"] == found["group"]["difference"] == -1.0
+    assert "range" not in found["group"]
+    assert command(root, "compare", a.name, a.name) == 2
+    assert "the 2 reports are the same report" in capsys.readouterr().out
+    (b / "result.json").write_text("{}")
+    assert command(root, "compare", a.name, b.name) == 2
+    assert f"the persona report {b.name} cannot be used" in capsys.readouterr().out
+
+
+def test_a_report_from_before_the_versions_can_be_used(
+    tmp_path: Path, url: str, homes: tuple, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make(tmp_path, url, ["I want a refund.", "GOAL MET"], {"refund": (WITH_PROOF, 1)})
+    assert run(root) == 0
+    out = json.loads(capsys.readouterr().out)
+    report, folder = out["result"], Path(out["persona_run"])
+
+    def stored(data: dict[str, Any]) -> int:
+        (folder / "result.json").write_text(json.dumps(data))
+        assert seal.write(folder) is None
+        return command(root, "verify")
+
+    old = {k: v for k, v in report.items() if k != "versions"}
+    assert stored(old) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == report
+    for changed in ({**old, "subject": "sha256:cd34"}, {**report, "versions": ["9"]}):
+        assert stored(changed) == 2
+        assert "is not the report of the sealed files" in capsys.readouterr().out
