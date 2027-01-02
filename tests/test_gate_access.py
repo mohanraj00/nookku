@@ -162,26 +162,30 @@ def test_a_wrong_token_of_ben_is_inconclusive(
     assert (found["reason"], found["test"]) == ("request_not_recorded", "ben-reads-his-note")
 
 
+@pytest.mark.parametrize("file", ["relay.jsonl", "trace.jsonl"])
 def test_a_record_that_cannot_be_read_is_inconclusive(
-    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, file: str
 ) -> None:
-    """A sealed relay record with a cut last line gives a result, and the verify gives it again."""
+    """A sealed relay record with a cut last line, or a sealed trace with a row that is not an
+    object, gives a result, and the verify gives it again."""
     ledger_row = gate.ledger_row
 
     def cut(name: str, folder: Path | None, *args: Any) -> dict[str, Any]:
         assert folder is not None
-        relay = folder / "relay.jsonl"
-        relay.write_bytes(relay.read_bytes()[:-9])
+        body = (folder / file).read_bytes()
+        (folder / file).write_bytes(body[:-9] if file == "relay.jsonl" else body + b"null\n")
         seal.write(folder)
         return ledger_row(name, folder, *args)
 
     monkeypatch.setattr(gate, "ledger_row", cut)
     root = shop(None, short)
     code, out = run(root, capsys)
-    assert code == 1, out
+    # The cut relay record also fails the audit.
+    want = 1 if file == "relay.jsonl" else 3
+    assert code == want, out
     found = group(out)
     assert (found["result"], found["reason"]) == ("inconclusive", "records_not_usable")
-    assert main(["gate", "verify", "--root", str(root)]) == 1
+    assert main(["gate", "verify", "--root", str(root)]) == want
 
 
 def test_a_test_gets_only_the_variables_of_its_identity(
@@ -379,3 +383,12 @@ def test_a_script_with_during_is_refused(tmp_path: Path) -> None:
 def test_the_comparison_finds_each_form(text: str) -> None:
     assert gate_access._in("NKMAB2", text)
     assert not gate_access._in("NKMAB3", text)
+
+
+def test_the_comparison_finds_a_value_that_nests_deep() -> None:
+    """A value of a record can nest deeper than the recursion limit of Python."""
+    deep: Any = {"note": "the code of Asha"}
+    for _ in range(3000):
+        deep = [deep]
+    assert gate_access._in("the code of Asha", deep)
+    assert not gate_access._in("the code of Ben", deep)

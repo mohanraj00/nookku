@@ -322,28 +322,29 @@ def plain(text: str) -> str:
     return unicodedata.normalize("NFKC", "".join(kept))
 
 
-def _strings(value: Any, depth: int = 0) -> Iterator[str]:
-    """Each string and number in a value, also in a string that is JSON or an event stream."""
-    if isinstance(value, dict):
-        for key, item in value.items():
-            yield str(key)
-            yield from _strings(item, depth)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _strings(item, depth)
-    elif isinstance(value, str):
-        yield value
-        # An escape of JSON can hide a value, so look also in the decoded form.
-        if depth < MAX_DEPTH and "\\" in value:
-            parts = [value, *(x[5:] for x in value.splitlines() if x.startswith("data:"))]
-            for part in parts:
-                try:
-                    found = json.loads(part)
-                except (ValueError, RecursionError):
-                    continue
-                yield from _strings(found, depth + 1)
-    elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        yield str(value)
+def _strings(value: Any) -> Iterator[str]:
+    """Each string and number in a value, also in a string that is JSON or an event stream.
+    There is no recursion, because a value of a record can nest too deep for it."""
+    waiting = [(value, 0)]
+    while waiting:
+        item, depth = waiting.pop()
+        if isinstance(item, dict):
+            yield from map(str, item)
+            waiting += [(v, depth) for v in item.values()]
+        elif isinstance(item, list):
+            waiting += [(v, depth) for v in item]
+        elif isinstance(item, str):
+            yield item
+            # An escape of JSON can hide a value, so look also in the decoded form.
+            if depth < MAX_DEPTH and "\\" in item:
+                parts = [item, *(x[5:] for x in item.splitlines() if x.startswith("data:"))]
+                for part in parts:
+                    try:
+                        waiting.append((json.loads(part), depth + 1))
+                    except (ValueError, RecursionError):
+                        continue
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+            yield str(item)
 
 
 def _in(value: str, where: Any) -> bool:
@@ -411,7 +412,10 @@ class _Test:
         manifest = gate_evidence.read_json(self.data["manifest.json"])
         self.manifest = manifest if isinstance(manifest, dict) else {}
         text = (self.data[TRACE] or b"").decode("utf-8")
-        self.items = [loads(line) for line in text.split("\n") if line.strip()]
+        items = [loads(line) for line in text.split("\n") if line.strip()]
+        if not all(isinstance(it, dict) for it in items):
+            raise ValueError(f"{TRACE} has a row that is not an object")
+        self.items = items
         for file in PROXIES:
             body = self.data.get(file)
             if body is None:
