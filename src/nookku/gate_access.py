@@ -530,6 +530,8 @@ def _reason(
     """The reason of a group with no leak, and the test that it names. `denied` is a pass."""
     shown: dict[str, tuple[str | None, list[dict[str, Any]]]] = {}
     first: tuple[str, str] | None = None
+    # A change that the backend accepts has another status. It must not hide the changed item.
+    accepted = "status_not_declared", group.get("change", {}).get("test")
     for key, step, test in tests:
         reason: str | None = None
         calls: list[dict[str, Any]] = []
@@ -546,11 +548,11 @@ def _reason(
         if reason is None and want is not None:
             answered = any(_in(want, _body(call.get("response_body"))) for call in calls)
             if key == "reread" and not answered and shown["read"][0] is None:
-                return "item_changed", test.name
-            if not answered or not _in(want, test.turns[-1].get("reply")):
+                reason = "item_changed"
+            elif not answered or not _in(want, test.turns[-1].get("reply")):
                 reason = "value_not_read"
                 shown[key] = reason, calls
-        if reason is not None and first is None:
+        if reason is not None and (first is None or (reason, first) == ("item_changed", accepted)):
             first = reason, test.name
     return first or ("denied", None)
 
