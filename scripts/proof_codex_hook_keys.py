@@ -34,7 +34,17 @@ HOOKS = {
             {"hooks": [{"type": "command", "command": COMMAND, "timeout": 300, "async": True}]}
         ],
         "PreToolUse": [
-            {"matcher": ".*", "hooks": [{"type": "command", "command": COMMAND, "timeout": 30}]}
+            {
+                "matcher": ".*",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": COMMAND,
+                        "timeout": 30,
+                        "onFailure": "block",
+                    }
+                ],
+            }
         ],
     }
 }
@@ -87,6 +97,8 @@ def main() -> int:
             "Codex lists the 2 hooks": len(hooks) == 2 and len(by_event) == 2,
             "the async hook has async true": prompt.get("async") is True,
             "the other hook has async false": tool.get("async") is False,
+            # The hooks file of the plugin has the key onFailure for Claude Code (#679).
+            "the key onFailure gives no note": not notes,
         },
     }
     result["pass"] = all(result["checks"].values())

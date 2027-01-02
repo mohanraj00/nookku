@@ -121,6 +121,14 @@ A [tap record](../reference/glossary.md#tap-record) or a [relay record](../refer
 
 Nookku 1.4.0 and older refuse a record with a `"0.6"` row and a script with a structured input. Upgrade each computer that runs such a script or reads its record. If your entry reads the input lines itself, it must read input version 2 before you add it to `structured_entries` ([config.md](../reference/config.md)).
 
+If you use Claude Code, these steps are necessary. Without them, `nookku start` refuses each test:
+
+1. Update Claude Code to 2.1.295 or later. Before this version, a failed hook does not block the prompt ([data](../../proofs/hook-timeout/claude-code.json), [method](../../scripts/proof_hook_timeout.py)).
+2. If you use the plugin, upgrade the CLI first, then [the plugin](#3-update-the-plugin). Nookku 1.4.0 refuses the new plugin, and the new CLI refuses the plugin of 1.4.0.
+3. If you use the [project hooks](../reference/glossary.md#project-hooks), run `nookku init claude-code` again in each project.
+
+If you use the plugin in Codex, its hook script changes. Update the plugin, then [trust the hooks again](#4-trust-the-codex-hooks-again).
+
 If you set `CODEX_HOME`, give it a full path. `nookku start` now refuses a relative path, because it cannot check the Codex hooks with one ([SPEC.md section 7.8](../../SPEC.md#78-codex-hook-gate)).
 
 ### 1.4.0

@@ -29,7 +29,8 @@ def test_the_command_hooks_have_the_events_of_the_project_hooks() -> None:
         [group] = groups
         [hook] = group["hooks"]
         command = f'sh "${{CLAUDE_PLUGIN_ROOT}}/hooks/nookku-hook.sh" {event}'
-        assert hook == {"type": "command", "command": command, "timeout": hook["timeout"]}
+        want = {"type": "command", "command": command, "timeout": hook["timeout"]}
+        assert hook == {**want, **kit.ON_FAILURE}
         found[event] = ({k: v for k, v in group.items() if k != "hooks"}, hook["timeout"])
     assert found == kit.HOOK_EVENTS
 
@@ -166,3 +167,45 @@ def test_with_nookku_on_path_the_guard_runs_nookku_hook(
     fake.chmod(0o755)
     out = guard(tmp_path, "PreToolUse", env, f"{bin_dir}{os.pathsep}/usr/bin:/bin")
     assert out == {"argv": f"hook --harness {harness}", "event": {"hook_event_name": "PreToolUse"}}
+
+
+@pytest.mark.parametrize(
+    "failure", ["exit 1", "exit 127", "kill -9 $$", "echo on > .nookku/mode; exit 1"]
+)
+@pytest.mark.parametrize("mode", [None, "off", "on"])
+def test_a_failed_nookku_hook_blocks_only_in_relay_mode(
+    tmp_path: Path, failure: str, mode: str | None
+) -> None:
+    """A failure of the script blocks in Claude Code (#679), so it must not fail with no test."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "nookku"
+    fake.write_text(f"#!/bin/sh\n{failure}\n")
+    fake.chmod(0o755)
+    folder = state(tmp_path)
+    if mode is not None:
+        (folder / "mode").write_text(mode + "\n")
+    done = subprocess.run(
+        ["sh", str(GUARD), "UserPromptSubmit"],
+        cwd=tmp_path,
+        input="{}",
+        capture_output=True,
+        text=True,
+        env={"PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin"},
+    )
+    # The last failure turns relay mode on first, as the prompt `nookku start` can.
+    blocks = mode == "on" or "mode" in failure
+    assert (done.returncode != 0) is blocks
+    assert ("No test runs" in done.stderr) is not blocks
+
+
+@pytest.mark.parametrize("code", [0, 2])
+def test_the_guard_keeps_the_exit_code_of_nookku_hook(tmp_path: Path, code: int) -> None:
+    fake = tmp_path / "nookku"
+    fake.write_text(f"#!/bin/sh\nexit {code}\n")
+    fake.chmod(0o755)
+    path = f"{tmp_path}{os.pathsep}/usr/bin:/bin"
+    done = subprocess.run(
+        ["sh", str(GUARD), "PreToolUse"], cwd=tmp_path, input="{}", text=True, env={"PATH": path}
+    )
+    assert done.returncode == code

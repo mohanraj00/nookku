@@ -10,7 +10,7 @@ The output on this page comes from one run of this tutorial, on 2026-11-21, on m
 
 - macOS or Linux.
 - Python 3.10 or later ([pyproject.toml](../pyproject.toml)), [uv](https://docs.astral.sh/uv/) and git.
-- Claude Code. The proofs of the project hooks ran on Claude Code 2.1.319 ([data](../proofs/hooks-claude-code/results.json)). This tutorial ran on Claude Code 2.1.319 ([data](../proofs/tutorial/run.json)).
+- Claude Code. The proofs of the project hooks ran on Claude Code 2.1.358 ([data](../proofs/hooks-claude-code/results.json)). This tutorial ran on Claude Code 2.1.319 ([data](../proofs/tutorial/run.json)).
 
 ## 1. Install Nookku
 

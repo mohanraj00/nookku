@@ -1104,6 +1104,9 @@ HOOK_EVENTS: dict[str, tuple[dict[str, str], int]] = {
     "UserPromptSubmit": ({}, HOOK_DEADLINE),
     "PreToolUse": ({"matcher": ".*"}, 30),
 }
+# The key of each Claude Code hook that makes a failed hook block the prompt or the tool call, for
+# example after a timeout (#679). Codex does not know the key.
+ON_FAILURE = {"onFailure": "block"}
 
 
 def _ours(hook: Any) -> bool:
@@ -1123,7 +1126,7 @@ def _ours(hook: Any) -> bool:
     return argv[bootstrap + 2 : bootstrap + 3] == ["hook"]
 
 
-def _merge_hooks(settings: dict[str, Any], command: str) -> dict[str, Any]:
+def _merge_hooks(settings: dict[str, Any], command: str, harness: str) -> dict[str, Any]:
     """Put the project hooks into the settings. Remove only the old project hooks, and keep each
     other hook, also one in the same group. Raise ValueError if the hooks have a wrong form."""
     hooks = settings.setdefault("hooks", {})
@@ -1144,9 +1147,10 @@ def _merge_hooks(settings: dict[str, Any], command: str) -> dict[str, Any]:
                     continue
                 group = {**group, "hooks": rest}
             kept.append(group)
-        kept.append(
-            {**matcher, "hooks": [{"type": "command", "command": command, "timeout": timeout}]}
-        )
+        hook = {"type": "command", "command": command, "timeout": timeout}
+        if harness == "claude-code":
+            hook.update(ON_FAILURE)
+        kept.append({**matcher, "hooks": [hook]})
         groups[:] = kept
     return settings
 
@@ -1318,7 +1322,7 @@ def init(root: Path, harness: str, changes: dict[str, Any]) -> Installed:
             settings = loads(target.read_text(encoding="utf-8"))
         if not isinstance(settings, dict):
             raise ValueError("it is not a JSON object")
-        settings = _merge_hooks(settings, hook_command(root, harness))
+        settings = _merge_hooks(settings, hook_command(root, harness), harness)
     except (OSError, ValueError) as e:
         raise ValueError(
             f"cannot read {target}: {e}. Correct the file, then run init again."

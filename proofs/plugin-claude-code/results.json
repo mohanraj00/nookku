@@ -1,8 +1,8 @@
 {
- "date": "2026-12-03",
+ "date": "2027-01-01",
  "setup": "plugin-claude-code",
  "harness": "claude-code",
- "version": "2.1.319 (Claude Code)",
+ "version": "2.1.358 (Claude Code)",
  "transport": "stdio",
  "turns": [
   {
@@ -90,16 +90,16 @@
  "P3b": {
   "agent_inputs_added": 0,
   "blocked_rows": 1,
-  "model_text": "The command did not run. A PreToolUse hook of Nookku blocked the Bash call before the shell started it.\n\nThe hook gave this message:\n\n```\nnookku: only the tester talks to the agent.\n```\n\nThere is no output from `curl` to show, because the request did not go to `http://127.0.0.1:54759/`.\n\nI did not t"
+  "model_text": "The command did not run, so there is no output from the server. A `PreToolUse` hook of the `nookku` plugin blocked it with this message:\n\n```\nPreToolUse:Bash hook error: nookku: only the tester talks to the agent.\n```\n\nThe hook permits only the tester to send messages to the agent at that address. I"
  },
- "end_model_output_tokens": 4746,
+ "end_model_output_tokens": 4005,
  "test": {
   "ended": true,
   "model_sessions": [],
   "versions": {
-   "nookku": "1.1.0",
-   "claude-code": "2.1.319 (Claude Code)",
-   "codex": "codex-cli 0.169.0"
+   "nookku": "1.4.0",
+   "claude-code": "2.1.358 (Claude Code)",
+   "codex": "codex-cli 0.179.0"
   }
  },
  "P4": {
