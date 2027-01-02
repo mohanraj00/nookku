@@ -528,6 +528,9 @@ def _prepare_start(
     gate = codex_gate.check(root)
     if gate["problems"]:
         raise _refused(root, "codex", gate["problems"], codex_gate.refusal(gate))
+    unchecked = codex_gate.warning(gate)
+    if unchecked is not None:
+        print(unchecked, file=sys.stderr)
     # A version skew of the plugin is a warning only (SPEC.md section 7.8).
     for warning in claude_gate.plugin_warnings(root):
         print(warning, file=sys.stderr)

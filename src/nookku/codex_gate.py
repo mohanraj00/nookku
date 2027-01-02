@@ -37,6 +37,10 @@ PLUGIN_PREFIX = "nookku@"
 # hooks/list names each event in camel case.
 EVENTS = {"UserPromptSubmit": "userPromptSubmit", "PreToolUse": "preToolUse"}
 TIMEOUT = 60.0
+_FULL_PATH = (
+    "nookku cannot know which folder Codex uses. Set the full path, for example "
+    'CODEX_HOME="$PWD/codex-home", and start Codex with the same path. Then start the test again.'
+)
 
 
 def command() -> str:
@@ -50,7 +54,7 @@ class GateError(Exception):
 
 class CodexUnusable(Exception):
     """codex app-server stopped before it answered, for example with a CODEX_HOME that does not
-    exist. Then Codex cannot run in this environment, and no Codex test can run either."""
+    exist. Then the gate knows nothing about the hooks (#902)."""
 
 
 def read_hooks(root: Path, timeout: float | None = None) -> tuple[list[dict[str, Any]], list[str]]:
@@ -242,14 +246,32 @@ def _summary(hook: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def relative_home() -> str | None:
+    """Why the gate refuses the value of CODEX_HOME, or None. Codex reads a relative path from its
+    own working folder and gives it to a hook with no change. Thus nookku cannot know which folder
+    Codex uses, and the gate could read the hooks of another one (#902)."""
+    home = os.environ.get("CODEX_HOME")
+    if not home or Path(home).is_absolute():
+        return None
+    return f"CODEX_HOME is a relative path: {home}. {_FULL_PATH}"
+
+
 def check(root: Path) -> dict[str, Any]:
     """The gate result: the nookku hooks that Codex lists, and each problem. With no codex
-    command, no check runs, and the result has no problem: the test cannot run in Codex."""
+    command, no check runs, and the result has no problem: the test cannot run in Codex. If
+    codex app-server stops, a project with Codex hooks of nookku gets a problem, and another
+    project gets only a note, because a person can use nookku with Claude Code alone."""
     if shutil.which(command()) is None:
         return {"codex": False, "hooks": [], "problems": []}
+    relative = relative_home()
+    if relative is not None:
+        return {"codex": True, "hooks": [], "problems": [relative]}
     try:
         hooks, notes = read_hooks(root)
     except CodexUnusable as e:
+        if _project_events(root):
+            problem = f"cannot read the hooks of Codex: {e}. Run codex in a shell to see its error."
+            return {"codex": True, "hooks": [], "problems": [problem]}
         return {"codex": False, "hooks": [], "problems": [], "note": str(e)}
     except GateError as e:
         return {"codex": True, "hooks": [], "problems": [f"cannot read the hooks of Codex: {e}"]}
@@ -263,9 +285,25 @@ def note_problems(notes: list[str]) -> list[str]:
     return [f"Codex cannot use a hooks file of nookku: {n}" for n in notes if "nookku" in n.lower()]
 
 
+def warning(result: dict[str, Any]) -> str | None:
+    """The text for a start with no check of the Codex hooks, or None."""
+    if not result.get("note"):
+        return None
+    return (
+        f"nookku: I did not check the Codex hooks of nookku: {result['note']}. If you use the "
+        "nookku plugin in Codex, stop the test, and run codex in a shell to see its error. With "
+        "a hook that is not trusted, a message goes to the model."
+    )
+
+
 def refusal(result: dict[str, Any]) -> str:
     """The text that refuses a test, for a result with problems."""
     lines = "\n".join(f"- {p}" for p in result["problems"])
+    if any(p.endswith(_FULL_PATH) for p in result["problems"]):
+        return (
+            "the Codex hooks of nookku cannot be checked, so nookku refuses the test and does "
+            f"not change relay mode.\n{lines}"
+        )
     return (
         "the Codex hooks of nookku are not ready, so nookku refuses the test and does not change "
         "relay mode. Codex skips a hook that is not trusted, and then a message goes to the "
