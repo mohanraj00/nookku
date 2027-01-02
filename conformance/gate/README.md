@@ -94,6 +94,8 @@ Each folder is one case of the gate run (SPEC.md section 7.15). `gate.json` is t
 | `access_absent_value` | The list of Ben has a text of `absent`: `leak`. |
 | `access_item_changed` | Ben changes the note, and Asha does not get her marker again: `item_changed`. |
 | `access_change_accepted` | The backend accepts the change with the status 200, where the gate file declares 403. The reason is still `item_changed`. |
+| `access_item_deleted` | The second read of Asha gets the status 404, where the gate file declares 200: `item_changed`. |
+| `access_reread_outage` | The second read of Asha gets the status 503. This does not show that the note changed: `status_not_declared`. |
 | `access_control_before_item_changed` | The same change, but the control of Ben has no backend call. The earlier test gives the reason: `request_not_recorded`. |
 | `access_read_failed` | Asha does not get her marker: `value_not_read`, and the gate is `inconclusive`. |
 | `access_sign_in_failed` | The backend does not know the token of Ben: `request_not_recorded`. |

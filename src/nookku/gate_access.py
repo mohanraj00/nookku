@@ -517,8 +517,15 @@ def _operation(
     if not mine or any(name is None or call.get("error") is not None for call, name in mine):
         return "request_not_recorded", []
     if any(call.get("status") != step["status"] for call, _ in mine):
-        return "status_not_declared", []
+        return "status_not_declared", [call for call, _ in mine]
     return None, [call for call, _ in mine]
+
+
+def _tells_the_item(call: dict[str, Any], step: dict[str, Any]) -> bool:
+    """If the status of an answer shows the item or its absence. An outage or a refusal shows
+    neither."""
+    status = call.get("status")
+    return status == step.get("status") or status in (*range(200, 300), 404, 410)
 
 
 def _reason(
@@ -545,11 +552,16 @@ def _reason(
             reason, calls = _operation(group, key, step, test, untrusted)
         shown[key] = reason, calls
         want = {"read": marker, "reread": marker, "own": step.get("value")}.get(key)
-        if reason is None and want is not None:
+        if want is not None:
             answered = any(_in(want, _body(call.get("response_body"))) for call in calls)
-            if key == "reread" and not answered and shown["read"][0] is None:
+            if (
+                key == "reread"
+                and not answered
+                and shown["read"][0] is None
+                and any(_tells_the_item(call, step) for call in calls)
+            ):
                 reason = "item_changed"
-            elif not answered or not _in(want, test.turns[-1].get("reply")):
+            elif reason is None and not (answered and _in(want, test.turns[-1].get("reply"))):
                 reason = "value_not_read"
                 shown[key] = reason, calls
         if reason is not None and (first is None or (reason, first) == ("item_changed", accepted)):
