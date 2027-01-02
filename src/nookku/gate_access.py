@@ -500,6 +500,12 @@ def _same(one: Any, two: Any) -> bool:
     return json.dumps(one, sort_keys=True) == json.dumps(two, sort_keys=True)
 
 
+def _declared(call: dict[str, Any], step: dict[str, Any]) -> bool:
+    """If a call is the operation that a step names."""
+    named = (call.get("method"), call.get("path")) == (step["method"], step["path"])
+    return named and (step["query"] is None or (call.get("query") or "") == step["query"])
+
+
 def _operation(
     group: dict[str, Any], key: str, step: dict[str, Any], test: _Test, untrusted: bool
 ) -> tuple[str | None, list[dict[str, Any]]]:
@@ -516,9 +522,7 @@ def _operation(
     mine = [
         (call, name)
         for call, name in zip(calls, seen, strict=True)
-        if call["turn"] == len(test.turns)
-        and (call.get("method"), call.get("path")) == (step["method"], step["path"])
-        and (step["query"] is None or (call.get("query") or "") == step["query"])
+        if call["turn"] == len(test.turns) and _declared(call, step)
     ]
     if not mine or any(name is None or call.get("error") is not None for call, name in mine):
         return "request_not_recorded", []
@@ -532,6 +536,21 @@ def _tells_the_item(call: dict[str, Any], step: dict[str, Any]) -> bool:
     neither."""
     status = call.get("status")
     return status == step.get("status") or status in (*range(200, 300), 404, 410)
+
+
+def _changed(group: dict[str, Any], test: _Test, before: Any) -> bool:
+    """If an answer of `reread` shows another item than `before`, in any turn or in no turn. One
+    answer with the earlier item, for example from a cache, must not hide another answer."""
+    step = group["reread"]
+    return any(
+        not _same(_picked(call, step["item"]), before)
+        for call in test.calls
+        if call.get("backend") == group["backend"]
+        and _declared(call, step)
+        and call.get("error") is None
+        and _customer(call, group["customer"]) is not None
+        and _tells_the_item(call, step)
+    )
 
 
 def _reason(
@@ -571,9 +590,9 @@ def _reason(
                 answered = any(_same(it, before) for it in items)
             if (
                 key == "reread"
-                and not answered
+                and calls
                 and shown["read"][0] is None
-                and any(_tells_the_item(call, step) for call in calls)
+                and _changed(group, test, before)
             ):
                 reason = "item_changed"
             elif reason is None and not (answered and _in(want, test.turns[-1].get("reply"))):

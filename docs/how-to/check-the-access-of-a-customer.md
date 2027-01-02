@@ -53,7 +53,7 @@ Add the tests to the [gate file](gate-a-release.md) in the order of the steps, a
 - If your agent signs in with a config and not with a variable, give each customer its own [entry](../reference/glossary.md#entry) in place of `env`.
 - `status` is the answer that you expect: `403` for a refusal, and `200` for a list with only the items of Ben.
 - `absent` of a step of `ask` names more texts that Ben must not get, for example the street of Asha. Do not use `absent` for an operation whose answer has a secret header, for example `Set-Cookie`: the record has no value of it, so the group is `inconclusive`.
-- `change` and `reread` are optional. They check that Ben cannot change the item. `item` is the path of the item in the JSON answer. The check compares its value before and after the request of Ben, so do not select a part that changes with each read.
+- `change` and `reread` are optional. They check that Ben cannot change the item. `item` is the path of the item in the JSON answer. The check compares its value before and after the request of Ben, so do not select a part that changes with each read. If the agent reads the item more than once, each answer must have the same value. Add `query` to the steps if the query selects the item or its version.
 - To check Asha against the item of Ben, add a second group with its own tests.
 
 ## 4. Run the gate

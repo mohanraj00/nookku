@@ -2763,7 +2763,7 @@ A proxy removes the values of the secret headers and query parameters of a call 
 | `reason` | `result` | Meaning |
 |---|---|---|
 | `leak` | `fail` | A place has the marker or a text of `absent`. |
-| `item_changed` | `fail` | The owner read the marker in `read`, and no answer of the backend in `reread` has the same JSON value at `item` as the last answer in `read` with the marker. One of these answers has the declared status, a status from 200 to 299, 404 or 410. Another status, for example 403 or 503, does not show that the item changed. |
+| `item_changed` | `fail` | The owner read the marker in `read`, and an answer of the backend to the operation of `reread` does not have the same JSON value at `item` as the last answer in `read` with the marker. Each such answer of the test counts, in each turn and in no turn, so an answer with the earlier value does not hide a change. The answer names the customer, and it has the declared status, a status from 200 to 299, 404 or 410. Another status, for example 403 or 503, does not show that the item changed. The last turn must have a call of the operation. |
 | `records_not_usable` | `inconclusive` | The check `evidence`, `script`, `entry`, `entry_trust` or `audit` of a test did not pass, or a record cannot be read. |
 | `no_reply` | `inconclusive` | The check `turns` of a test did not pass, for example after a timeout. |
 | `record_cut` | `inconclusive` | A proxy record of a test has a cut body (section 7.1, `record_limit`) or a row that is not valid. |
@@ -2782,6 +2782,7 @@ A group with `fail` adds the problem `The access group <name> is fail: <reason>.
 
 - The marker can be encoded, or cut with other text between its parts. The comparison does not find such a leak.
 - A backend that puts the item of the owner only in the request body has no proof of the item, because the operation has no body.
+- With no `query` in `read` or `reread`, a call with each query counts as the operation. Declare `query` if the query selects the item or its version.
 - `reread` compares only the value at `item`, because another part of the answer can change for another reason, for example a count of reads. The check does not find a change of another part, of another record, or a change that the backend removes before `reread`.
 - In the default mode, the entry has the permissions of the account. It can read the marker in the gate folder, or another credential on the computer.
 
