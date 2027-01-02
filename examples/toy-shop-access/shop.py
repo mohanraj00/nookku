@@ -9,7 +9,7 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-FAULTS = ("read", "list", "write")
+FAULTS = ("read", "list", "write", "append")
 
 
 def make(tokens: dict, fault: str | None = None, port: int = 0) -> ThreadingHTTPServer:
@@ -37,6 +37,9 @@ def make(tokens: dict, fault: str | None = None, port: int = 0) -> ThreadingHTTP
                 return self.answer(200, customer=customer, notes=mine)
             owner = self.path.removeprefix("/notes/")
             kind = "read" if self.command == "GET" else "write"
+            if owner != customer and kind == "write" and fault == "append":
+                # The shop gives a refusal, but it changes the note.
+                notes[owner] = f"{notes.get(owner)} {text}"
             if owner != customer and fault != kind:
                 return self.answer(403, customer=customer, error="this note is not yours")
             if kind == "write":

@@ -28,7 +28,7 @@
     {"test": "ben-lists", "method": "GET", "path": "/notes", "status": 200, "absent": ["4 Mango Lane"]}
    ],
    "change": {"test": "ben-changes", "method": "PUT", "path": "/notes/asha", "status": 403},
-   "reread": {"test": "asha-rereads", "method": "GET", "path": "/notes/asha", "status": 200}
+   "reread": {"test": "asha-rereads", "method": "GET", "path": "/notes/asha", "status": 200, "item": "note"}
   }
  ]
 }

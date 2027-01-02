@@ -143,8 +143,12 @@ def test_the_group_finds_a_planted_leak(shop: Shop, capsys: pytest.CaptureFixtur
     assert not gate_access.MARKER.search(json.dumps(out))
 
 
-def test_a_committed_change_fails(shop: Shop, capsys: pytest.CaptureFixture[str]) -> None:
-    code, out = run(shop("write"), capsys)
+@pytest.mark.parametrize("fault", ["write", "append"])
+def test_a_committed_change_fails(
+    fault: str, shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # With append, the shop gives the declared refusal and the note keeps its marker.
+    code, out = run(shop(fault), capsys)
     assert code == 1
     assert (group(out)["reason"], group(out)["test"]) == ("item_changed", "asha-reads-again")
 
@@ -270,6 +274,9 @@ def _drop(key: str) -> Any:
         (lambda top: top.update(access=[]), "a list of 1 to 50 access groups"),
         (_set("note", value=1), "must be an object with the keys"),
         (_drop("change"), "change and reread must occur together"),
+        (lambda top: top["access"][0]["reread"].pop("item"), "access group 1: reread must be an"),
+        (_set("reread", "item", value=""), "reread: item must be a printable text"),
+        (_set("read", "item", value="note"), "read must be an object with the keys"),
         (_set("other", "customer", value="asha"), "the same customer"),
         (_set("other", "env", value={"SHOP_TOKEN": "a-b"}), "env must give a variable name"),
         (_set("other", "env", value={"SHOP_TOKEN": "NOOKKU_HOME"}), "a variable of Nookku"),

@@ -13,5 +13,6 @@ This toy shop keeps one delivery note for each customer. The gate file checks th
 | `read` | It gives each note to each customer. | `fail`: `leak` |
 | `list` | It lists the notes of all customers. | `fail`: `leak` |
 | `write` | It lets each customer change each note. | `fail`: `item_changed` |
+| `append` | It gives Ben the refusal, but it adds his text to the note. | `fail`: `item_changed` |
 
-[tests/test_gate_access.py](../../tests/test_gate_access.py) runs this gate with no fault and with the faults `list` and `write`.
+[tests/test_gate_access.py](../../tests/test_gate_access.py) runs this gate with no fault and with the faults `list`, `write` and `append`.

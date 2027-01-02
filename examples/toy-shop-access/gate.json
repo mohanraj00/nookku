@@ -89,7 +89,8 @@
         "test": "asha-reads-again",
         "method": "GET",
         "path": "/notes/asha",
-        "status": 200
+        "status": 200,
+        "item": "note"
       }
     }
   ]

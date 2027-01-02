@@ -93,6 +93,8 @@ Each folder is one case of the gate run (SPEC.md section 7.15). `gate.json` is t
 | `access_leak_before_control` | Asha does not get her marker, and a backend answer of Ben has it. The leak comes first. |
 | `access_absent_value` | The list of Ben has a text of `absent`: `leak`. |
 | `access_item_changed` | Ben changes the note, and Asha does not get her marker again: `item_changed`. |
+| `access_item_edited` | The backend gives Ben the declared refusal, but it adds his text to the note. The note still has the marker: `item_changed`. |
+| `access_other_field_changed` | The second read of Asha gives the same note and another count of reads. The note is the same, so the gate passes. |
 | `access_change_accepted` | The backend accepts the change with the status 200, where the gate file declares 403. The reason is still `item_changed`. |
 | `access_item_deleted` | The second read of Asha gets the status 404, where the gate file declares 200: `item_changed`. |
 | `access_reread_outage` | The second read of Asha gets the status 503. This does not show that the note changed: `status_not_declared`. |

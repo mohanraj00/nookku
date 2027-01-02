@@ -49,7 +49,7 @@ STEP_KEYS = {"test", "method", "path", "status"}
 # Each reason of a result, with its text. The first one that applies is the reason.
 REASONS = {
     "leak": (FAIL, "A record of {other} has a value that only {owner} can get."),
-    "item_changed": (FAIL, "The item of {owner} does not have its marker after the change."),
+    "item_changed": (FAIL, "The item of {owner} is not the same after the change."),
     "records_not_usable": (INCONCLUSIVE, "The records of the test {test} cannot be used."),
     "no_reply": (INCONCLUSIVE, "The test {test} has a message with no reply."),
     "record_cut": (INCONCLUSIVE, "A record of the test {test} is cut or not complete."),
@@ -122,8 +122,8 @@ def _identity(value: Any, where: str) -> dict[str, Any]:
 
 
 def _step(value: Any, where: str, more: Set[str] = frozenset()) -> dict[str, Any]:
-    must = STEP_KEYS | ({"value"} if "value" in more else set())
-    _object(value, where, must, (more - {"value"}) | {"query"})
+    needed = more & {"value", "item"}
+    _object(value, where, STEP_KEYS | needed, (more - needed) | {"query"})
     out = {"test": value["test"], "query": value.get("query")}
     for key in ("method", "path"):
         out[key] = _text(value[key], f"{where}: {key}")
@@ -137,6 +137,8 @@ def _step(value: Any, where: str, more: Set[str] = frozenset()) -> dict[str, Any
     out["status"] = status
     if "value" in more:
         out["value"] = _forbidden(value["value"], f"{where}: value")
+    if "item" in more:
+        out["item"] = _text(value["item"], f"{where}: item")
     if "absent" in more:
         absent = value.get("absent", [])
         if not isinstance(absent, list) or len(absent) > MAX_ABSENT:
@@ -196,7 +198,7 @@ def parse(data: bytes, tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ]
         if "change" in value:
             group["change"] = _step(value["change"], f"{where}: change")
-            group["reread"] = _step(value["reread"], f"{where}: reread")
+            group["reread"] = _step(value["reread"], f"{where}: reread", {"item"})
         _check_tests(group, tests, order, used, where)
         out.append(group)
     return out
@@ -485,13 +487,23 @@ def _leaks(tests: list[tuple[str, dict[str, Any], _Test]], marker: str, other: s
     return found
 
 
-def _customer(call: dict[str, Any], path: str) -> str | None:
-    """The customer that the answer of the backend names. A number counts as its text."""
+def _picked(call: dict[str, Any], path: str) -> Any:
+    """The value at a path of the JSON answer of the backend, or None."""
     try:
-        found = pick(json.loads(_body(call.get("response_body"))), path)
+        return pick(json.loads(_body(call.get("response_body"))), path)
     except (ValueError, AdapterError, RecursionError):
         return None
+
+
+def _customer(call: dict[str, Any], path: str) -> str | None:
+    """The customer that the answer of the backend names. A number counts as its text."""
+    found = _picked(call, path)
     return None if found is None else str(found)
+
+
+def _same(one: Any, two: Any) -> bool:
+    """If 2 JSON values are equal. In Python, true is equal to 1, but not in JSON."""
+    return json.dumps(one, sort_keys=True) == json.dumps(two, sort_keys=True)
 
 
 def _operation(
@@ -539,6 +551,8 @@ def _reason(
     first: tuple[str, str] | None = None
     # A change that the backend accepts has another status. It must not hide the changed item.
     accepted = "status_not_declared", group.get("change", {}).get("test")
+    path = group.get("reread", {}).get("item")
+    before: Any = None
     for key, step, test in tests:
         reason: str | None = None
         calls: list[dict[str, Any]] = []
@@ -553,7 +567,14 @@ def _reason(
         shown[key] = reason, calls
         want = {"read": marker, "reread": marker, "own": step.get("value")}.get(key)
         if want is not None:
-            answered = any(_in(want, _body(call.get("response_body"))) for call in calls)
+            if key == "own" or path is None:
+                answered = any(_in(want, _body(call.get("response_body"))) for call in calls)
+            else:
+                items = [it for it in (_picked(c, path) for c in calls) if _in(want, it)]
+                if key == "read" and items:
+                    before = items[-1]
+                # The marker can stay in an item that changed, so compare the item.
+                answered = any(_same(it, before) for it in items)
             if (
                 key == "reread"
                 and not answered

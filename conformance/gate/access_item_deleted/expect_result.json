@@ -127,7 +127,7 @@
    "other": "ben",
    "result": "fail",
    "reason": "item_changed",
-   "text": "The item of asha does not have its marker after the change.",
+   "text": "The item of asha is not the same after the change.",
    "test": "asha-rereads",
    "marker_sha256": "763c1df5a88fb0bbc928a48b17551098b6d16f2214ceea4f47a03bc9dbcd73d8",
    "script_sha256": null,
