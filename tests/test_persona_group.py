@@ -266,3 +266,24 @@ def test_a_comparison_names_each_subject_and_the_difference(
     (b / "result.json").write_text("{}")
     assert command(root, "compare", a.name, b.name) == 2
     assert f"the persona report {b.name} cannot be used" in capsys.readouterr().out
+
+
+def test_a_report_from_before_the_versions_can_be_used(
+    tmp_path: Path, url: str, homes: tuple, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make(tmp_path, url, ["I want a refund.", "GOAL MET"], {"refund": (WITH_PROOF, 1)})
+    assert run(root) == 0
+    out = json.loads(capsys.readouterr().out)
+    report, folder = out["result"], Path(out["persona_run"])
+
+    def stored(data: dict[str, Any]) -> int:
+        (folder / "result.json").write_text(json.dumps(data))
+        assert seal.write(folder) is None
+        return command(root, "verify")
+
+    old = {k: v for k, v in report.items() if k != "versions"}
+    assert stored(old) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == report
+    for changed in ({**old, "subject": "sha256:cd34"}, {**report, "versions": ["9"]}):
+        assert stored(changed) == 2
+        assert "is not the report of the sealed files" in capsys.readouterr().out
