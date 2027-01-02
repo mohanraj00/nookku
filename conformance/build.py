@@ -10894,6 +10894,11 @@ GUARD_CASES: dict[str, dict] = {
         ),
         "answer": drives("nookku differential"),
     },
+    "shell_runs_a_persona_group": {
+        "policy_text": '{"scripts": "model"}\n',
+        "event": bash("nookku persona run group.json --subject sha256:ab12"),
+        "answer": drives("nookku persona"),
+    },
     "shell_adjudicates_a_mismatch": {
         "policy_text": '{"scripts": "model"}\n',
         "event": bash(
@@ -11200,6 +11205,18 @@ GUARD_CASES: dict[str, dict] = {
     "shell_verifies_a_differential": {
         "event": bash("nookku differential verify --json"),
         "answer": None,
+    },
+    "shell_verifies_a_persona_group": {
+        "event": bash("nookku persona verify --json"),
+        "answer": None,
+    },
+    "other_tool_writes_a_persona_report": {
+        "event": pevent(
+            "mcp__files__write",
+            path=f"{STATE}/persona-runs/persona-1/result.json",
+            content="{}",
+        ),
+        "answer": records(f"{STATE}/persona-runs/persona-1/result.json"),
     },
     "other_tool_writes_a_differential_result": {
         "event": pevent(

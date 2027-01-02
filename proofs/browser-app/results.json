@@ -1,0 +1,181 @@
+{
+ "date": "2027-01-01",
+ "versions": {
+  "nookku": "1.4.0",
+  "python": "3.13.18",
+  "os": "Linux",
+  "browser": "Google Chrome for Testing 159.0.8154.112"
+ },
+ "seconds": 4.0,
+ "tests": {
+  "forward": {
+   "replies": [
+    {
+     "ok": true,
+     "text": "Our stock today: teapot: 3 left."
+    },
+    {
+     "ok": true,
+     "text": "Our stock today: mug: 12 left."
+    },
+    {
+     "ok": true,
+     "text": "Our stock today: lamp: 0 left."
+    }
+   ],
+   "call_turns": {
+    "turn 1 backend.jsonl": 1,
+    "turn 2 backend.jsonl": 1,
+    "turn 3 backend.jsonl": 1,
+    "turn 1 model_api.jsonl": 1,
+    "turn 2 model_api.jsonl": 1,
+    "turn 3 model_api.jsonl": 1
+   },
+   "findings": [],
+   "spans": [
+    {
+     "turn": 1,
+     "item": "teapot"
+    },
+    {
+     "turn": 2,
+     "item": "mug"
+    },
+    {
+     "turn": 3,
+     "item": "lamp"
+    }
+   ],
+   "page_stopped": null,
+   "seal_intact": true,
+   "service_requests": {
+    "GET /stock/teapot": 1,
+    "POST /v1/chat/completions": 3,
+    "GET /stock/mug": 1,
+    "GET /stock/lamp": 1
+   },
+   "each_request_recorded": true
+  },
+  "direct": {
+   "replies": [
+    {
+     "ok": true,
+     "text": "Our stock today: teapot: 3 left."
+    },
+    {
+     "ok": true,
+     "text": "Our stock today: mug: 12 left."
+    },
+    {
+     "ok": true,
+     "text": "Our stock today: lamp: 0 left."
+    }
+   ],
+   "call_turns": {
+    "turn 1 backend.jsonl": 1,
+    "turn 2 backend.jsonl": 1,
+    "turn 3 backend.jsonl": 1,
+    "turn 1 model_api.jsonl": 2,
+    "turn 2 model_api.jsonl": 1,
+    "turn 3 model_api.jsonl": 1
+   },
+   "findings": [
+    [
+     "model_api_error",
+     1,
+     "openai: /chat/completions: the response is not JSON"
+    ]
+   ],
+   "spans": [
+    {
+     "turn": 1,
+     "item": "teapot"
+    },
+    {
+     "turn": 2,
+     "item": "mug"
+    },
+    {
+     "turn": 3,
+     "item": "lamp"
+    }
+   ],
+   "page_stopped": null,
+   "seal_intact": true,
+   "service_requests": {
+    "GET /stock/teapot": 1,
+    "OPTIONS /v1/chat/completions": 1,
+    "POST /v1/chat/completions": 3,
+    "GET /stock/mug": 1,
+    "GET /stock/lamp": 1
+   },
+   "each_request_recorded": true
+  },
+  "direct_refused": {
+   "replies": [
+    {
+     "ok": false,
+     "text": "nookku: the agent sent an error:\nFailed to fetch"
+    }
+   ],
+   "call_turns": {
+    "turn 1 backend.jsonl": 1
+   },
+   "findings": [
+    [
+     "agent_error",
+     1,
+     "the agent gave status 500"
+    ]
+   ],
+   "spans": [],
+   "page_stopped": null,
+   "seal_intact": true,
+   "service_requests": {
+    "GET /stock/teapot": 1
+   },
+   "each_request_recorded": true
+  },
+  "no_url": {
+   "replies": [
+    {
+     "ok": false,
+     "text": "nookku: HTTP 502: nookku tap: the agent exited (code 1)\nThe last lines of app.log:\nThe test cannot start: the page stopped: the test gives no URL for the service stock"
+    }
+   ],
+   "call_turns": {},
+   "findings": [
+    [
+     "agent_error",
+     1,
+     "the agent gave a timeout or a crash"
+    ],
+    [
+     "entry_failed",
+     null,
+     "the entry ended with exit code 1"
+    ]
+   ],
+   "spans": [],
+   "page_stopped": "The test cannot start: the page stopped: the test gives no URL for the service stock",
+   "seal_intact": true,
+   "service_requests": {},
+   "each_request_recorded": true
+  }
+ },
+ "checks": {
+  "forward_replies": true,
+  "forward_each_request_recorded": true,
+  "forward_call_turns": true,
+  "forward_no_finding": true,
+  "forward_span_turns": true,
+  "direct_replies": true,
+  "direct_each_request_recorded": true,
+  "direct_span_turns": true,
+  "direct_refused_gives_no_reply": true,
+  "no_url_stops_the_page": true,
+  "no_url_sends_no_request": true,
+  "seals_intact": true
+ },
+ "pass": true
+}

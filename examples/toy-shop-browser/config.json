@@ -1,0 +1,7 @@
+{
+  "entry": ["python3", "entry.py"],
+  "entries": {
+    "browser": ["python3", "entry.py", "--browser", "google-chrome --headless=new"]
+  },
+  "models": []
+}

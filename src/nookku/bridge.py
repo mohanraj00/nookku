@@ -34,6 +34,7 @@ from nookku import (
     issues,
     model_api,
     performance,
+    persona_proof,
     player,
     policy,
     replay,
@@ -130,6 +131,8 @@ NOT_CONFIG = {
     # The fixed plans and the log of the attempts of gate runs (#856) are records, not config.
     "plans",
     "attempts.jsonl",
+    # The persona reports (#847) are records, not config.
+    "persona-runs",
 }
 SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".git"}
 # The check names the first stray lines, and gives the count of all of them.
@@ -1333,6 +1336,10 @@ def _collect(folder: Path, copy: Path | None, log: Callable[[str], None] | None 
     except Exception as e:
         log(f"the turn summary failed: {e!r}")
     try:
+        persona_proof.build(folder, _write_json)
+    except Exception as e:
+        log(f"the proofs of the persona file failed: {e!r}")
+    try:
         verdict.build(folder, new=True)
     except Exception as e:
         log(f"the verdict failed: {e!r}")
@@ -1548,13 +1555,17 @@ def _report(
 
 
 def run_persona(
-    root: Path, persona_path: Path, entry_name: str | None = None, gate: bool = False
+    root: Path,
+    persona_path: Path,
+    entry_name: str | None = None,
+    gate: bool = False,
+    egress: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str], Path]:
     """Run a test with a simulated user (SPEC.md section 7.10, #520). The run is in
     `persona_run.py`, and this name stays for the callers of the bridge."""
     from nookku import persona_run
 
-    return persona_run.run(root, persona_path, entry_name, gate)
+    return persona_run.run(root, persona_path, entry_name, gate, egress)
 
 
 def check(root: Path) -> tuple[bool, list[str]]:

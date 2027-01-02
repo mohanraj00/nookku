@@ -56,6 +56,7 @@ If a hook changes, trust it again. A new plugin script also needs a new run of `
 | A rollout gate on a gate result, no model | `uv run python scripts/proof_rollout_gate.py` | `proofs/rollout-gate/results.json` |
 | Backend proxy, no model | `uv run python scripts/proof_backend.py` | `proofs/backend/` |
 | Model API proxy, no model | `uv run python scripts/proof_model_api.py` | `proofs/model-api/` |
+| An app in a browser page, no model. It needs a Chromium browser. | `uv run python scripts/proof_browser_app.py` | `proofs/browser-app/results.json` |
 | Driver trace of a database, no model | `uv run python scripts/proof_driver_trace.py` | `proofs/driver-trace/` |
 | Client trace of a queue, no model, Docker | `uv run python scripts/proof_queue_trace.py` | `proofs/queue-trace/` |
 | A call that the in-app trace does not show, no model, Phoenix | `uv run python scripts/proof_inapp_trace.py` | `proofs/inapp-trace/` |

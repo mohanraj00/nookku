@@ -91,15 +91,15 @@ The answer key, `citation_missing` and `citation_out_of_scope` read no entry-sup
 
 ## Question 4: how does an app on another host connect?
 
-The entry stays on the computer of the tester and speaks the [agent contract](../../reference/glossary.md#agent-contract). It carries each message to the app and each reply back, as the entry of an HTTP server does ([connect-your-agent.md](../../how-to/connect-your-agent.md)). The connection depends on the host. I did not test these connections.
+The entry stays on the computer of the tester and speaks the [agent contract](../../reference/glossary.md#agent-contract). It carries each message to the app and each reply back, as the entry of an HTTP server does ([connect-your-agent.md](../../how-to/connect-your-agent.md)). The connection depends on the host. The last column says which connection has a test.
 
-| Host | Connection | Can the app send a span to the receiver? |
-|---|---|---|
-| iOS simulator | a local port, because the simulator uses the network of the Mac | yes, at the URL of the receiver |
-| Android emulator | a local port with `adb forward`. The app reaches the computer at [`10.0.2.2`](https://developer.android.com/studio/run/emulator-networking-address). | yes, at `10.0.2.2` and the port of the receiver |
-| Android phone | `adb forward` and [`adb reverse`](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/user/adb.1.md) | yes, through `adb reverse` |
-| iPhone | a port of the app, through a USB or network tunnel | not directly, because the receiver listens on 127.0.0.1 |
-| Browser page | a WebSocket from the page to the entry, or a browser that the entry controls | no. A page needs a [CORS preflight](https://fetch.spec.whatwg.org/#cors-preflight-fetch) for a JSON body from another origin, and [the receiver](../../../src/nookku/otlp.py) answers only `POST`. |
+| Host | Connection | Can the app send a span to the receiver? | Tested? |
+|---|---|---|---|
+| iOS simulator | a local port, because the simulator uses the network of the Mac | yes, at the URL of the receiver | no |
+| Android emulator | a local port with `adb forward`. The app reaches the computer at [`10.0.2.2`](https://developer.android.com/studio/run/emulator-networking-address). | yes, at `10.0.2.2` and the port of the receiver | no |
+| Android phone | `adb forward` and [`adb reverse`](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/user/adb.1.md) | yes, through `adb reverse` | no |
+| iPhone | a port of the app, through a USB or network tunnel | not directly, because the receiver listens on 127.0.0.1 | no |
+| Browser page | a WebSocket from the page to the entry, or a browser that the entry controls | no. A page needs a [CORS preflight](https://fetch.spec.whatwg.org/#cors-preflight-fetch) for a JSON body from another origin, and [the receiver](../../../src/nookku/otlp.py) answers only `POST`. | yes, in a headless Chromium browser on Linux ([results](../../../proofs/browser-app/results.json), #833) |
 
 One rule works for each host: **the entry carries the spans.** The app gives its spans to the entry together with the reply. The entry sends them to the receiver, and then writes the output line.
 
