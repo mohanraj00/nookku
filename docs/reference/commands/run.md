@@ -47,6 +47,8 @@ Proof refund_created: unproved: no_match.
 
 `simulated_user.json` has each outcome and its reason. A proof does not change the exit code or the verdict. A proof shows only what it names: a created refund is not a paid refund. Simulated users are not real users, so a proved goal does not show that a real customer gets the same result.
 
+To run a set of personas with repeats, use [`nookku persona run`](persona.md).
+
 The output gives the test id, the count of turns, the result of each proof, the [audit](../glossary.md#audit) and the [trace](../glossary.md#trace), and the verdict if the [app spec](../app-spec.md#verdict) gives limits, and then `PASS` or each `FAIL:` line. It does not give the replies. Read them with `nookku transcript`.
 
 By default, only a person runs `nookku run`: the relay denies it from the model. A person allows the model with `nookku policy set scripts model`.

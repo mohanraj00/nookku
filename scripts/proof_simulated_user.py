@@ -23,6 +23,8 @@ key `persona_runner`. Then it saves the test as a script and runs the script, as
   (scripts/toy_refund_agent.py) gives the refund in one test, and only says so in a second test.
   The simulated user claims the goal in both. Only the first test has the goal proved, and the
   toy backend got 1 call in the first test and no call in the second.
+- U7, for `command` only: a persona group of 3 runs with each of the 2 agents. The report has 3
+  proved of 3 for the good agent, and 0 of 3 with 3 false claims for the second agent.
 
 usage: uv run python scripts/proof_simulated_user.py [--runner claude-code|command]
 """
@@ -129,12 +131,39 @@ def proved_goals(work: Path, env: dict[str, str]) -> list[dict]:
         folder = Path(json.loads(done.stdout)["report"][0].split(": ", 1)[1])
         result = json.loads((folder / "simulated_user.json").read_text())
         keys = ("ended", "goal_claimed", "goal_proved", "stop", "stop_reason", "outcomes")
+        group = {
+            "v": 1,
+            "personas": [{"name": "broken_teapot", "persona": "persona.json", "repeats": 3}],
+        }
+        (shop / "group.json").write_text(json.dumps(group))
+        calls = Shop.refunds - before
+        for args, stdin in (
+            (["register"], json.dumps(egress)),
+            (["persona", "run", "group.json", "--subject", f"toy:{name}", "--json"], None),
+        ):
+            counted = subprocess.run(
+                ["nookku", *args],
+                cwd=shop,
+                env=env,
+                input=stdin,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
+        report = json.loads(counted.stdout)["result"]["personas"][0]
         out.append(
             {
                 "agent": name,
                 "exit": done.returncode,
                 **{k: result[k] for k in keys},
-                "backend_calls": Shop.refunds - before,
+                "backend_calls": calls,
+                "group": {
+                    "exit": counted.returncode,
+                    "goal": report["goal"],
+                    "claimed_not_proved": report["claimed_not_proved"],
+                    "backend_calls": Shop.refunds - before - calls,
+                },
             }
         )
     server.shutdown()
@@ -245,6 +274,17 @@ def main() -> int:
         checks["U6"] = [
             (g["exit"], g["goal_claimed"], g["goal_proved"], g["backend_calls"]) for g in goals
         ] == [(0, True, True, 1), (0, True, False, 0)]
+        groups = [g["group"] for g in goals]
+        checks["U7"] = [
+            (
+                g["exit"],
+                g["goal"]["counted_proved"],
+                g["goal"]["counted"],
+                g["claimed_not_proved"],
+                g["backend_calls"],
+            )
+            for g in groups
+        ] == [(0, 3, 3, 0, 3), (0, 0, 3, 3, 0)]
     # Keep no message that can quote an instruction file of this machine.
     kept = [] if any(private(t) for t in texts) else [[r["said"], r["shown"]] for r in rows]
     out = {

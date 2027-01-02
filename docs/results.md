@@ -488,6 +488,7 @@ The persona is a customer whose teapot came broken. The goal is the refund for a
 | U4: `nookku script save` kept each message byte for byte, and the run of the script sent the same messages with audit exit 0 | pass | pass |
 | U5: each of the 3 calls of the command got the persona and the goal, started in an empty folder outside the project, and did not get the `NOOKKU_` variable that the proof planted in the run | not applicable | pass |
 | U6: 2 tests of a persona file with a proof. The toy user wrote `GOAL MET` in both. The goal is proved for the [agent](../scripts/toy_refund_agent.py) that made the refund, and not proved for the same agent with a planted false claim | not applicable | pass |
+| U7: a persona group of 3 runs with each of the 2 agents. The report gave 3 proved of 3 for the good agent, and 0 of 3 with 3 false claims for the other agent | not applicable | pass |
 
 The first message of the toy user names no keyword, so the toy shop asked which item. Thus the run of the declared command has 2 turns, and its third call wrote `GOAL MET`.
 

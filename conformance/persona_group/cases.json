@@ -1,0 +1,37 @@
+{
+ "about": "The report of a persona group (SPEC.md section 7.24, #847). Each case gives the runs of 1 persona with 1 proof: the count of equal runs, goal_proved, goal_claimed, stop and turns. `expect` gives keys of the persona row, and `goal` gives each key of the count. `refused` gives group files that are not valid. I computed each number by hand, with the Wilson score interval at z = 1.96. This file is hand-written.",
+ "cases": [
+  {"name": "5_of_10", "runs": [[5, true, true, "normal", 2], [5, false, true, "normal", 2]],
+   "goal": {"runs": 10, "proved": 5, "unproved": 5, "inconclusive": 0, "counted": 10, "counted_proved": 5, "rate": 0.5, "stopped_proved": 0, "rate_of_all_runs": 0.5, "range": [0.2366, 0.7634]},
+   "expect": {"entry_failures": 0, "technical_stops": 0, "claimed_not_proved": 5, "proved_not_claimed": 0, "turns": {"runs": 10, "min": 2, "median": 2, "max": 2}}},
+  {"name": "10_of_10", "runs": [[10, true, true, "normal", 1]],
+   "goal": {"runs": 10, "proved": 10, "unproved": 0, "inconclusive": 0, "counted": 10, "counted_proved": 10, "rate": 1.0, "stopped_proved": 0, "rate_of_all_runs": 1.0, "range": [0.7225, 1.0]},
+   "expect": {"claimed_not_proved": 0}},
+  {"name": "a_technical_stop_leaves_both_parts", "note": "P / (P + U) is 5 / 9 = 0.5556, because the proved run with a technical stop counts and the run with no match does not. The headline leaves out both runs: 4 / 8 = 0.5.",
+   "runs": [[4, true, true, "normal", 2], [4, false, false, "normal", 8], [1, true, false, "technical", 1], [1, null, false, "technical", 1]],
+   "goal": {"runs": 10, "proved": 5, "unproved": 4, "inconclusive": 1, "counted": 8, "counted_proved": 4, "rate": 0.5, "stopped_proved": 1, "rate_of_all_runs": 0.5, "range": [0.2152, 0.7848]},
+   "expect": {"entry_failures": 0, "technical_stops": 2, "claimed_not_proved": 0, "proved_not_claimed": 1, "turns": {"runs": 8, "min": 2, "median": 5, "max": 8}}},
+  {"name": "an_entry_failure_stays_in_the_count", "runs": [[5, true, true, "normal", 2], [5, false, false, "entry_failure", 1]],
+   "goal": {"runs": 10, "proved": 5, "unproved": 5, "inconclusive": 0, "counted": 10, "counted_proved": 5, "rate": 0.5, "stopped_proved": 0, "rate_of_all_runs": 0.5, "range": [0.2366, 0.7634]},
+   "expect": {"entry_failures": 5, "technical_stops": 0}},
+  {"name": "a_body_that_is_not_readable_stays_in_the_count", "runs": [[1, true, true, "normal", 2], [1, null, true, "normal", 2]],
+   "goal": {"runs": 2, "proved": 1, "unproved": 0, "inconclusive": 1, "counted": 2, "counted_proved": 1, "rate": 0.5, "stopped_proved": 0, "rate_of_all_runs": 0.5, "range": [0.0945, 0.9055]},
+   "expect": {"technical_stops": 0, "claimed_not_proved": 0}},
+  {"name": "claims_and_turns", "runs": [[1, true, false, "normal", 3], [1, false, true, "normal", 4]],
+   "goal": {"runs": 2, "proved": 1, "unproved": 1, "inconclusive": 0, "counted": 2, "counted_proved": 1, "rate": 0.5, "stopped_proved": 0, "rate_of_all_runs": 0.5, "range": [0.0945, 0.9055]},
+   "expect": {"claimed_not_proved": 1, "proved_not_claimed": 1, "turns": {"runs": 2, "min": 3, "median": 3.5, "max": 4}}},
+  {"name": "no_run_counts", "runs": [[3, null, false, "technical", null]],
+   "goal": {"runs": 3, "proved": 0, "unproved": 0, "inconclusive": 3, "counted": 0, "counted_proved": 0, "rate": null, "stopped_proved": 0, "rate_of_all_runs": 0.0, "range": null},
+   "expect": {"technical_stops": 3, "turns": {"runs": 0, "min": null, "median": null, "max": null}}}
+ ],
+ "refused": [
+  {"name": "no_version", "group": {"personas": []}, "error": "the group file must be an object with only v and personas"},
+  {"name": "another_version", "group": {"v": 2, "personas": []}, "error": "v must be 1"},
+  {"name": "no_persona", "group": {"v": 1, "personas": []}, "error": "personas must be a list of 1 to 50 objects"},
+  {"name": "no_repeats", "group": {"v": 1, "personas": [{"name": "a", "persona": "a.json"}]}, "error": "persona 1 must be an object with only name, persona and repeats"},
+  {"name": "0_repeats", "group": {"v": 1, "personas": [{"name": "a", "persona": "a.json", "repeats": 0}]}, "error": "the repeats of persona 1 must be from 1 to 200"},
+  {"name": "true_is_not_1", "group": {"v": 1, "personas": [{"name": "a", "persona": "a.json", "repeats": true}]}, "error": "the repeats of persona 1 must be from 1 to 200"},
+  {"name": "a_name_that_is_a_path", "group": {"v": 1, "personas": [{"name": "../a", "persona": "a.json", "repeats": 1}]}, "error": "the name of persona 1 must have 1 to 64 characters of a-z, 0-9, _"},
+  {"name": "the_same_name_2_times", "group": {"v": 1, "personas": [{"name": "a", "persona": "a.json", "repeats": 1}, {"name": "a", "persona": "b.json", "repeats": 1}]}, "error": "2 personas have the same name"}
+ ]
+}

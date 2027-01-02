@@ -56,6 +56,7 @@ PATCH_FILE = re.compile(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$"
 # `gate release` writes a release record, and only `gate release verify` passes, with no flag
 # between the 3 words, because a flag value can be the word verify (#765).
 # `differential` runs 2 scripted tests, and only `differential verify` passes (#753).
+# `persona` runs a group of tests with a simulated user, and only `persona verify` passes (#847).
 # `adjudicate` writes the decision of a person about an answer key mismatch, and it can change
 # a verdict from fail to pass (#548). `evaluation` writes the issue rows of an evaluation with
 # the author type of the command, and it can change a verdict (#576).
@@ -70,6 +71,7 @@ DRIVES = {
     "replay",
     "gate",
     "differential",
+    "persona",
     "adjudicate",
     "evaluation",
 }
@@ -97,7 +99,7 @@ DRIVE_TEXT = re.compile(
     # The word verify must end where the shell ends a word: a space, a tab, a newline, ; & | ) or
     # the end. Thus a release file such as verify.json or verify<CR>.json is a drive command.
     r"|gate\b(?!\s+(?:release\s+)?verify(?:[ \t\n;&|)]|\Z))"
-    r"|differential\b(?!\s+verify\b)"
+    r"|(?:differential|persona)\b(?!\s+verify\b)"
     r"|mode\s+(?:on|off|start|end)"
     r"|init\b[^;&|\n]*?\s--rem(?:o|ov|ove)?\b"
     rf"|(?P<word>{WORD})|mode\s+(?P<state>{WORD})|init\b[^;&|\n]*?\s(?P<flag>{WORD}))"
@@ -485,7 +487,7 @@ def _parts(toks: list[tuple[str, bool]]) -> list[list[str]] | None:
 def _subcommand(args: list[str]) -> str | None:
     """The drive command of the arguments of nookku, for example "nookku start", or None."""
     words = [a for a in args if not a.startswith("-")]
-    if words[:2] in (["gate", "verify"], ["differential", "verify"]):
+    if words[1:2] == ["verify"] and words[0] in ("gate", "differential", "persona"):
         return None
     if words[:3] == ["gate", "release", "verify"]:
         at = args.index("gate")
