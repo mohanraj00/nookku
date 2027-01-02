@@ -385,6 +385,7 @@ def start(
     answers: tuple[Path, dict[str, Any]] | None = None,
     owned: bool = False,
     limit: Limit | None = None,
+    environ: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Start a test in a background bridge process. Return the contents of current.json.
 
@@ -404,9 +405,10 @@ def start(
     With owned, the bridge ends the test when this process ends (SPEC.md section 7.10, "The
     owner of a test").
     With limit, the preparation and the start are a part of that time limit.
+    With environ, the bridge and its entry get only these variables (SPEC.md section 7.22).
     """
     folder, pending = _prepare_start(
-        root, entry_name, script_path, egress, persona_path, play, answers
+        root, entry_name, script_path, egress, persona_path, play, answers, environ
     )
     if limit is not None:
         if limit.expired():
@@ -432,6 +434,7 @@ def start(
         proc = subprocess.Popen(
             argv,
             cwd=root,
+            env=environ,
             # The system closes the pipe of an owned test when this process ends.
             stdin=subprocess.PIPE if owned else subprocess.DEVNULL,
             stdout=log,
@@ -488,8 +491,10 @@ def _prepare_start(
     persona_path: Path | None,
     play: Path | None,
     answers: tuple[Path, dict[str, Any]] | None = None,
+    environ: dict[str, str] | None = None,
 ) -> tuple[Path, bool]:
-    """Check the inputs and write the files that the bridge reads at start."""
+    """Check the inputs and write the files that the bridge reads at start. The bridge gets the
+    variables of `environ`, or those of this process."""
     config = load_config(root, entry_name)
     key, key_data = config.answer_key, config.answer_key_data
     if answers is not None:
@@ -550,7 +555,8 @@ def _prepare_start(
         egress = {"registered": egress["registered"], "answer": discovery.parse(egress["answer"])}
     except (discovery.AnswerError, KeyError, TypeError) as e:
         raise BridgeError(f"the egress answer: {e}") from None
-    egress_proxies(egress["answer"], os.environ, config.otel, gateway_key())
+    variables = os.environ if environ is None else environ
+    egress_proxies(egress["answer"], variables, config.otel, gateway_key())
     if play is not None:
         problem = replay.recorded_problem(play, egress["answer"])
         if problem is not None:
@@ -1446,11 +1452,22 @@ def run_script(
     entry_env: dict[str, str] | None = None,
     answers: tuple[Path, dict[str, Any]] | None = None,
     limit: Limit | None = None,
+    environ: dict[str, str] | None = None,
 ) -> tuple[bool, list[str], Path]:
     from nookku.bridge_script import run_script as run
 
     return run(
-        root, script_path, entry_name, egress, gate, play, account, entry_env, answers, limit
+        root,
+        script_path,
+        entry_name,
+        egress,
+        gate,
+        play,
+        account,
+        entry_env,
+        answers,
+        limit,
+        environ,
     )
 
 

@@ -79,6 +79,6 @@ The plan selects the last attempt of each gate file. If you name an earlier gree
 ## Limits
 
 - The log is local. A person with access to the files can delete it, and a gate run with no `--plan` adds no row. Thus the output says `attempts recorded locally`. It does not say that there is no other attempt.
-- A test of a group cannot be in a total limit, or in a [required case](list-the-required-cases.md) with `must_pass`. These rules read 1 run of a test.
+- A test of a group cannot be in a total limit, in an [access group](check-the-access-of-a-customer.md), or in a [required case](list-the-required-cases.md) with `must_pass`. These rules read 1 run of a test.
 - A plan with a group takes no `--entry-account` and no `--entry-pod`.
 - The plan does not have the files of your agent. The subject names the agent, so give the digest of the real build.

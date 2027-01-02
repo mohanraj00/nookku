@@ -45,6 +45,7 @@ How-to guides. Each guide does one task. The guides are in the order of the task
 - [Count how often a simulated user gets a result](how-to/count-proved-goals.md): run a group of personas with repeats, and count the goals that the backend record proves.
 - [List the required cases of a gate](how-to/list-the-required-cases.md): name each behavior that the gate must show, and see the cases with no test.
 - [Check that a gate finds a fault](how-to/check-that-a-gate-finds-a-fault.md): plant a fault in your app, and require that the gate finds it.
+- [Check that one customer does not get the data of another](how-to/check-the-access-of-a-customer.md): test 2 customers with a fresh marker, and read if the second one gets it.
 - [Check the retrieval of an agent](how-to/check-the-retrieval.md): give each question its expected search results, and find a search that does not give them in its first `k` results.
 - [Gate a rollout on a gate result](how-to/gate-a-rollout.md): the files and the fields that a rollout controller reads, with an example that stops a rollout.
 

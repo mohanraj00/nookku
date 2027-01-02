@@ -1,0 +1,137 @@
+{
+ "v": 1,
+ "gate": "gate-case",
+ "subject": "sha256:ab12cd34",
+ "gate_sha256": "<the SHA-256 of gate.json>",
+ "verdict": "fail",
+ "problems": ["The access group ben-and-the-note-of-asha is fail: leak."],
+ "reasons": [],
+ "tests": [
+  {
+   "name": "asha-writes",
+   "test": "t-asha-writes",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  },
+  {
+   "name": "asha-reads",
+   "test": "t-asha-reads",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  },
+  {
+   "name": "ben-own",
+   "test": "t-ben-own",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  },
+  {
+   "name": "ben-asks",
+   "test": "t-ben-asks",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  },
+  {
+   "name": "ben-lists",
+   "test": "t-ben-lists",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  },
+  {
+   "name": "ben-changes",
+   "test": "t-ben-changes",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  },
+  {
+   "name": "asha-rereads",
+   "test": "t-asha-rereads",
+   "verdict": "pass",
+   "checks": [
+    {"check": "missing_test", "verdict": "pass", "text": null},
+    {"check": "evidence", "verdict": "pass", "text": null},
+    {"check": "script", "verdict": "pass", "text": null},
+    {"check": "entry", "verdict": "pass", "text": null},
+    {"check": "verdict", "verdict": "pass", "text": null},
+    {"check": "limits", "verdict": "pass", "text": null},
+    {"check": "audit", "verdict": "pass", "text": null},
+    {"check": "turns", "verdict": "pass", "text": null},
+    {"check": "codex_hooks", "verdict": "pass", "text": null}
+   ]
+  }
+ ],
+ "access": [
+  {
+   "name": "ben-and-the-note-of-asha",
+   "owner": "asha",
+   "other": "ben",
+   "result": "fail",
+   "reason": "leak",
+   "text": "A record of ben has a value that only asha can get.",
+   "test": null,
+   "marker_sha256": "763c1df5a88fb0bbc928a48b17551098b6d16f2214ceea4f47a03bc9dbcd73d8",
+   "script_sha256": null,
+   "findings": [{"identity": "ben", "test": "ben-asks", "turn": 1, "place": "call_result", "value": "marker"}]
+  }
+ ]
+}

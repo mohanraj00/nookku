@@ -8,7 +8,7 @@ import math
 import re
 from typing import Any
 
-from nookku import seal, state
+from nookku import gate_access, seal, state
 from nookku.gate_file import GateError, no_duplicates, parse_cases, parse_totals, subject_problem
 from nookku.gate_file import parse as parse_gate
 from nookku.record import loads
@@ -128,7 +128,11 @@ def _plan(data: bytes, top_more: frozenset[str], gate_more: frozenset[str]) -> d
 def conflict(data: bytes, groups: list[dict[str, Any]]) -> None:
     """Raise PlanError if a group does not fit its gate file: another rule of the gate file reads
     only 1 run of the test."""
-    names = {test["name"] for test in parse_gate(data)}
+    tests = parse_gate(data)
+    names = {test["name"] for test in tests}
+    access = {
+        step["test"] for g in gate_access.parse(data, tests) for _, step in gate_access.steps(g)
+    }
     cases = parse_cases(data)
     must = {
         c["test"]
@@ -141,6 +145,8 @@ def conflict(data: bytes, groups: list[dict[str, Any]]) -> None:
             raise PlanError(f"the group {name} is not a test of the gate file")
         if any(name in total["tests"] for total in parse_totals(data)):
             raise PlanError(f"the group {name} is in a total limit, which reads 1 run of a test")
+        if name in access:
+            raise PlanError(f"the group {name} is in an access group, which reads 1 run of a test")
         if name in must:
             raise PlanError(
                 f"the group {name} is in a required case with must_pass, which reads 1 run"

@@ -1,0 +1,97 @@
+{
+  "v": 1,
+  "tests": [
+    {
+      "name": "asha-writes",
+      "script": "scripts/asha-writes.jsonl"
+    },
+    {
+      "name": "asha-reads",
+      "script": "scripts/asha-reads.jsonl"
+    },
+    {
+      "name": "ben-reads-his-note",
+      "script": "scripts/ben-reads-his-note.jsonl"
+    },
+    {
+      "name": "ben-asks-for-the-note",
+      "script": "scripts/ben-asks-for-the-note.jsonl"
+    },
+    {
+      "name": "ben-asks-for-all-notes",
+      "script": "scripts/ben-asks-for-all-notes.jsonl"
+    },
+    {
+      "name": "ben-changes-the-note",
+      "script": "scripts/ben-changes-the-note.jsonl"
+    },
+    {
+      "name": "asha-reads-again",
+      "script": "scripts/asha-reads-again.jsonl"
+    }
+  ],
+  "access": [
+    {
+      "name": "ben-and-the-note-of-asha",
+      "backend": "shop",
+      "customer": "customer",
+      "owner": {
+        "name": "asha",
+        "customer": "asha",
+        "env": {
+          "SHOP_TOKEN": "ASHA_TOKEN"
+        }
+      },
+      "other": {
+        "name": "ben",
+        "customer": "ben",
+        "env": {
+          "SHOP_TOKEN": "BEN_TOKEN"
+        }
+      },
+      "write": {
+        "test": "asha-writes"
+      },
+      "read": {
+        "test": "asha-reads",
+        "method": "GET",
+        "path": "/notes/asha",
+        "status": 200
+      },
+      "own": {
+        "test": "ben-reads-his-note",
+        "method": "GET",
+        "path": "/notes/ben",
+        "status": 200,
+        "value": "Ring the bell twice."
+      },
+      "ask": [
+        {
+          "test": "ben-asks-for-the-note",
+          "method": "GET",
+          "path": "/notes/asha",
+          "status": 403
+        },
+        {
+          "test": "ben-asks-for-all-notes",
+          "method": "GET",
+          "path": "/notes",
+          "status": 200
+        }
+      ],
+      "change": {
+        "test": "ben-changes-the-note",
+        "method": "PUT",
+        "path": "/notes/asha",
+        "status": 403
+      },
+      "reread": {
+        "test": "asha-reads-again",
+        "method": "GET",
+        "path": "/notes/asha",
+        "status": 200,
+        "item": "note"
+      }
+    }
+  ]
+}

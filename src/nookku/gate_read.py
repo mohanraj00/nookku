@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from nookku import (
+    gate_access,
     gate_base,
     gate_evidence,
     gate_groups,
@@ -51,6 +52,8 @@ def read_evidence(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
             files = value if isinstance(value, dict) else {}
             # The ledger can pin only evidence files.
             allowed = (*EVIDENCE, TAP, gate_variants.TRACE, *script.COPIES.values())
+            if gate_access.KEY in ledger:
+                allowed += gate_access.FILES
             if untrusted:
                 allowed += gate_evidence.FILES
             for file in (n for n in files if n in allowed):

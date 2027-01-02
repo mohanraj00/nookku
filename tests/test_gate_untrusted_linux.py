@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 import pytest
+import toy_access_database
 from test_runner_account_linux import _entry_setting
 
 from nookku import bridge, discovery, gate, seal
@@ -20,6 +23,7 @@ from nookku.cli import main
 from nookku.record import read_rows
 from nookku.runner_account import PYTHON, AccountError, AccountRunner, NotStopped
 
+ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the entry account needs Linux")
 MODE = {"mode": "untrusted", "runner": "account"}
 
@@ -1441,3 +1445,90 @@ def test_a_name_that_changes_during_the_test_does_not_move_the_proxy(
         target = record["targets"]["stock"]
         assert target["before"] == target["after"] and target["before"][0]["address"] == "127.0.0.1"
         assert (len(stock.seen), len(other.seen)) == (1, 0)
+
+
+def test_an_access_group_runs_with_the_entry_account(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The shop runs as the gate account, so its answers are evidence (SPEC.md section 7.22)."""
+    example = ROOT / "examples" / "toy-shop-access"
+    spec = importlib.util.spec_from_file_location("toy_access_shop", example / "shop.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setenv("ASHA_TOKEN", "toy-asha-5521")
+    monkeypatch.setenv("BEN_TOKEN", "toy-ben-7734")
+    server = module.make({"toy-asha-5521": "asha", "toy-ben-7734": "ben"})
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        # entry_env names a source variable, and only the identity of it gets its value.
+        shop.configure(models=[], entry_env=["ASHA_TOKEN"])
+        shop.app.write_text((example / "agent.py").read_text())
+        shutil.copytree(example / "scripts", shop.gates / "scripts")
+        shop.file.write_text((example / "gate.json").read_text())
+        url = f"http://127.0.0.1:{server.server_port}"
+        part = {"name": "shop", "env": "SHOP_URL", "url": url}
+        discovery.register(shop.root, discovery.make(backends=[part]))
+        _, result = shop.result(capsys)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert result["entry_trust"] == MODE
+    assert [(g["result"], g["reason"]) for g in result["access"]] == [("pass", "denied")]
+
+
+def test_an_identity_gets_no_value_of_entry_env_for_the_name_of_the_other_identity(
+    shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    example = ROOT / "examples" / "toy-shop-access"
+    monkeypatch.setenv("ASHA_TOKEN", "toy-asha-5521")
+    monkeypatch.setenv("BEN_TOKEN", "toy-ben-7734")
+    monkeypatch.setenv("SHOP_TOKEN", "toy-asha-5521")
+    shop.configure(models=[], entry_env=["SHOP_TOKEN"])
+    shop.app.write_text(
+        "import json, os, sys\n"
+        "for raw in sys.stdin:\n"
+        "    names = [n for n in ('SHOP_TOKEN', 'CLERK_TOKEN') if n in os.environ]\n"
+        "    row = {'v': 1, 'id': json.loads(raw)['id'], 'reply': ' '.join(names)}\n"
+        "    print(json.dumps(row), flush=True)\n"
+    )
+    shutil.copytree(example / "scripts", shop.gates / "scripts")
+    top = json.loads((example / "gate.json").read_text())
+    top["access"][0]["other"]["env"] = {"CLERK_TOKEN": "BEN_TOKEN"}
+    shop.file.write_text(json.dumps(top))
+    part = {"name": "shop", "env": "SHOP_URL", "url": "http://127.0.0.1:9"}
+    discovery.register(shop.root, discovery.make(backends=[part]))
+    # The agent sends no request to the shop, so the group is inconclusive.
+    code, out = shop.run(capsys)
+    assert code == 3, out
+    result = out["result"]
+    replies = {}
+    for test, folder in zip(result["tests"], shop.folders(result), strict=True):
+        row = json.loads((folder / "tap.jsonl").read_text().splitlines()[0])
+        replies[test["name"]] = row["reply"]
+    assert replies["asha-writes"] == "SHOP_TOKEN"
+    assert replies["ben-asks-for-all-notes"] == "CLERK_TOKEN"
+
+
+@pytest.mark.parametrize("given", [False, True])
+def test_the_database_proxy_of_an_account_test_uses_the_identity(
+    given: bool, shop: Shop, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bridge runs in the process of the gate, and the gate can have the URL of Asha."""
+    example = ROOT / "examples" / "toy-shop-access"
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    for name, url in toy_access_database.URLS.items():
+        monkeypatch.setenv(name, url)
+        if given and name == "ASHA_DATABASE":
+            monkeypatch.setenv("DATABASE_URL", url)
+    shop.configure(models=[])
+    shop.app.write_text(toy_access_database.AGENT)
+    shutil.copytree(example / "scripts", shop.gates / "scripts")
+    top = json.loads((example / "gate.json").read_text())
+    toy_access_database.identities(top)
+    shop.file.write_text(json.dumps(top))
+    discovery.register(shop.root, toy_access_database.answer())
+    _, out = shop.run(capsys)
+    users = toy_access_database.users(out["result"], shop.tests)
+    assert {name: user for name, user in users.items() if not name.startswith(user)} == {}
+    assert set(users.values()) == {"asha", "ben"}

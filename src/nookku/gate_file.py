@@ -24,7 +24,17 @@ MAX_TOTALS = 200
 MAX_VARIANTS = 200
 MAX_SECONDS = 86400
 SUBJECT_MAX = 512
-TOP_KEYS = {"v", "tests", "proofs", "groups", "totals", "cases", "variants", "entry_trust"}
+TOP_KEYS = {
+    "v",
+    "tests",
+    "proofs",
+    "groups",
+    "totals",
+    "cases",
+    "variants",
+    "entry_trust",
+    "access",
+}
 VARIANT_KEYS = {"name", "entry", "expect", "timeout_seconds", "tests"}
 LINK_KEYS = {"test", "question", "check", "turn"}
 # The checks that a link can name. The gate limit of such a check must be 0 (SPEC.md 7.15).
@@ -107,7 +117,7 @@ def read_top(data: bytes) -> dict[str, Any]:
     if not isinstance(top, dict) or not {"v", "tests"} <= set(top) <= TOP_KEYS:
         raise GateError(
             'the gate file must be an object with the keys "v" and "tests", and optional "proofs", '
-            '"groups", "totals", "cases", "variants" and "entry_trust"'
+            '"groups", "totals", "cases", "variants", "entry_trust" and "access"'
         )
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise GateError(f"the gate file version must be {VERSION}")

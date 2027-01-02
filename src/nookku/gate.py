@@ -11,6 +11,7 @@ and needs no model.
 from __future__ import annotations
 
 import datetime
+import os
 import secrets
 import time
 from functools import partial
@@ -21,6 +22,7 @@ import nookku.outside_failures as outside_failures
 from nookku import (
     bridge,
     discovery,
+    gate_access,
     gate_answers,
     gate_base,
     gate_cases,
@@ -289,6 +291,10 @@ def _run(
         raise GateError(discovery.no_answer())
     tests_dir = state.tests_dir(root).absolute()
     # The key of each test with `answers`, read one time before the run makes the gate folder.
+    groups = gate_access.parse(data, tests)
+    if groups and isinstance(runner, PodRunner):
+        raise GateError("a gate file with access takes no --entry-pod")
+    access = gate_access.prepare(base, groups, tests, os.environ)
     keys: dict[str, tuple[dict[str, Any], bytes]] = {}
     for n, test in enumerate(tests, 1):
         if test["answers"] is not None:
@@ -323,7 +329,8 @@ def _run(
             if test[key] is None:
                 continue
             try:
-                body = (base / test[key]).read_bytes()
+                body = access.scripts.get(test["name"]) if key == "script" else None
+                body = (base / test[key]).read_bytes() if body is None else body
                 if key == "script":
                     form = script.parse(body)[1]
                 if key == "persona":
@@ -400,6 +407,13 @@ def _run(
                 return skip(problem, f"did not run. {problem}")
         if own is not None:
             more = {**more, "answers": (folder / INPUTS / test["name"] / ANSWERS_COPY, own)}
+        if groups:
+            # A test gets the variables of its identity, and of no other identity (#831).
+            # The bridge also reads its variables, for example the address of a database.
+            more = {**more, "environ": access.environment(test["name"], os.environ)}
+            if runner is not None:
+                more["entry_env"] = access.environment(test["name"], env or {})
+            extra += gate_access.FILES
         try:
             _, out, test_folder = run_test(
                 root, snapshot, test["entry"], egress, gate=True, play=play, **more
@@ -420,6 +434,8 @@ def _run(
         "tests_dir": str(tests_dir),
         "tests": rows,
     }
+    if groups:
+        ledger[gate_access.KEY] = access.ledger
     if old_cases is not None:
         ledger[gate_cases.PREVIOUS] = previous
     repeats: dict[str, list[dict[str, Any]]] = {}
@@ -857,6 +873,8 @@ def compute(
         result["totals"] = totals
     unusable = {name for name, used in counted.items() if not used}
     gate_cases.add(result, cases, previous, ledger, inputs, evidence, unusable)
+    access = gate_access.parse(data, declared)
+    gate_access.add(result, access, inputs, ledger, evidence, trust is not None)
     if covered is not None:
         covered += gate_coverage.lines(
             declared, declared_totals, result, inputs, evidence, unusable

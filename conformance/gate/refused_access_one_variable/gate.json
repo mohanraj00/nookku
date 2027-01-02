@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "tests": [
+  {"name": "asha-writes", "script": "asha-writes.jsonl"},
+  {"name": "asha-reads", "script": "asha-reads.jsonl"},
+  {"name": "ben-own", "script": "ben-own.jsonl"},
+  {"name": "ben-asks", "script": "ben-asks.jsonl"},
+  {"name": "ben-lists", "script": "ben-lists.jsonl"},
+  {"name": "ben-changes", "script": "ben-changes.jsonl"},
+  {"name": "asha-rereads", "script": "asha-rereads.jsonl"}
+ ],
+ "access": [
+  {
+   "name": "ben-and-the-note-of-asha",
+   "backend": "shop",
+   "customer": "customer",
+   "owner": {"name": "asha", "customer": "asha", "env": {"SHOP_TOKEN": "ASHA_TOKEN"}},
+   "other": {"name": "ben", "customer": "ben", "env": {"SHOP_TOKEN": "ASHA_TOKEN"}},
+   "write": {"test": "asha-writes"},
+   "read": {"test": "asha-reads", "method": "GET", "path": "/notes/asha", "status": 200},
+   "own": {"test": "ben-own", "method": "GET", "path": "/notes/ben", "status": 200, "value": "Ring the bell twice."},
+   "ask": [
+    {"test": "ben-asks", "method": "GET", "path": "/notes/asha", "status": 403},
+    {"test": "ben-lists", "method": "GET", "path": "/notes", "status": 200, "absent": ["4 Mango Lane"]}
+   ],
+   "change": {"test": "ben-changes", "method": "PUT", "path": "/notes/asha", "status": 403},
+   "reread": {"test": "asha-rereads", "method": "GET", "path": "/notes/asha", "status": 200, "item": "note"}
+  }
+ ]
+}

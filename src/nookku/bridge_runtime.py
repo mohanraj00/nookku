@@ -58,9 +58,12 @@ def running(
     *,
     account: EntryRunner | None = None,
     entry_env: dict[str, str] | None = None,
+    environ: dict[str, str] | None = None,
     ready: Callable[[], None] | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Start the tap and entry, supply the relay address, then end and seal the test."""
+    """Start the tap and entry, supply the relay address, then end and seal the test. The proxies
+    get their addresses from `environ`, or from the variables of this process."""
+    variables = os.environ if environ is None else environ
     root = root.resolve()
     folder = tests_dir(root) / test
     log = partial(bridge._log, folder=folder)
@@ -80,7 +83,7 @@ def running(
     if egress is None:
         raise BridgeError("the test folder has no valid egress answer")
     key = bridge.gateway_key()
-    backends, model_apis = bridge.egress_proxies(egress["answer"], os.environ, config.otel, key)
+    backends, model_apis = bridge.egress_proxies(egress["answer"], variables, config.otel, key)
     started = time.time()
     manifest: dict[str, Any] = {
         "v": "0.2",
@@ -285,14 +288,14 @@ def running(
         db_lock = threading.Lock()
         dbs = [
             db_proxy.Proxy(d, folder / db_proxy.FILE, db_lock, listen)
-            for d in db_proxy.databases(egress["answer"]["databases"], os.environ)
+            for d in db_proxy.databases(egress["answer"]["databases"], variables)
         ]
         for d in dbs:
             start_in_thread(d)
             listeners.callback(d.stop)
             # The log line has no value of the variable: the URL can hold a password.
             log(f"database {d.database.name}: {d.database.env} -> {d.url}")
-        env.update(db_proxy.environment(dbs, os.environ))
+        env.update(db_proxy.environment(dbs, variables))
         every = proxies.proxies + apis.proxies + mcp.proxies
         manifest["egress"]["proxies"] = {p.backend.name: p.url for p in every}
         manifest["egress"]["proxies"].update({d.database.name: d.url for d in dbs})

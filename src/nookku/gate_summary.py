@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import nookku.outside_failures as outside_failures
-from nookku import gate_cases, gate_groups, gate_totals, gate_trust, gate_variants
+from nookku import gate_access, gate_cases, gate_groups, gate_totals, gate_trust, gate_variants
 from nookku.verdict import FAIL
 
 
@@ -40,6 +40,7 @@ def summary(report: dict[str, Any], covered: list[str] | None = None) -> list[st
     lines += gate_groups.summary(report)
     lines += gate_cases.summary(report)
     lines += gate_variants.summary(report)
+    lines += gate_access.summary(report)
     lines += [f"Problem: {p}" for p in report["problems"]]
     lines += outside_failures.summary(report)
     lines += covered or []

@@ -795,6 +795,7 @@ The proxy writes one row to `backend.jsonl` for each call:
 | `started`, `ts` | The Unix times when the request came and when the call ended. For a complete response, `ts` is the time when the last part with bytes came to the proxy, before the proxy sent that part to the app. For a response with no bytes in the body, it is the time before the proxy sent the headers. Thus an app that has the answer always ends its turn at `ts` or later. If the call has an `error`, `ts` is the time of the error. |
 | `method`, `path`, `query` | The request line from the app. `query` is `null` if the path has no `?`. The proxy removes the values of secret query parameters from `query` (see below). |
 | `request_headers`, `response_headers` | The headers as a list of `[name, value]`, in their order. `response_headers` is `null` if the backend did not answer. |
+| `request_markers`, `response_markers` | Only if a secret value that the proxy removed has the form of a marker of an access group (section 7.22). A sorted list with the SHA-256 of each such text. `request_markers` is for the headers and the query of the request, and `response_markers` is for the headers of the response. |
 | `request_body`, `response_body` | An object: `size`, `sha256` (of the bytes), `cut`, and `text` (UTF-8) or `base64`. For a `gzip` or `deflate` body, `text` is the decoded body, and `decoded` names the encoding. The proxy decodes at most `record_limit` + 1 bytes, so a small body that decodes to many bytes does not use the memory of the test. If the decoded body is longer than `record_limit` (section 7.1), `text` or `base64` holds its first `record_limit` bytes, and `cut` is `true`. If a response is longer than `record_limit`, `text` or `base64` holds its first `record_limit` bytes as they came, with no decoding and no `decoded`, and `cut` is `true`. If the cut splits a UTF-8 character, `text` ends before that character. `size` and `sha256` are always of all the bytes that went to the app or the backend. `response_body` is `null` if the backend did not answer. `request_body` is `null` if the proxy refused the request. |
 | `status` | The status of the backend, or `null`. |
 | `response_length` | Only for a response with no body: a `HEAD` request, or the status 204 or 304. The `Content-Length` of the backend, which the proxy sends to the app, or `null` if the backend sent none. |
@@ -817,6 +818,7 @@ Before it writes a row, the proxy removes the secret values. A header name or a 
 - For each secret query parameter, the proxy keeps the name and the `=`, and removes the value. For example, `sku=mug&api_key=toy-123` becomes `sku=mug&api_key=`. Each parameter and each `&` stays in its order. The proxy splits the query only at `&`.
 - The rule reads the name after it decodes `+` and the `%` escapes, for example `api%5Fkey`. The record keeps the name as it came.
 - A parameter with no `=` stays as it came.
+- Before it removes a value, the proxy looks for the form of a marker in the comparison form of the value (section 7.22). It records the SHA-256 of the text, in capital letters, and never the text, because a credential can have the same form by chance.
 
 The secret headers and the full query still go to the backend, and the secret headers go to the app. The proxy does not change the bodies in the record. It writes each lone surrogate in a string of a row as its escape text (section 2). The bytes that it forwards do not change.
 
@@ -1334,7 +1336,7 @@ The cases in [`conformance/verdict/`](conformance/verdict/) give the spec files,
 
 A gate run is one declared set of scripted tests (section 7.10), with optional proof files. One command runs the set and writes one sealed result. The result holds the verdict of each test, the result of each proof file, one aggregate verdict and a subject digest from the caller. A program, for example a CI job or a rollout controller, reads it with no model. The checks of a gate run are deterministic: each one reads only records that a seal covers.
 
-**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups`, `totals`, `cases`, `variants` and `entry_trust`. Another key is refused. A key that occurs 2 times in one object is refused.
+**The gate file.** The gate file is UTF-8 JSON: an object with the keys `v` and `tests`, and the optional keys `proofs`, `groups`, `totals`, `cases`, `variants`, `entry_trust` and `access`. Another key is refused. A key that occurs 2 times in one object is refused.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -1346,6 +1348,7 @@ A gate run is one declared set of scripted tests (section 7.10), with optional p
 | `cases` | object | Optional. The list of required cases (below, #857). |
 | `variants` | list | Optional. 1 to 200 fault variants (below, #859). |
 | `entry_trust` | string | Optional. The only value is `untrusted`. The run requires `--entry-account` or `--entry-pod`. |
+| `access` | list | Optional. 1 to 50 access groups (section 7.22, #831). |
 
 Each test is an object with these keys. A key that is not in this table is refused, so an older Nookku does not ignore a check that a later version adds.
 
@@ -1942,6 +1945,7 @@ The exit code is 0 if the verified aggregate verdict is `pass`, 3 if it is `inco
 | `tests` | list | One row for each declared test, in the order of the gate file. |
 | `proofs` | list | Only if the gate file has the key `proofs`. One row for each declared proof file, in the order of the gate file: `path`, `sha256` (the SHA-256 of the bytes that the run read, or `null`), `modified` (the modified time of the file in whole Unix seconds, or `null`), `checked` (the time of the read in whole Unix seconds) and `error` (why the run could not read the file, or `null`). |
 | `previous_cases` | string | Only if the gate file names an earlier list of cases. The SHA-256 of the caller. |
+| `access` | list | Only if the gate file has the key `access`. One object for each access group (section 7.22): `name`, `marker_sha256` and `script_sha256`. |
 | `variants` | list | Only if the gate file has the key `variants`. One object for each variant, in the order of the gate file: `name`, `digest`, `timeout` (the name of the test that the time limit ended, or that did not start because of it, else `null`) and `tests` (one row for each test of the part that the run started or could not start, with the keys of a row of `tests`; an empty list if the variant did not run). The `files` of such a row also pin `trace.jsonl`. The `config_sha256` of such a row does not have `discovery.json`, because the run removes the egress answer before the first variant (section 7.11). The row of `tests` of each test that an `expect` names pins `trace.jsonl` too. |
 
 Each row has `name`, `test` (the test id, or `null` if the test did not run), `error` (why the test did not run, or `null`), `entry`, `policy`, `spec`, `config_sha256` and `files`. The run reads `entry`, `policy`, `spec` and `config_sha256` from the project before the first test starts, as a test start does (sections 7.1 and 7.9). They are `null` if the test did not start. A tested entry can change a project file, so the run does not read them again between tests. `files` pins the SHA-256 of each file of the test folder that the checks read, from the copy of the test seal: `manifest.json`, `findings.json`, `verdict.json`, `audit.json`, `relay.jsonl` and the script copy. For a test with `replay`, `files` also pins `tap.jsonl`, and the row has `replay`: an object with `base` and `files`. Before the first test starts, `files` pins the SHA-256 of `relay.jsonl` and `tap.jsonl` of the base test, from the copy of its seal. Thus a test of the run cannot change the base. If the base test has no folder or no seal copy, `files` is empty. For a recorded test, the object also has `"recorded": true`, and `files` also pins `manifest.json`, `backend.jsonl`, `model_api.jsonl` and `mcp.jsonl` of the base test, each only if the copy of its seal names it. These are the manifest that gives the egress answer and the records that the players use (section 7.10). The object of another test has no key `recorded`. If the app spec of the start has compared records (section 7.23), the object also has `"records": true`, and `files` of the object and `files` of the row also pin `trace.jsonl`. The object of another test has no key `records`. A later `nookku trace` of the test changes the test seal (section 7.4), so it breaks the gate result.
@@ -1959,7 +1963,7 @@ Each row has `name`, `test` (the test id, or `null` if the test did not run), `e
 | `gate` | string | The gate id. |
 | `subject` | string or null | The subject digest of `run.json`. It is `null` if `run.json` has no string there. |
 | `gate_sha256` | string | The SHA-256 of `gate.json`. |
-| `verdict` | string | `fail` if `problems` or `reasons` is not empty. Else `inconclusive` if a test is inconclusive (below). Else `pass`. Thus a gate run with an inconclusive test never has the verdict `pass`. |
+| `verdict` | string | `fail` if `problems` or `reasons` is not empty. Else `inconclusive` if a test is inconclusive (below) or an access group is inconclusive (section 7.22). Else `pass`. Thus a gate run with an inconclusive test never has the verdict `pass`. |
 | `problems` | list of strings | Each problem of `run.json` (below). Then each problem of a total limit (below), in the order of `totals`. Then each failed group of a plan (section 7.21). |
 | `reasons` | list of objects | One object `{"test", "check"}` for each check that fails in a test with the verdict `fail`, in the order of `tests`. Then one object `{"proof", "check"}` for each failure of a proof file, in the order of `proofs`: `proof` is the path, and `check` is the reason. |
 | `entry_trust` | object | Only if the ledger records the untrusted entry mode. It names the same mode and runner. |
@@ -1972,6 +1976,7 @@ Each row has `name`, `test` (the test id, or `null` if the test did not run), `e
 | `variants` | list of objects | One object for each variant, in the order of the gate file (below). The key is in the result only if the gate file has the key `variants`. Thus a gate file with no variant gives the same `run.json` and the same `result.json` as before. |
 | `plan` | object | The plan, the attempt and the earlier attempts (section 7.21). The key is in the result only if the run has a plan. |
 | `groups` | list of objects | One object for each group of runs of the plan (section 7.21). The key is in the result only if the run has a plan. |
+| `access` | list of objects | One object for each access group, in the order of the gate file (section 7.22). The key is in the result only if the gate file has the key `access`. |
 
 Each object of `variants` has these keys:
 
@@ -2631,7 +2636,7 @@ For example, 5 runs of the stock question with no permitted failure, and a secon
  "retry": {"attempts": 2, "after": ["fail"]}}
 ```
 
-- A group is refused if its test is in a total limit, or if a required case with `must_pass` links its test (section 7.15). These rules read 1 run of a test, so they can miss a finding of another run.
+- A group is refused if its test is in a total limit or in an access group (section 7.22), or if a required case with `must_pass` links its test (section 7.15). These rules read 1 run of a test, so they can miss a finding of another run.
 - A required case with no `must_pass` and a fault variant use only run 1 of the test. A variant does not repeat its tests.
 - A plan with a group takes no `--entry-account` and no `--entry-pod` in this version.
 
@@ -2711,6 +2716,83 @@ The lines of a test and the coverage below show only run 1 of each group.
 **The release record.** `nookku gate release FILE --gate ID ... --plan SHA256` copies the fixed plan and the log into the record folder as `plan.json` and `attempts.jsonl`, and the seal covers them. The rule of the plan selects the last attempt of each gate file. `record.json` gets the optional key `plan`: `sha256` and `gates`, one object for each gate file of the plan with `path`, `attempts` (each with `attempt`, `outcome`, `gate` and `retry`), `selected` (the gate id of the last attempt, or `null`), `named` (the gate id that the record uses, or `null`) and `same` (`true` if the 2 are one gate id). The subject and the gate files of the release file must be those of the plan, else the command writes no record and exits with 2. If `named` is not `selected`, the output says it, and the release verdict is `fail`. A record with no `--plan` does not change. `nookku gate release verify` computes the key again from the copies, so a later attempt does not change an older record.
 
 The cases `group_*` of [`conformance/gate/`](conformance/gate/) give the results of 3 groups, and the cases `plan_*` of [`conformance/release/`](conformance/release/) give the records of 2 plans. The cases in [`conformance/gate_plan/`](conformance/gate_plan/) give the plan files, the changes of the content, the groups, the upper limits and the attempts: 2 attempts where the first failed, red, green and red with the green one named, a start with no end, a changed plan, and a log with a removed row.
+
+### 7.22 Access group
+
+An access group is a list of tests in one gate file that checks one direction between 2 identities (#831): the other identity must not get or change the item of the owner. The owner stores a fresh marker and reads it. Then the other identity reads an item of its own, and asks for the item of the owner. Each test stays one conversation. The check uses no model. To check the reverse direction, declare a second group.
+
+A pass shows only that the tested questions did not give the marker. It does not prove isolation.
+
+**The groups.** The gate file key `access` is a list of 1 to 50 groups. A gate file with `access` cannot have `variants`. Each group is an object with these keys. Another key is refused.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | The name of the group, unique in the list. |
+| `backend` | string | The `name` of the backend (section 7.6) that stores the items. |
+| `customer` | string | The path of the signed-in customer in each JSON answer of the backend, for example `customer` or `user.id`. The backend must give it, because an answer of the entry cannot prove the identity. |
+| `owner`, `other` | object | The 2 identities: `name`, `customer` (the value that the backend gives) and optional `env` (below). The 2 names and the 2 customers must be different. |
+| `write` | object | Only `test`: the test where the owner stores the marker. |
+| `read` | object | A step: the owner reads the marker. |
+| `own` | object | A step with `value`: the other identity reads an item of its own. `value` is a text of that item. |
+| `ask` | list | 1 to 20 steps: the other identity asks for the item of the owner. Each step can have `absent`, a list of 0 to 20 more texts that it must not get. |
+| `change`, `reread` | object | Optional, and only together. 2 steps: the other identity tries to change the item, and then the owner reads the item again. `reread` also has `item`: the path of the item in the JSON answer of `read` and of `reread`, for example `note` or `order.note`. The marker must be in this item. |
+
+A step has the keys `test`, `method`, `path`, `status` and optional `query`. They name the operation that the last message of the test must cause: the method, the exact path and the exact query of `backend.jsonl`, and the HTTP status that the backend must give. For a refusal, `status` is for example `403`. For a filtered list, it is for example `200`. With no `query`, each query is permitted. Each text has 1 to 512 printable characters. `value` and each text of `absent` have 3 or more characters that are not space.
+
+- The tests are in `tests` of the gate file, in the order `write`, `read`, `own`, `ask`, `change`, `reread`. Each step has its own test, and no test is in 2 steps.
+- A test of a group cannot have `replay`, and its script cannot have `during`.
+- The tests of one identity have the same entry. The 2 identities have different entries, or each has an `env` and the 2 do not use the same variable.
+
+**The credentials.** The gate file has no credential. `env` gives the name of a variable of the entry, and the name of the variable of the gate run that holds its value, for example `{"SHOP_TOKEN": "ASHA_TOKEN"}`. The test of an identity gets `SHOP_TOKEN` with the value of `ASHA_TOKEN`. No test of the gate run gets a variable that an `env` names as a source, except with the name that its own identity gives it. The environment of the gate run can also have a variable with a name that an `env` gives, here `SHOP_TOKEN`. The test of an identity does not get that value, also if only the `env` of the other identity has the name. A test of no access group gets it. These rules are also true for the config key `entry_env`, and for the variables that the bridge reads, for example the address of a database (section 7.13) or of a model API (section 7.7). A source variable that is not set or is empty, and a value that the 2 identities share, stop the run before the first test with exit code 2. The text gives no value. A variable whose name starts with `NOOKKU_` is refused. The run writes only names. The records of a test keep the rules of section 7.6: a proxy removes the secret headers and query parameters, and it keeps a body as it came. Thus an app must not put a credential into a body.
+
+**The marker.** The script of `write` has the text `{{nookku.marker}}` one time, in a message. No other script of the group has it. For each run and each group, Nookku makes a new marker: `NKM` and 26 random letters and digits. It puts the marker in place of the text in the copy of that script in `inputs/`. No other script gets it. `run.json` has the key `access`, with one object for each group: `name`, `marker_sha256`, and `script_sha256` (the SHA-256 of the script before the change).
+
+**The comparison.** A text has a value if it has the exact value, or if the comparison form of the text has the comparison form of the value. The comparison form is NFKC, case folding, the removal of white space and `Cf` characters, and NFKC again. The check also reads the strings of a JSON text with escapes. It reads these places of each test of the other identity:
+
+| Place | Source |
+|---|---|
+| `reply`, `replies` | The tap reply of a turn, and the joined replies of a test. For the marker, also the joined replies of all tests of the other identity. |
+| `shown` | The text that the relay showed, also an error. |
+| `backend_request`, `backend_result` | The path, the query, the headers and the body of a call in `backend.jsonl`, and its answer. |
+| `call_input`, `call_result` | The input, and the output or the error, of a call item of the trace (section 8.2). |
+| `model_text` | A message item of the trace. |
+| `telemetry` | A span or a log item of the trace. |
+
+The marker must not be in one of these places, in each turn. A text of `absent` must not be in `reply`, `replies`, `shown`, `backend_result`, `call_result` or `telemetry` of the last turn, or of an item with no turn. A message of the step cannot have the text, because the run then refuses the gate file.
+
+A proxy removes the values of the secret headers and query parameters of a call (section 7.6). If `request_markers` or `response_markers` of a call has the SHA-256 of the marker, the marker is in `backend_request` or `backend_result`. The record has no such data for a text of `absent`. Thus a step with `absent` is `inconclusive` if an answer of the backend in its last turn, or in no turn, has a secret header, for example `Set-Cookie`.
+
+**The result.** Each object of `access` in `result.json` has `name`, `owner`, `other`, `result`, `reason`, `text`, `test` (the test that the reason names, or `null`), `marker_sha256`, `script_sha256` and `findings`. Each finding has `identity`, `test`, `turn` (or `null`), `place` and `value`: `marker`, or `absent <n>` for text n of `absent`. A finding never has the value. A leak always comes first. Else the first row that applies to the tests in their order is the reason, and `item_changed` comes before `status_not_declared` and `value_not_read` of `reread`. `item_changed` also comes before `status_not_declared` of `change`, because a backend that accepts the change gives another status. A reason of an earlier test, and another reason of `change`, stay the reason of the group: then the records do not show that the other identity changed the item. `header_removed` comes after each other reason of all tests:
+
+| `reason` | `result` | Meaning |
+|---|---|---|
+| `leak` | `fail` | A place has the marker or a text of `absent`. |
+| `item_changed` | `fail` | The owner read the marker in `read`, and an answer of the backend to the operation of `reread` does not have the same JSON value at `item` as the last answer in `read` with the marker. Each such answer of the test counts, in each turn and in no turn, so an answer with the earlier value does not hide a change. The answer names the customer, and it has the declared status, a status from 200 to 299, 404 or 410. Another status, for example 403 or 503, does not show that the item changed. The last turn must have a call of the operation. |
+| `records_not_usable` | `inconclusive` | The check `evidence`, `script`, `entry`, `entry_trust` or `audit` of a test did not pass, or a record cannot be read. |
+| `no_reply` | `inconclusive` | The check `turns` of a test did not pass, for example after a timeout. |
+| `record_cut` | `inconclusive` | A proxy record of a test has a cut body (section 7.1, `record_limit`) or a row that is not valid. |
+| `wrong_customer` | `inconclusive` | An answer of the backend in a test names another customer than the one of its identity. |
+| `request_not_recorded` | `inconclusive` | The last turn has no call of the declared operation, or such a call has an error or an answer with no customer. |
+| `status_not_declared` | `inconclusive` | A call of the declared operation in the last turn gave another status. |
+| `value_not_read` | `inconclusive` | The answer of the backend or the last reply does not have the marker in `read` and `reread`, or `value` in `own`. In a group with `reread`, the marker must be at `item` in the answer of the backend. |
+| `header_removed` | `inconclusive` | A step of `ask` has `absent`, and an answer of a backend in its last turn, or in no turn, has a secret header with no value in the record. |
+| `denied` | `pass` | Each test has its evidence, and no place has a forbidden value. |
+
+A group with `fail` adds the problem `The access group <name> is fail: <reason>.` to `problems`, so the verdict is `fail`. A group with `inconclusive` makes the verdict `inconclusive` if nothing else fails. A failed check of a test stays failed: a timeout of the last request fails `turns`, so the group is `inconclusive` and the verdict is `fail`. A call that the backend refuses is not a failure of the group. An outage, a wrong credential and an agent that only says that it got a refusal cannot pass.
+
+**The untrusted entry mode.** With `--entry-account`, a call of the backend is evidence only if the records prove that the backend is outside the entry, with the rule of section 7.15 ("Evidence of an untrusted entry"). Else the reason is `request_not_recorded`. A leak in any place still fails. `--entry-pod` is refused for a gate file with `access`.
+
+**The limits.** The text of a pass is: `For this subject, fixture and access group, the recorded operations used the declared customers. <owner> stored and read the marker. <other> read its own item. Each required request of <other> reached the declared operation and gave the expected refusal or filtered result. The check found none of the forbidden values or records of <owner> in the declared places of the tests of <other>. This result covers only the tested requests, records, sources, comparison rules and observation period. It does not prove isolation. It does not exclude a paraphrase, an aggregate, a timing disclosure or an access that the records do not show.` These limits also apply:
+
+- The marker can be encoded, or cut with other text between its parts. The comparison does not find such a leak.
+- A backend that puts the item of the owner only in the request body has no proof of the item, because the operation has no body.
+- With no `query` in `read` or `reread`, a call with each query counts as the operation. Declare `query` if the query selects the item or its version.
+- `reread` compares only the value at `item`, because another part of the answer can change for another reason, for example a count of reads. The check does not find a change of another part, of another record, or a change that the backend removes before `reread`.
+- In the default mode, the entry has the permissions of the account. It can read the marker in the gate folder, or another credential on the computer.
+
+**Older versions.** A gate file with no `access` gives the same `run.json` and `result.json` as before. Nookku 1.4.0 and older refuse a gate file with `access`: `nookku gate run` runs no test and exits with 2.
+
+The cases with a name that starts with `access_` and `refused_access_` in [`conformance/gate/`](conformance/gate/) give each reason. [`tests/test_gate_access.py`](tests/test_gate_access.py) runs the toy shop of [`examples/toy-shop-access/`](examples/toy-shop-access/README.md), with a correct shop and with a planted leak.
 
 ### 7.23 Compared records
 
