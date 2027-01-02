@@ -17,6 +17,7 @@ ALLOWED = {
     "nookku.commands",
     "nookku.config",
     "nookku.contract",
+    "nookku.drives",
     "nookku.hook",
     "nookku.kit",
     "nookku.policy",

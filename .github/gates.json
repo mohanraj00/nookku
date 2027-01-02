@@ -9,7 +9,7 @@
   "boundaries": [
     "tools/claude_review.py", "scripts/stealth.py",
     "src/nookku/hook.py", "src/nookku/kit.py", "src/nookku/state.py", "src/nookku/contract.py",
-    "src/nookku/commands.py", "src/nookku/policy.py", "src/nookku/print_mode.py", "src/nookku/seal.py",
+    "src/nookku/commands.py", "src/nookku/drives.py", "src/nookku/policy.py", "src/nookku/print_mode.py", "src/nookku/seal.py",
     "src/nookku/claude_gate.py", "src/nookku/codex_gate.py", "src/nookku/mcp.py",
     "src/nookku/tap.py", "src/nookku/stdio.py", "src/nookku/runner.py", "src/nookku/runner_account.py",
     "src/nookku/entry_probe.py", "src/nookku/adapters.py", "src/nookku/bridge.py", "src/nookku/bridge_runtime.py",
